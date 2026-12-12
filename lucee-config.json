@@ -1,0 +1,8 @@
+{
+  "executionLog": {
+    "class": "io.github.xdecock.luceecoverage.LineRecorder",
+    "bundleName": "io.github.xdecock.luceecoverage",
+    "enabled": true,
+    "arguments": {}
+  }
+}
