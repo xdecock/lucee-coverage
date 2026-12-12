@@ -1,0 +1,69 @@
+# build -> integration -> release.
+# A tag vX.Y.Z builds lucee-coverage-X.Y.Z.zip and publishes it to the project's package registry.
+# Any other pipeline builds a 0.0.0-<sha> zip and tests it, so what is tested is what a release would ship.
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+
+stages:
+  - build
+  - integration
+  - release
+
+variables:
+  GRADLE_USER_HOME: "${CI_PROJECT_DIR}/.gradle-home"
+
+build:
+  stage: build
+  image: gradle:7.2.0-jdk11
+  cache:
+    key:
+      files:
+        - build.gradle
+    paths:
+      - .gradle-home
+  script:
+    - |
+      if [ -n "${CI_COMMIT_TAG}" ]; then version="${CI_COMMIT_TAG#v}"; else version="0.0.0-${CI_COMMIT_SHORT_SHA}"; fi
+      echo "VERSION=${version}" > build.env
+      gradle --no-daemon --quiet dist -Pversion="${version}"
+  artifacts:
+    expire_in: 1 week
+    paths:
+      - build/distributions/*.zip
+    reports:
+      dotenv: build.env
+
+# The zip is unpacked and run on a real Lucee: see test/integration.sh.
+integration:
+  stage: integration
+  image: ortussolutions/commandbox:latest
+  needs:
+    - job: build
+      artifacts: true
+  script:
+    - unzip -q "build/distributions/lucee-coverage-${VERSION}.zip" -d dist
+    - bash test/integration.sh dist
+  artifacts:
+    when: on_failure
+    expire_in: 1 week
+    paths:
+      - test/out/
+
+release:
+  stage: release
+  image: gradle:7.2.0-jdk11
+  needs:
+    - job: build
+      artifacts: true
+    - job: integration
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+  script:
+    - |
+      curl --fail --silent --show-error --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+        --upload-file "build/distributions/lucee-coverage-${VERSION}.zip" \
+        "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/lucee-coverage/${VERSION}/lucee-coverage-${VERSION}.zip"
