@@ -22,7 +22,9 @@ docker run --rm -v "$PWD":/repo -v /tmp/release:/dist:ro --entrypoint /bin/bash 
 ```
 
 It runs a fixture app (`test/fixtures`) twice: through `Coverage.cfc` alone, and through TestBox with the generator.
-`LUCEE_ENGINE` (default `lucee@6.2.3`) and `TESTBOX_VERSION` (default `7.2.2`) select the versions. The checks are in
+`LUCEE_ENGINE` (default `lucee@6.2.3`) and `TESTBOX_VERSION` (default `7.2.2`) select the versions; `SKIP_TESTBOX=1` runs
+only the first scenario (for engines that cannot compile TestBox with the log on). CI runs it once per engine, see the
+`integration` matrix in `.gitlab-ci.yml`. The checks are in
 `test/check.sh` and `test/check-testbox.sh`, bash and awk only (the CommandBox image has no python).
 
 When you change the fixtures, a line number in a check is a line of a fixture file.
@@ -36,5 +38,7 @@ projects download by version.
 ## When TestBox or Lucee changes
 
 - `bin/patch-testbox.sh` fails on purpose if the line it patches moved: update it and the integration test together.
+- To support a new Lucee version, add it to the `integration` matrix: a failure in `check.sh` on the script component
+  means its offsets need a correction (see `scriptOffsetShift()` in `cfml/Coverage.cfc`).
 - `ExecutableLines` depends on how Lucee emits `exeLogStart` calls. A new Lucee major is worth an integration run with
   `LUCEE_ENGINE=lucee@<version>` before anyone relies on it.

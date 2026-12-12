@@ -32,6 +32,9 @@ is not loaded and every report will be empty.
 
 ## 3. Unit tests with TestBox
 
+Lucee 6.1 and later only: on Lucee 5 and 6.0 the engine cannot compile TestBox with the execution log on, so measure the
+run with the endpoint of step 4 instead (it needs no TestBox).
+
 TestBox's own coverage only knows FusionReactor's agent. `bin/patch-testbox.sh` adds one option to the installed
 TestBox (`options.coverage.generator`); run it after `box install`, it is safe to repeat and fails if TestBox no longer
 has the line it patches:
@@ -135,5 +138,7 @@ line of the `cobertura.xml` files in a final job and publish that one instead.
 | `no class with name [io.github.xdecock.luceecoverage.LineRecorder] found` | The jar was not in `lucee-server/bundles` (a jar in `deploy/` or `lib/` is not a bundle), or its classes are missing |
 | A template is listed `SKIPPED ... Method too large` | The 64 KB method limit with the log on: split the template into includes (and repeat `<cfimport>` in each) |
 | `Total coverage` is lower than expected | Pages compiled before the log was on measure as empty: start from a fresh class cache |
+| `java.lang.NullPointerException` from `testbox/system/TestBox.cfc` (Lucee 5, 6.0) | The engine cannot compile TestBox with the log on: use the endpoint of step 4 |
+| Executable lines are shifted, or an unrun branch is missing, in script components (`.cfc`) | An engine whose offsets need a correction `Coverage.cfc` does not know: see [how it works](how-it-works.md#engine-differences) |
 | `HTTP 000` on the report request | The server is not running any more: request the report earlier (step 4) |
 | `No matching function [HTML]` or similar from `Coverage.cfc` | An old release: update, the argument names changed in `write()` |

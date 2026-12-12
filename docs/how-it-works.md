@@ -53,6 +53,26 @@ a symlink (a `20` alias of `src`, for example), both resolve to the same canonic
 under the real folder. Every `filename` in the Cobertura file is then relative to the repository, which is what GitLab
 needs to match files in the merge request diff.
 
+## Engine differences
+
+Found by running the same fixture app on every engine (see [CONTRIBUTING.md](../CONTRIBUTING.md)):
+
+- **Config format.** Lucee 6 and later read `.CFConfig.json`; Lucee 5 reads `lucee-server.xml`, where the execution log is an
+  `<execution-log class="..." bundle-name="..." enabled="true"/>` element. `bin/install-bundle.sh` writes whichever the
+  server has.
+- **Script component offsets.** In Lucee 5 and 6.0/6.1 the offsets of a script component (a `.cfc` written as
+  `component { ... }`) are counted from an internal script-tag wrapper: every offset is 10 characters too large, the length of
+  the opening tag. Tag components, templates and `<cfscript>` blocks inside templates are exact, and so is Lucee 6.2 and later.
+  Without the correction every executable line of a script component lands one to three lines too low and a line that never
+  ran may be missing. `Coverage.cfc` passes the shift (`scriptOffsetShift()`, by Lucee version) to the Java side, which
+  applies it to script components only (a `.cfc` with no `<cfcomponent>` or `<cfinterface>` tag).
+  The fixture app has a script component with a branch that never runs, and a tag component, so a version that needs
+  another value fails the integration test.
+- **TestBox on Lucee 5 and 6.0.** With the log on, those engines fail to compile `testbox/system/TestBox.cfc`: a
+  `NullPointerException` in ASM's `MethodWriter.visitMaxs`, thrown by the engine's own compiler. An application's pages are
+  not affected, and `Coverage.cfc` lists a page that fails this way as skipped. Compiling TestBox before the bundle is installed
+  does not help (tried: the run still fails). Use the standalone `Coverage.cfc` path there (see [usage](usage.md)).
+
 ## Limits
 
 - **64 KB methods.** With the log on, Lucee emits two to three times the bytecode per statement. A template whose

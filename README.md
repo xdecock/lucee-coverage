@@ -57,9 +57,22 @@ result = coverage.report("/path/to/project/coverage");   // struct: files, execu
 
 ## Compatibility
 
-Tested on Lucee 6.2.3 and TestBox 7.2.2 (the integration test runs both on every pipeline). The execution log hook
-exists since Lucee 4.2, but other Lucee versions are not tested here: the class that reads each page's bytecode depends on
-the instrumentation Lucee generates. The Java package and bundle name keep the `io.github.xdecock.luceecoverage` prefix.
+Every pipeline runs the integration test on each engine below (`LUCEE_ENGINE`, CommandBox's `lucee@<major.minor>`
+picks the latest patch; the versions in the last column are the ones the last full run resolved to).
+
+| Lucee | `Coverage.cfc` (smoke tests, Cypress, any recording) | TestBox generator | Tested on |
+|---|---|---|---|
+| 5.3, 5.4 | yes | no: Lucee cannot compile `TestBox.cfc` with the log on | 5.3.12.1, 5.4.8.2 |
+| 6.0 | yes | no: same | 6.0.4.10 |
+| 6.1 | yes | yes | 6.1.2.47 |
+| 6.2 | yes | yes | 6.2.9.4 |
+| 7.1 | yes | yes | 7.1.2.195 |
+
+Lucee 5 and 6.0/6.1 differ from 6.2 in two ways the scripts and components already handle: the config lives in
+`lucee-server.xml` on Lucee 5 (`bin/install-bundle.sh` picks the format), and the offsets of script components (`.cfc`
+without tags) are 10 characters off (compensated in `Coverage.cfc`). See [docs/how-it-works.md](docs/how-it-works.md#engine-differences).
+Other versions, and Java 8 (the bundle targets Java 11), are untested. The Java package and bundle name keep the
+`io.github.xdecock.luceecoverage` prefix.
 
 ## Limits
 
