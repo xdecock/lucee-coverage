@@ -1,0 +1,46 @@
+// Builds the OSGi bundle Lucee loads its execution log from (a plain jar can't see Lucee's classes).
+plugins {
+    id 'java'
+}
+
+group = 'io.github.xdecock'
+// Releases pass -Pversion=<tag without the v>; a local build is a snapshot.
+version = findProperty('version') != 'unspecified' ? findProperty('version') : '0.0.0-SNAPSHOT'
+// OSGi versions are major.minor.micro[.qualifier]: drop the "-SNAPSHOT" style suffix.
+def osgiVersion = version.toString().replaceAll(/-.*/, '')
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    // Embedded in the bundle (see jar below): reads the exeLogStart calls Lucee emits into a page's bytecode.
+    implementation 'org.ow2.asm:asm:9.7'
+
+    // Provided by the engine at runtime. PageContext extends the JSP one, so javac needs both.
+    compileOnly 'org.lucee:lucee:6.2.3.35'
+    compileOnly 'javax.servlet:javax.servlet-api:4.0.1'
+    compileOnly 'javax.servlet.jsp:javax.servlet.jsp-api:2.3.3'
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_11
+    targetCompatibility = JavaVersion.VERSION_11
+}
+
+jar {
+    archiveFileName = 'lucee-coverage.jar'
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from { configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) } }
+    exclude 'module-info.class', 'META-INF/*.SF', 'META-INF/*.RSA'
+    manifest {
+        attributes(
+            'Bundle-ManifestVersion': '2',
+            'Bundle-SymbolicName': 'io.github.xdecock.luceecoverage',
+            'Bundle-Name': 'Lucee line coverage',
+            'Bundle-Version': osgiVersion,
+            'Export-Package': "io.github.xdecock.luceecoverage;version=\"${osgiVersion}\"",
+            'Import-Package': 'lucee.runtime,lucee.runtime.engine,javax.servlet.jsp;resolution:=optional,javax.servlet;resolution:=optional'
+        )
+    }
+}
