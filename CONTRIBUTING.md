@@ -1,0 +1,40 @@
+# Contributing
+
+## Build
+
+```sh
+docker run --rm --user $(id -u):$(id -g) -e GRADLE_USER_HOME=/tmp/gradle -v "$PWD":/w -w /w \
+  gradle:7.2.0-jdk11 gradle --no-daemon dist -Pversion=0.0.0-local
+```
+
+gives `build/distributions/lucee-coverage-0.0.0-local.zip` (and the bundle in `build/libs/`). Java 11, no dependency to
+install: ASM is downloaded and embedded, Lucee is `compileOnly`.
+
+## Test
+
+`test/integration.sh <unzipped release>` needs `box`, `jq` and `curl`, and downloads Lucee and TestBox. It is the same
+thing CI runs, on the zip the build job made:
+
+```sh
+unzip -q build/distributions/lucee-coverage-0.0.0-local.zip -d /tmp/release
+docker run --rm -v "$PWD":/repo -v /tmp/release:/dist:ro --entrypoint /bin/bash ortussolutions/commandbox:latest \
+  -c 'cp -r /repo /work && cd /work && bash test/integration.sh /dist'
+```
+
+It runs a fixture app (`test/fixtures`) twice: through `Coverage.cfc` alone, and through TestBox with the generator.
+`LUCEE_ENGINE` (default `lucee@6.2.3`) and `TESTBOX_VERSION` (default `7.2.2`) select the versions. The checks are in
+`test/check.sh` and `test/check-testbox.sh`, bash and awk only (the CommandBox image has no python).
+
+When you change the fixtures, a line number in a check is a line of a fixture file.
+
+## Release
+
+Push a tag `vX.Y.Z` on the default branch. The pipeline builds the zip with that version (it is also the bundle's OSGi
+version), runs the integration test on it and uploads it to the package registry. Never retag: a released zip is what
+projects download by version.
+
+## When TestBox or Lucee changes
+
+- `bin/patch-testbox.sh` fails on purpose if the line it patches moved: update it and the integration test together.
+- `ExecutableLines` depends on how Lucee emits `exeLogStart` calls. A new Lucee major is worth an integration run with
+  `LUCEE_ENGINE=lucee@<version>` before anyone relies on it.

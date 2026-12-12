@@ -1,0 +1,139 @@
+# Using it in CI
+
+The recipes below are written for GitLab CI and carry over to any CI that can start a CommandBox server.
+
+## 1. Get the release
+
+Download `lucee-coverage-<version>.zip` from this project's package registry and unzip it:
+
+```sh
+curl --fail --header "JOB-TOKEN: ${CI_JOB_TOKEN}" -o lucee-coverage.zip \
+  "${CI_API_V4_URL}/projects/<this project's id>/packages/generic/lucee-coverage/<version>/lucee-coverage-<version>.zip"
+unzip -q lucee-coverage.zip -d lucee-coverage
+```
+
+A job can read another project's package registry only if that project allows your project's job token
+(Settings > CI/CD > Job token permissions).
+
+## 2. Install the bundle in the server
+
+Lucee reads its execution log at startup, and the first start is what creates the server config the bundle is merged
+into. So: start, stop, install, start.
+
+```sh
+box server start name=myserver ...
+box server stop  name=myserver
+bash lucee-coverage/bin/install-bundle.sh myserver      # copies the jar, merges lucee-config.json (needs jq)
+box server start name=myserver ...
+```
+
+Check the server log for `loaded ExecutionLog class io.github.xdecock.luceecoverage.LineRecorder`. If it is absent, the bundle
+is not loaded and every report will be empty.
+
+## 3. Unit tests with TestBox
+
+TestBox's own coverage only knows FusionReactor's agent. `bin/patch-testbox.sh` adds one option to the installed
+TestBox (`options.coverage.generator`); run it after `box install`, it is safe to repeat and fails if TestBox no longer
+has the line it patches:
+
+```sh
+bash lucee-coverage/bin/patch-testbox.sh testbox
+```
+
+Then, in the runner (`this.mappings["/luceecoverage"]` must point at the release's `cfml/` folder):
+
+```cfml
+coverageOptions = {
+    enabled:       true,
+    generator:     "luceecoverage.TestBoxCoverageGenerator",
+    pathToCapture: expandPath("/path/to/project"),     // the root the report paths are relative to
+    mapping:       "/app",                             // a mapping to <root>/<source>
+    source:        "src",
+    whitelist:     "src/",
+    blacklist:     "src/lib/,src/modules/",
+    sonarQube:     { XMLOutputPath: outputDir & "/sonarqube.xml" },
+    browser:       { outputDir: outputDir & "/browser" }   // HTML code browser; "" skips it (it is large)
+};
+directoryCreate(outputDir, true, true);                // TestBox writes its files but not their folder
+testbox = new testbox.system.TestBox(options = { coverage: coverageOptions }, bundles = "...");
+results = testbox.run(reporter = "junit");
+```
+
+TestBox writes the SonarQube file and the code browser. For a Cobertura file, ask `Coverage.cfc` for the same data:
+
+```cfml
+if (!testbox.getResult().getCoverageEnabled()) {
+    throw("Coverage was requested but TestBox did not enable it");   // otherwise it silently runs without
+}
+coverage = new luceecoverage.Coverage(root = root, mapping = "/app", source = "src", exclude = ["src/lib/", "src/modules/"]);
+coverage.write(coverage.filesFromQuery(testbox.getResult().getCoverageData().qryData), request.coverageSkipped ?: [], outputDir);
+```
+
+## 4. Smoke tests and Cypress: record from outside
+
+There is no TestBox in a Cypress run, and a smoke run calls the application over HTTP. Both are measured the same way:
+a small endpoint on the server starts the recording and writes the report, and the job calls it.
+
+```cfml
+// coverage.cfm, on the same server (keep it out of what you deploy)
+param name="url.action" default="";
+param name="url.outputDir" default="/path/to/project/coverage";
+try {
+    coverage = new luceecoverage.Coverage(root = "/path/to/project", mapping = "/app", source = "src");
+    if (url.action == "begin") { coverage.begin(); writeOutput("recording"); }
+    else if (url.action == "report") { writeOutput("Total coverage: #numberFormat(coverage.report(url.outputDir).percent, '0.00')#%"); }
+} catch (any e) {
+    cfheader(statusCode = 500);                        // the job prints this: it is the only place the error can be read
+    writeOutput("#e.type#: #e.message# #e.detail#");
+}
+```
+
+```yaml
+# .gitlab-ci.yml
+smoke_tests:
+  before_script:
+    - ... start the server, install the bundle (step 2) ...
+    - curl -sf "http://127.0.0.1:8123/coverage.cfm?action=begin"
+  script:
+    - |
+      tests=0
+      run-the-tests || tests=$?
+      # Before the script ends: see below.
+      status=$(curl -s -m 1800 -o /tmp/coverage.txt -w '%{http_code}' "http://127.0.0.1:8123/coverage.cfm?action=report&outputDir=${CI_PROJECT_DIR}/coverage")
+      echo "coverage report: HTTP ${status}"; head -c 2000 /tmp/coverage.txt
+      exit ${tests}                                     # the job still fails when the tests fail
+```
+
+**Request the report in `script`, not in `after_script`.** On our runner the server started in `before_script` is gone
+by `after_script` (curl answers `HTTP 000`). Request it at the end of `script`, and exit with the tests' own status so a
+failing run is still reported and still fails. Report generation compiles every template of the measured folder: it
+took a few seconds for about 1,000 templates, so leave `-m` generous.
+
+## 5. GitLab artifacts
+
+```yaml
+  coverage: '/Total coverage: (\d+\.\d+)%/'            # the percentage shown on the job; printed by summary.txt / the endpoint
+  artifacts:
+    when: always                                       # the report matters when tests fail too
+    paths: [coverage/]
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage/cobertura.xml
+```
+
+A job has a single `artifacts` block: if it already extends a template that sets one, repeat its paths. Each job
+publishes its own report. When several jobs report (unit, smoke, Cypress), check in a merge request that a line covered
+by only one of them shows as covered in the diff; if your GitLab does not add the reports up, sum the hits per file and
+line of the `cobertura.xml` files in a final job and publish that one instead.
+
+## Troubleshooting
+
+| Symptom | Cause |
+|---|---|
+| `0%`, or no `coverage/` folder | The bundle is not loaded: look for the `loaded ExecutionLog class` log line; the server must be started *after* `install-bundle.sh` |
+| `no class with name [io.github.xdecock.luceecoverage.LineRecorder] found` | The jar was not in `lucee-server/bundles` (a jar in `deploy/` or `lib/` is not a bundle), or its classes are missing |
+| A template is listed `SKIPPED ... Method too large` | The 64 KB method limit with the log on: split the template into includes (and repeat `<cfimport>` in each) |
+| `Total coverage` is lower than expected | Pages compiled before the log was on measure as empty: start from a fresh class cache |
+| `HTTP 000` on the report request | The server is not running any more: request the report earlier (step 4) |
+| `No matching function [HTML]` or similar from `Coverage.cfc` | An old release: update, the argument names changed in `write()` |
