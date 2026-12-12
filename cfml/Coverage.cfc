@@ -27,6 +27,7 @@ component {
         variables.include = arrayLen(arguments.include) ? arguments.include : [variables.source & "/"];
         variables.exclude = arguments.exclude;
         variables.java = createObject("java", "io.github.xdecock.luceecoverage.Coverage");
+        variables.scriptShift = scriptOffsetShift();
         return this;
     }
 
@@ -68,7 +69,7 @@ component {
             seen[path] = true;
             try {
                 var page = psi.best(pc.getPageSources(variables.mapping & "/" & mid(relative, len(variables.source) + 2))).loadPage(pc, false);
-                var javaLines = variables.java.lineHits(page.getClass(), path);
+                var javaLines = variables.java.lineHits(page.getClass(), path, variables.scriptShift);
             } catch (any e) {
                 // e.g. "Method too large": the instrumented page exceeds the JVM's 64 KB method limit.
                 skipped.append({"file": relative, "reason": left(e.message, 160)});
@@ -117,6 +118,18 @@ component {
             files.append({"file": row.relativeFilePath, "path": row.filePath, "lines": lines, "executable": structCount(lines), "covered": covered});
         }
         return files;
+    }
+
+    /**
+     * Lucee 5 and Lucee 6.0 and 6.1 count the offsets of a script component from an internal script-tag wrapper, 10 characters
+     * too far (the length of the opening tag); 6.2 and later are exact (see Coverage.java). Other versions are untested: the integration test
+     * (a script component with a branch that never runs) fails when a version needs another value.
+     */
+    private numeric function scriptOffsetShift() {
+        var version = listToArray(server.lucee.version, ".");
+        var major = val(version[1]);
+        var minor = arrayLen(version) > 1 ? val(version[2]) : 0;
+        return (major < 6 || (major == 6 && minor < 2)) ? 10 : 0;
     }
 
     private boolean function isMeasured(required string relative) {

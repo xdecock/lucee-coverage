@@ -7,6 +7,7 @@ import java.util.Arrays;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.LongAdder;
+import java.util.regex.Pattern;
 
 /** Entry point for the CFML side: createObject("java", "io.github.xdecock.luceecoverage.Coverage"). */
 public final class Coverage {
@@ -24,24 +25,40 @@ public final class Coverage {
         LineRecorder.active = false;
     }
 
+    /** Same as {@link #lineHits(Class, String, int)} for an engine whose offsets need no correction. */
+    public static Map<Integer, Long> lineHits(Class<?> pageClass, String path) throws Exception {
+        return lineHits(pageClass, path, 0);
+    }
+
     /**
      * Line number -> number of executions, for every executable line of a page: 0 for a line that never ran.
      *
-     * @param pageClass the compiled page, compiled while the execution log was on
-     * @param path      the source file the page was compiled from
+     * @param pageClass   the compiled page, compiled while the execution log was on
+     * @param path        the source file the page was compiled from
+     * @param scriptShift how many characters too far the engine counts the offsets of a script component
+     *                    (a .cfc without tags): Lucee 6.0 and 6.1 count them from an internal "&lt;cfscript&gt;" wrapper, 10 characters
+     *                    before the file. Tag components, templates and script blocks inside templates are exact.
      */
-    public static Map<Integer, Long> lineHits(Class<?> pageClass, String path) throws Exception {
-        int[] lineStarts = lineStarts(new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8));
+    public static Map<Integer, Long> lineHits(Class<?> pageClass, String path, int scriptShift) throws Exception {
+        String source = new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8);
+        int shift = isScriptComponent(path, source) ? scriptShift : 0;
+        int[] lineStarts = lineStarts(source);
         Map<Integer, LongAdder> recorded = LineRecorder.HITS.get(LineRecorder.canonical(path));
         TreeMap<Integer, Long> lines = new TreeMap<>();
         for (int offset : ExecutableLines.offsets(pageClass)) {
-            lines.putIfAbsent(lineOf(lineStarts, offset), 0L);
+            lines.putIfAbsent(lineOf(lineStarts, offset - shift), 0L);
         }
         if (recorded != null) {
-            recorded.forEach((offset, hits) -> lines.merge(lineOf(lineStarts, offset), hits.sum(), Long::sum));
+            recorded.forEach((offset, hits) -> lines.merge(lineOf(lineStarts, offset - shift), hits.sum(), Long::sum));
         }
         return lines;
     }
+
+    private static boolean isScriptComponent(String path, String source) {
+        return path.toLowerCase().endsWith(".cfc") && !TAG_COMPONENT.matcher(source).find();
+    }
+
+    private static final Pattern TAG_COMPONENT = Pattern.compile("<cf(component|interface)\\b", Pattern.CASE_INSENSITIVE);
 
     private static int lineOf(int[] lineStarts, int offset) {
         int index = Arrays.binarySearch(lineStarts, offset);

@@ -22,8 +22,8 @@ expect() {
   if [ "${ok}" != y ]; then echo "FAIL: $1 line $2 ($4): expected $3 hit(s), got ${actual}"; failed=1; fi
 }
 
-files=$(grep -o 'filename="[^"]*"' "${xml}" | sort | tr '\n' ' ')
-[ "${files}" = 'filename="src/Calc.cfc" filename="src/page.cfm" filename="src/unused.cfm" ' ] || { echo "FAIL: unexpected files: ${files}"; failed=1; }
+files=$(grep -o 'filename="[^"]*"' "${xml}" | LC_ALL=C sort | tr '\n' ' ')
+[ "${files}" = 'filename="src/Calc.cfc" filename="src/TagCalc.cfc" filename="src/page.cfm" filename="src/unused.cfm" ' ] || { echo "FAIL: unexpected files: ${files}"; failed=1; }
 
 expect src/page.cfm 1 ran "the first cfset ran"
 expect src/page.cfm 3 ran "the loop body ran"
@@ -31,6 +31,10 @@ expect src/page.cfm 6 0 "the body of a cfif that is false is executable and did 
 expect src/Calc.cfc 5 1 "the n > 0 branch ran once"
 expect src/Calc.cfc 7 0 "the n < 0 branch did not run"
 expect src/Calc.cfc 9 0 "the final return did not run"
+# A tag component: Lucee 5 and 6.0/6.1 count script components 10 characters off, but not tag components.
+expect src/TagCalc.cfc 4 ran "the cfif ran"
+expect src/TagCalc.cfc 5 ran "the cfreturn in the true branch ran"
+expect src/TagCalc.cfc 7 0 "the final cfreturn did not run"
 expect src/unused.cfm 1 0 "a template no one ran is counted at 0"
 expect src/unused.cfm 2 0 "a template no one ran is counted at 0"
 
