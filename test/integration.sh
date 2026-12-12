@@ -27,6 +27,10 @@ if [ "${status}" != "200" ]; then
 fi
 bash "${here}/check.sh" "${out}"
 
+if [ "${SKIP_TESTBOX:-}" = 1 ]; then
+  echo "--- TestBox generator: skipped (SKIP_TESTBOX=1)"
+  exit 0
+fi
 echo "--- TestBox generator"
 status=$(curl -s -m 300 -o "${out}/testbox.txt" -w '%{http_code}' "http://127.0.0.1:8123/testbox.cfm?outputDir=${out}/testbox-coverage")
 if [ "${status}" != "200" ]; then
