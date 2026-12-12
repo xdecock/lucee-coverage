@@ -107,7 +107,7 @@ smoke_tests:
 **Request the report in `script`, not in `after_script`.** On our runner the server started in `before_script` is gone
 by `after_script` (curl answers `HTTP 000`). Request it at the end of `script`, and exit with the tests' own status so a
 failing run is still reported and still fails. Report generation compiles every template of the measured folder: it
-took a few seconds for about 1,000 templates, so leave `-m` generous.
+took about seven seconds for 1,049 templates in our CI, so leave `-m` generous.
 
 ## 5. GitLab artifacts
 
