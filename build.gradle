@@ -44,3 +44,14 @@ jar {
         )
     }
 }
+
+// What a project downloads: the bundle, the config that turns it on, the scripts and the CFML components.
+task dist(type: Zip) {
+    dependsOn jar
+    archiveFileName = "lucee-coverage-${version}.zip"
+    destinationDirectory = file("${buildDir}/distributions")
+    from(jar.archiveFile)
+    from('lucee-config.json')
+    from('bin') { into 'bin' }
+    from('cfml') { into 'cfml' }
+}
