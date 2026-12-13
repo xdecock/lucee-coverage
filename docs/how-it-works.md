@@ -37,6 +37,19 @@ application it calls can be separate Lucee applications on the same server.
 A page compiled before the log was configured has no `exeLogStart` calls and measures as empty. Start from an empty
 class cache (a fresh CI server does).
 
+## Why the log is set at startup
+
+The log can also be switched on at runtime (`admin action="updateExecutionLog"`, no restart), and it works on Lucee
+5.4 to 7.1 for pages compiled afterwards. It is not used here:
+
+- It needs the server admin password, which a fresh CommandBox server does not have.
+- Pages compiled earlier stay uninstrumented, and no cache flush we tried (`pagePoolClear()`, `systemCacheClear`,
+  deleting class files, touching sources) recompiles them. A late switch gives a report that is silently short.
+- The setting is persisted in `.CFConfig.json` and stays on until someone disables it.
+- It relies on admin internals that differ between Lucee 5, 6 and 7.
+
+Configuring it before the first page compiles is deterministic, and costs one restart.
+
 ## What the numbers mean
 
 - A line is *executable* when Lucee emitted at least one statement for it. Lines Lucee does not instrument (a
