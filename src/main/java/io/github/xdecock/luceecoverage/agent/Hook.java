@@ -69,22 +69,30 @@ public final class Hook {
             this.r = r;
         }
 
+        private void record(Object[] args) throws Exception {
+            if (!Recorder.active) {
+                return;
+            }
+            Object source = r.currentPageSource.invoke(pageContext);
+            if (source == null) {
+                return;
+            }
+            String path = r.paths.get(source);
+            if (path == null) {
+                path = Recorder.canonical((String) r.displayPath.invoke(source));
+                r.paths.put(source, path);
+            }
+            Recorder.record(path, (Integer) args[0]);
+        }
+
         @Override
         public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
             switch (method.getName()) {
                 case "start":
-                    if (Recorder.active) {
-                        Object source = r.currentPageSource.invoke(pageContext);
-                        if (source != null) {
-                            String path = r.paths.computeIfAbsent(source, s -> {
-                                try {
-                                    return Recorder.canonical((String) r.displayPath.invoke(s));
-                                } catch (ReflectiveOperationException e) {
-                                    throw new IllegalStateException(e);
-                                }
-                            });
-                            Recorder.record(path, (Integer) args[0]);
-                        }
+                    try {
+                        record(args);
+                    } catch (Throwable t) {
+                        // Losing a hit is better than failing the request being measured.
                     }
                     return null;
                 case "hashCode":

@@ -9,7 +9,7 @@ on:
   workflow_call:
     inputs:
       version:
-        description: Version to build (a tag without the v)
+        description: Version to build (a tag, with or without the v)
         type: string
         required: true
 
@@ -24,8 +24,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          version="${{ inputs.version }}"
+          # release.yml passes the tag (vX.Y.Z): the version, and the bundle's OSGi version, has no v.
+          version="${INPUT_VERSION#v}"
           [ -n "${version}" ] || version="0.0.0-${GITHUB_SHA::7}"
           echo "version=${version}" >> "${GITHUB_OUTPUT}"
       - uses: actions/setup-java@v4
@@ -35,7 +38,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '7.2'
-      - run: gradle --no-daemon dist -Pversion="${{ steps.version.outputs.version }}"
+      - run: gradle --no-daemon dist -Pversion="${VERSION}"
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
       - uses: actions/upload-artifact@v4
         with:
           name: lucee-coverage-${{ steps.version.outputs.version }}
