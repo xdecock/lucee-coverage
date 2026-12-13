@@ -17,12 +17,12 @@ public final class Coverage {
 
     /** Clears what was recorded and starts recording. */
     public static void start() {
-        LineRecorder.reset();
-        LineRecorder.active = true;
+        Recorder.reset();
+        Recorder.active = true;
     }
 
     public static void stop() {
-        LineRecorder.active = false;
+        Recorder.active = false;
     }
 
     /** Same as {@link #lineHits(Class, String, int)} for an engine whose offsets need no correction. */
@@ -43,7 +43,7 @@ public final class Coverage {
         String source = new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8);
         int shift = isScriptComponent(path, source) ? scriptShift : 0;
         int[] lineStarts = lineStarts(source);
-        Map<Integer, LongAdder> recorded = LineRecorder.HITS.get(LineRecorder.canonical(path));
+        Map<Integer, LongAdder> recorded = Recorder.HITS.get(Recorder.canonical(path));
         TreeMap<Integer, Long> lines = new TreeMap<>();
         for (int offset : ExecutableLines.offsets(pageClass)) {
             lines.putIfAbsent(lineOf(lineStarts, offset - shift), 0L);
