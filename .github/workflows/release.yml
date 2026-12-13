@@ -35,8 +35,11 @@ jobs:
         run: |
           cp artifact/libs/lucee-coverage.jar "lucee-coverage-${VERSION}.jar"
           cp artifact/libs/lucee-coverage-agent.jar "lucee-coverage-agent-${VERSION}.jar"
-          gh release create "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --verify-tag --generate-notes \
-            --title "${GITHUB_REF_NAME}" \
-            "artifact/distributions/lucee-coverage-${VERSION}.zip" \
-            "lucee-coverage-${VERSION}.jar" \
-            "lucee-coverage-agent-${VERSION}.jar"
+          assets=("artifact/distributions/lucee-coverage-${VERSION}.zip" "lucee-coverage-${VERSION}.jar" "lucee-coverage-agent-${VERSION}.jar")
+          # A release made by hand for the tag already exists: attach to it rather than fail.
+          if gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" > /dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --clobber "${assets[@]}"
+          else
+            gh release create "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --verify-tag --generate-notes \
+              --title "${GITHUB_REF_NAME}" "${assets[@]}"
+          fi
