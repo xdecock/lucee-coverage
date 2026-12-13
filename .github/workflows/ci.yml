@@ -1,0 +1,83 @@
+# build -> integration. Called by release.yml with a version; on its own it builds a 0.0.0-<sha> zip and tests it,
+# so what is tested is what a release would ship.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+    inputs:
+      version:
+        description: Version to build (a tag without the v)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        run: |
+          version="${{ inputs.version }}"
+          [ -n "${version}" ] || version="0.0.0-${GITHUB_SHA::7}"
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '11'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '7.2'
+      - run: gradle --no-daemon dist -Pversion="${{ steps.version.outputs.version }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lucee-coverage-${{ steps.version.outputs.version }}
+          if-no-files-found: error
+          path: |
+            build/distributions/*.zip
+            build/libs/*.jar
+
+  # The zip is unpacked and run on a real Lucee, once per engine and per way of turning the recorder on:
+  # the OSGi bundle (installed in the server config) and the Java agent (-javaagent, no config): see test/integration.sh.
+  # Lucee 5 and 6.0 cannot compile TestBox's own TestBox.cfc with the execution log on (a NullPointerException in
+  # the engine's compiler), so the TestBox scenario is skipped there; the standalone Coverage.cfc scenario runs everywhere.
+  integration:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [bundle, agent]
+        engine: ['lucee@5.3', 'lucee@5.4', 'lucee@6.0', 'lucee@6.1', 'lucee@6.2', 'lucee@7']
+        include:
+          - { engine: 'lucee@5.3', skip_testbox: '1' }
+          - { engine: 'lucee@5.4', skip_testbox: '1' }
+          - { engine: 'lucee@6.0', skip_testbox: '1' }
+          - { engine: 'lucee@6.1', skip_testbox: '0' }
+          - { engine: 'lucee@6.2', skip_testbox: '0' }
+          - { engine: 'lucee@7', skip_testbox: '0' }
+    name: integration (${{ matrix.mode }}, ${{ matrix.engine }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: lucee-coverage-${{ needs.build.outputs.version }}
+          path: artifact
+      - run: unzip -q "artifact/distributions/lucee-coverage-${{ needs.build.outputs.version }}.zip" -d dist
+      - run: bash test/docker.sh dist
+        env:
+          MODE: ${{ matrix.mode }}
+          LUCEE_ENGINE: ${{ matrix.engine }}
+          SKIP_TESTBOX: ${{ matrix.skip_testbox }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: integration-out-${{ matrix.mode }}-${{ matrix.engine }}
+          path: test/out/
