@@ -1,6 +1,9 @@
-// Builds the OSGi bundle Lucee loads its execution log from (a plain jar can't see Lucee's classes).
+// Builds two jars from one source tree:
+//  - lucee-coverage.jar: the OSGi bundle Lucee loads its execution log from (a plain jar can't see Lucee's classes);
+//  - lucee-coverage-agent.jar: the same recorder as a -javaagent, which needs no Lucee configuration.
 plugins {
     id 'java'
+    id 'com.github.johnrengelman.shadow' version '7.1.2'
 }
 
 group = 'io.github.xdecock'
@@ -33,6 +36,7 @@ jar {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     from { configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) } }
     exclude 'module-info.class', 'META-INF/*.SF', 'META-INF/*.RSA'
+    exclude 'io/github/xdecock/luceecoverage/agent/**'
     manifest {
         attributes(
             'Bundle-ManifestVersion': '2',
@@ -45,12 +49,29 @@ jar {
     }
 }
 
+// The agent: no OSGi, no Lucee types (LineRecorder is left out), and ASM relocated so it cannot meet the ASM Lucee ships.
+task agentJar(type: com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar) {
+    archiveFileName = 'lucee-coverage-agent.jar'
+    from sourceSets.main.output
+    exclude 'io/github/xdecock/luceecoverage/LineRecorder.class'
+    configurations = [project.configurations.runtimeClasspath]
+    relocate 'org.objectweb.asm', 'io.github.xdecock.luceecoverage.shaded.asm'
+    exclude 'module-info.class', 'META-INF/*.SF', 'META-INF/*.RSA', 'META-INF/MANIFEST.MF'
+    manifest {
+        attributes(
+            'Premain-Class': 'io.github.xdecock.luceecoverage.agent.Agent',
+            'Implementation-Version': version
+        )
+    }
+}
+
 // What a project downloads: the bundle, the config that turns it on, the scripts and the CFML components.
 task dist(type: Zip) {
-    dependsOn jar
+    dependsOn jar, agentJar
     archiveFileName = "lucee-coverage-${version}.zip"
     destinationDirectory = file("${buildDir}/distributions")
     from(jar.archiveFile)
+    from(agentJar.archiveFile)
     from('lucee-config.json')
     from('bin') { into 'bin' }
     from('cfml') { into 'cfml' }

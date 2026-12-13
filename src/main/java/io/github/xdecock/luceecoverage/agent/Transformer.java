@@ -1,0 +1,132 @@
+package io.github.xdecock.luceecoverage.agent;
+
+import java.lang.instrument.ClassFileTransformer;
+import java.security.ProtectionDomain;
+import java.util.function.Consumer;
+
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
+
+/**
+ * Makes Lucee behave as if an execution log was configured, by replacing three method bodies:
+ * <ul>
+ * <li>{@code ConfigImpl.getExecutionLogEnabled()} (and the config classes that override it) returns true, which
+ *     makes the compiler emit an {@code exeLogStart} call before every statement;</li>
+ * <li>{@code getExecutionLogFactory()} of those classes returns a factory, see {@link Hook#factory};</li>
+ * <li>{@code ExecutionLogFactory.getInstance(PageContext)} returns the recorder, see {@link Hook#log}.</li>
+ * </ul>
+ * ASM here is the agent's own relocated copy: Lucee ships its own ASM, and the two must not meet.
+ */
+public final class Transformer implements ClassFileTransformer {
+
+    public Transformer() {
+    }
+
+    private static final String FACTORY = "lucee/runtime/engine/ExecutionLogFactory";
+    private static final String HOOK = "io/github/xdecock/luceecoverage/agent/Hook";
+
+    /**
+     * Emits {@code Hook.<method>(args)} and leaves its result on the stack. A plain invokestatic would fail: Lucee's
+     * OSGi class loaders do not delegate to the boot classpath for our package, so the class is found by name in the boot
+     * loader and called by reflection (twice per request at most: the statements go through the Hook's own proxy).
+     * Hook's methods take Object parameters so that no signature mentions a Lucee type.
+     */
+    @SafeVarargs
+    private static void callHook(MethodVisitor mv, String method, Consumer<MethodVisitor>... args) {
+        mv.visitLdcInsn(HOOK.replace('/', '.'));
+        mv.visitInsn(Opcodes.ICONST_1);
+        mv.visitInsn(Opcodes.ACONST_NULL);
+        mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/Class", "forName", "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;", false);
+        mv.visitLdcInsn(method);
+        mv.visitIntInsn(Opcodes.BIPUSH, args.length);
+        mv.visitTypeInsn(Opcodes.ANEWARRAY, "java/lang/Class");
+        for (int i = 0; i < args.length; i++) {
+            mv.visitInsn(Opcodes.DUP);
+            mv.visitIntInsn(Opcodes.BIPUSH, i);
+            mv.visitLdcInsn(Type.getType(Object.class));
+            mv.visitInsn(Opcodes.AASTORE);
+        }
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/Class", "getMethod", "(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;", false);
+        mv.visitInsn(Opcodes.ACONST_NULL);
+        mv.visitIntInsn(Opcodes.BIPUSH, args.length);
+        mv.visitTypeInsn(Opcodes.ANEWARRAY, "java/lang/Object");
+        for (int i = 0; i < args.length; i++) {
+            mv.visitInsn(Opcodes.DUP);
+            mv.visitIntInsn(Opcodes.BIPUSH, i);
+            args[i].accept(mv);
+            mv.visitInsn(Opcodes.AASTORE);
+        }
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/reflect/Method", "invoke", "(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;", false);
+    }
+
+    private static void ownLoader(MethodVisitor mv, String className) {
+        mv.visitLdcInsn(Type.getObjectType(className));
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/Class", "getClassLoader", "()Ljava/lang/ClassLoader;", false);
+    }
+
+    @Override
+    public byte[] transform(ClassLoader loader, String name, Class<?> redefined, ProtectionDomain domain, byte[] bytes) {
+        if (name == null || !(name.startsWith("lucee/runtime/config/") || name.equals(FACTORY))) {
+            return null;
+        }
+        try {
+            ClassReader reader = new ClassReader(bytes);
+            if ((reader.getAccess() & Opcodes.ACC_INTERFACE) != 0) {
+                return null;
+            }
+            boolean[] changed = {false};
+            ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+            reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
+                @Override
+                public MethodVisitor visitMethod(int access, String method, String desc, String sig, String[] ex) {
+                    boolean concrete = (access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) == 0;
+                    if (!concrete) {
+                        return super.visitMethod(access, method, desc, sig, ex);
+                    }
+                    if (method.equals("getExecutionLogEnabled") && desc.equals("()Z")) {
+                        MethodVisitor mv = super.visitMethod(access, method, desc, sig, ex);
+                        mv.visitCode();
+                        mv.visitInsn(Opcodes.ICONST_1);
+                        mv.visitInsn(Opcodes.IRETURN);
+                        mv.visitMaxs(0, 0);
+                        mv.visitEnd();
+                        changed[0] = true;
+                        return null;
+                    }
+                    if (method.equals("getExecutionLogFactory") && desc.equals("()L" + FACTORY + ";")) {
+                        MethodVisitor mv = super.visitMethod(access, method, desc, sig, ex);
+                        mv.visitCode();
+                        callHook(mv, "factory", m -> ownLoader(m, name));
+                        mv.visitTypeInsn(Opcodes.CHECKCAST, FACTORY);
+                        mv.visitInsn(Opcodes.ARETURN);
+                        mv.visitMaxs(0, 0);
+                        mv.visitEnd();
+                        changed[0] = true;
+                        return null;
+                    }
+                    if (name.equals(FACTORY) && method.equals("getInstance") && desc.equals("(Llucee/runtime/PageContext;)Llucee/runtime/engine/ExecutionLog;")) {
+                        MethodVisitor mv = super.visitMethod(access, method, desc, sig, ex);
+                        mv.visitCode();
+                        callHook(mv, "log", m -> m.visitVarInsn(Opcodes.ALOAD, 1), m -> ownLoader(m, name));
+                        mv.visitTypeInsn(Opcodes.CHECKCAST, "lucee/runtime/engine/ExecutionLog");
+                        mv.visitInsn(Opcodes.ARETURN);
+                        mv.visitMaxs(0, 0);
+                        mv.visitEnd();
+                        changed[0] = true;
+                        return null;
+                    }
+                    return super.visitMethod(access, method, desc, sig, ex);
+                }
+            }, 0);
+            return changed[0] ? writer.toByteArray() : null;
+        } catch (Throwable t) {
+            // A broken transformer must not stop Lucee from starting: it would only lose the coverage.
+            System.err.println("lucee-coverage agent: cannot transform " + name + ": " + t);
+            return null;
+        }
+    }
+}

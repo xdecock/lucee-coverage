@@ -19,13 +19,14 @@ Total coverage: 32.79%
 | Path | What |
 |---|---|
 | `lucee-coverage.jar` | OSGi bundle: the recorder Lucee calls for every statement, and the line analysis |
+| `lucee-coverage-agent.jar` | The same recorder as a `-javaagent`: no server configuration (see [the agent](docs/agent.md)) |
 | `lucee-config.json` | The Lucee config that turns the recorder on |
 | `bin/install-bundle.sh` | Installs the bundle in a stopped CommandBox server |
 | `bin/patch-testbox.sh` | Lets TestBox use this instead of FusionReactor (optional) |
 | `cfml/Coverage.cfc` | Starts the recording, measures, writes `cobertura.xml`, `summary.txt`, `index.html` |
 | `cfml/TestBoxCoverageGenerator.cfc` | TestBox coverage generator on top of `Coverage.cfc` |
 
-Releases are published to this project's package registry (Deploy > Package registry, `lucee-coverage`).
+Releases are on the [GitHub Releases](../../releases) page: the zip, and the two jars on their own.
 
 ## Quick start
 
@@ -71,8 +72,7 @@ picks the latest patch; the versions in the last column are the ones the last fu
 Lucee 5 and 6.0/6.1 differ from 6.2 in two ways the scripts and components already handle: the config lives in
 `lucee-server.xml` on Lucee 5 (`bin/install-bundle.sh` picks the format), and the offsets of script components (`.cfc`
 without tags) are 10 characters off (compensated in `Coverage.cfc`). See [docs/how-it-works.md](docs/how-it-works.md#engine-differences).
-Other versions, and Java 8 (the bundle targets Java 11), are untested. The Java package and bundle name keep the
-`io.github.xdecock.luceecoverage` prefix.
+Other versions, and Java 8 (the bundle targets Java 11), are untested.
 
 ## Limits
 

@@ -1,6 +1,7 @@
 #!/bin/bash
 # Installs the release in a fresh Lucee, runs the fixture app and checks the reports.
-# Usage: test/integration.sh <unzipped release dir>   (needs box and jq; CI runs it in a CommandBox image)
+# Usage: [MODE=bundle|agent] test/integration.sh <unzipped release dir>   (needs box and jq; CI runs it in a CommandBox image)
+# MODE=bundle (default) installs the OSGi bundle; MODE=agent starts the server with -javaagent and no Lucee configuration.
 set -euo pipefail
 dist=$(cd "${1:?usage: integration.sh <unzipped release dir>}" && pwd)
 here=$(cd "$(dirname "$0")" && pwd)
@@ -14,10 +15,15 @@ box install testbox@"${TESTBOX_VERSION:-7.2.2}" --force > "${out}/testbox-instal
 bash "${dist}/bin/patch-testbox.sh" testbox
 
 server=(name=lucee-coverage-test cfengine="${LUCEE_ENGINE:-lucee@6.2.3}" openbrowser=false trayEnable=false port=8123)
-# The first start creates the server config the bundle is merged into; the log is read at startup.
-box server start "${server[@]}" > "${out}/start1.log" 2>&1
-box server stop name=lucee-coverage-test > /dev/null
-bash "${dist}/bin/install-bundle.sh" lucee-coverage-test
+if [ "${MODE:-bundle}" = agent ]; then
+  # Nothing is installed in the server: the agent turns the execution log on by itself.
+  server+=("jvmArgs=-javaagent:${dist}/lucee-coverage-agent.jar")
+else
+  # The first start creates the server config the bundle is merged into; the log is read at startup.
+  box server start "${server[@]}" > "${out}/start1.log" 2>&1
+  box server stop name=lucee-coverage-test > /dev/null
+  bash "${dist}/bin/install-bundle.sh" lucee-coverage-test
+fi
 box server start "${server[@]}" > "${out}/start2.log" 2>&1
 trap 'box server stop name=lucee-coverage-test > /dev/null 2>&1 || true' EXIT
 

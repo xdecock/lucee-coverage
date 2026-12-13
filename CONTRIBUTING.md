@@ -7,7 +7,7 @@ docker run --rm --user $(id -u):$(id -g) -e GRADLE_USER_HOME=/tmp/gradle -v "$PW
   gradle:7.2.0-jdk11 gradle --no-daemon dist -Pversion=0.0.0-local
 ```
 
-gives `build/distributions/lucee-coverage-0.0.0-local.zip` (and the bundle in `build/libs/`). Java 11, no dependency to
+gives `build/distributions/lucee-coverage-0.0.0-local.zip` (and the bundle and the agent in `build/libs/`). Java 11, no dependency to
 install: ASM is downloaded and embedded, Lucee is `compileOnly`.
 
 ## Test
@@ -17,14 +17,15 @@ thing CI runs, on the zip the build job made:
 
 ```sh
 unzip -q build/distributions/lucee-coverage-0.0.0-local.zip -d /tmp/release
-docker run --rm -v "$PWD":/repo -v /tmp/release:/dist:ro --entrypoint /bin/bash ortussolutions/commandbox:latest \
-  -c 'cp -r /repo /work && cd /work && bash test/integration.sh /dist'
+test/docker.sh /tmp/release                 # the OSGi bundle
+MODE=agent test/docker.sh /tmp/release      # the Java agent
 ```
 
+`MODE=bundle` (default) installs the OSGi bundle in the server; `MODE=agent` starts it with `-javaagent` and installs nothing.
 It runs a fixture app (`test/fixtures`) twice: through `Coverage.cfc` alone, and through TestBox with the generator.
 `LUCEE_ENGINE` (default `lucee@6.2.3`) and `TESTBOX_VERSION` (default `7.2.2`) select the versions; `SKIP_TESTBOX=1` runs
-only the first scenario (for engines that cannot compile TestBox with the log on). CI runs it once per engine, see the
-`integration` matrix in `.gitlab-ci.yml`. The checks are in
+only the first scenario (for engines that cannot compile TestBox with the log on). CI runs it once per engine and mode, see the
+`integration` matrix in `.github/workflows/ci.yml`. The checks are in
 `test/check.sh` and `test/check-testbox.sh`, bash and awk only (the CommandBox image has no python).
 
 When you change the fixtures, a line number in a check is a line of a fixture file.
@@ -32,7 +33,7 @@ When you change the fixtures, a line number in a check is a line of a fixture fi
 ## Release
 
 Push a tag `vX.Y.Z` on the default branch. The pipeline builds the zip with that version (it is also the bundle's OSGi
-version), runs the integration test on it and uploads it to the package registry. Never retag: a released zip is what
+version), runs the integration matrix on it and attaches the zip and the two jars to a GitHub Release (`.github/workflows/release.yml`). Never retag: a released zip is what
 projects download by version.
 
 ## When TestBox or Lucee changes

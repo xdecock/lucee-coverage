@@ -4,18 +4,17 @@ The recipes below are written for GitLab CI and carry over to any CI that can st
 
 ## 1. Get the release
 
-Download `lucee-coverage-<version>.zip` from this project's package registry and unzip it:
+Download `lucee-coverage-<version>.zip` from the GitHub Releases page and unzip it:
 
 ```sh
-curl --fail --header "JOB-TOKEN: ${CI_JOB_TOKEN}" -o lucee-coverage.zip \
-  "${CI_API_V4_URL}/projects/<this project's id>/packages/generic/lucee-coverage/<version>/lucee-coverage-<version>.zip"
+curl --fail --location -o lucee-coverage.zip \
+  "https://github.com/xdecock/lucee-coverage/releases/download/v<version>/lucee-coverage-<version>.zip"
 unzip -q lucee-coverage.zip -d lucee-coverage
 ```
 
-A job can read another project's package registry only if that project allows your project's job token
-(Settings > CI/CD > Job token permissions).
-
 ## 2. Install the bundle in the server
+
+(Or skip this step and start the server with the Java agent instead: [docs/agent.md](agent.md).)
 
 Lucee reads its execution log at startup, and the first start is what creates the server config the bundle is merged
 into. So: start, stop, install, start.
