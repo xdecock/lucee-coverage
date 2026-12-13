@@ -78,3 +78,7 @@ Other versions, and Java 8 (the bundle targets Java 11), are untested.
 
 Line coverage only (no branches); a template that doesn't compile with the log on is *skipped*, not measured; hit counts
 are statements, not exact executions. Details in [docs/how-it-works.md](docs/how-it-works.md#limits).
+
+## License
+
+[MIT](LICENSE).
