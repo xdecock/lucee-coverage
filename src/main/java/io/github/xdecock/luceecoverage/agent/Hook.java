@@ -18,6 +18,7 @@ public final class Hook {
 
     private static final Map<ClassLoader, Object> FACTORIES = new ConcurrentHashMap<>();
     private static final Map<ClassLoader, Reflection> REFLECTION = new ConcurrentHashMap<>();
+    private static final StackWalker PAGE_WALKER = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
 
     private Hook() {
     }
@@ -45,15 +46,23 @@ public final class Hook {
 
     private static final class Reflection {
         final Class<?> executionLog;
+        final Class<?> pageBase;
         final Method currentPageSource;
         final Method displayPath;
+        final Method loadPage;
+        final Class<?> pageContextClass;
         final Map<Object, String> paths = new ConcurrentHashMap<>();
+        /** page source -> class of its compiled page (Void.class when unknown) */
+        final Map<Object, Class<?>> pageClasses = new ConcurrentHashMap<>();
 
         Reflection(ClassLoader loader) {
             try {
                 executionLog = loader.loadClass("lucee.runtime.engine.ExecutionLog");
+                pageBase = loader.loadClass("lucee.runtime.Page");
                 currentPageSource = loader.loadClass("lucee.runtime.PageContext").getMethod("getCurrentTemplatePageSource");
                 displayPath = loader.loadClass("lucee.runtime.PageSource").getMethod("getDisplayPath");
+                pageContextClass = loader.loadClass("lucee.runtime.PageContext");
+                loadPage = loader.loadClass("lucee.runtime.PageSource").getMethod("loadPage", pageContextClass, boolean.class);
             } catch (ReflectiveOperationException e) {
                 throw new IllegalStateException(e);
             }
@@ -76,6 +85,23 @@ public final class Hook {
             Object source = r.currentPageSource.invoke(pageContext);
             if (source == null) {
                 return;
+            }
+            // The class that called exeLogStart is the compiled page of the file holding the statement. It differs from the
+            // current template's page when a closure runs on behalf of another file: only then is the statement recorded by
+            // class (the path would be the caller's). Everything else stays recorded by path, as before.
+            Class<?> page = PAGE_WALKER.walk(frames -> frames.map(StackWalker.StackFrame::getDeclaringClass)
+                .filter(r.pageBase::isAssignableFrom).findFirst()).orElse(null);
+            if (page != null) {
+                Class<?> current = r.pageClasses.get(source);
+                if (current == null) {
+                    Object loaded = r.loadPage.invoke(source, pageContext, false);
+                    current = loaded == null ? Void.class : loaded.getClass();
+                    r.pageClasses.put(source, current);
+                }
+                if (current != Void.class && current != page) {
+                    Recorder.record(page, (Integer) args[0]);
+                    return;
+                }
             }
             String path = r.paths.get(source);
             if (path == null) {

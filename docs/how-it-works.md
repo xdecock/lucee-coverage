@@ -26,6 +26,21 @@ embedded). `bin/install-bundle.sh` copies it into `lucee-server/bundles` and mer
 server's `.CFConfig.json`. Merged, not `-Dlucee.base.config`, which replaces the whole config and drops the extensions
 and datasources.
 
+## Which file a statement belongs to
+
+The recorder is told an offset, not a file. The template Lucee reports as current is wrong for a closure: while a closure
+defined in `A.cfc` runs on behalf of code in `B.cfc`, `getCurrentTemplatePageSource()` (and `getActiveUDF()`) name `B.cfc`, so
+the closure's offsets would be read as offsets of `B.cfc`. The compiled page class that calls `exeLogStart` is always the page
+of the file that contains the statement (an `include` inside a function has its own page class too). So the recorder compares
+that class with the class of the current template's page: when they are the same, which is nearly always, the statement is
+recorded by the template's path; when they differ, it is recorded by the page class. `Coverage.lineHits`, `offsetHits` and
+`pageHits` add up both for the page they are given.
+
+Limit: a closure's statements are found through the page class, and Lucee compiles one class per page source. A file reached
+through two mappings is two classes, so a closure defined in it and called from another file is only found when the page you
+measure was loaded through the mapping the code ran from. Statements that are not in a closure are recorded by path and do not
+have this limit.
+
 ## The recording is per JVM
 
 The recorder is static, so it sees every request the server handles, whoever sends it. That is why one `begin()` before
