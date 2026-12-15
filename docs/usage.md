@@ -147,6 +147,24 @@ of the source).
 - Files that came from TestBox's coverage query (`filesFromQuery`) have no offsets and are not in the file.
 - It is off by default: the other reports do not change.
 
+## Branch coverage
+
+`report(outputDir, withOffsets = false, withBranches = true)` (or `analyzeBranches(measured.files)` before `write(...)`) adds
+branch figures: for every decision (`if`/`else if`/`else`, `switch`, loops, `catch`, script and tag forms) how many of its
+arms ran. It parses the sources, so it needs **Lucee 7.0.0.296 or later** (`astFromPath()`); on an older engine it fails with
+a clear error (analyse there from `offsets.json` instead, see above).
+
+- `cobertura.xml`: a line with a decision gets `branch="true"` and `condition-coverage="50% (1/2)"` (and one `<condition>` per
+  arm); `branch-rate`, `branches-covered` and `branches-valid` are filled in. `summary.txt` and `index.html` show the branch totals.
+- An arm is one branch: `then`/`else`, each `case`/`default`, a loop body, each `catch`. An arm with nothing to count (an empty
+  `else {}`) is left out, not counted as uncovered. A loop counts as one branch, "the body ran at least once".
+- A line that only holds an `else if` is added to the lines as executable (hits: how often the `else if` was reached), so that
+  its branches have a line to hang from. That is the one change to the line figures.
+- Files that could not be analysed are listed in `summary.txt` (`BRANCHES NOT ANALYSED`); they are never silently left out.
+- Without `withBranches` nothing changes: the reports are what they were.
+- Only decisions are counted, not the parts of an expression (`a && b`, `a ? b : c`): see the
+  [design](branch-coverage-design.md#limits).
+
 ## Troubleshooting
 
 | Symptom | Cause |

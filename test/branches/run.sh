@@ -1,8 +1,9 @@
 #!/bin/bash
 # Checks the decision finder (cfml/Decisions.cfc) on the fixtures of test/branches, on a Lucee 7.1+ in Docker:
-# the recorder runs the fixtures, the finder lists the decisions and their arms, the listing must be expected.txt.
+# the recorder runs the fixtures, the finder lists the decisions and their arms (expected.txt), and the reports written with branch figures must be
+# expected-report.txt, and without branches expected-plain.txt.
 # Usage: [UPDATE=1] test/branches/run.sh [image]   (default lucee/lucee:7.1; needs docker and the jar: gradle dist)
-# UPDATE=1 rewrites expected.txt from the run: read the diff before committing it.
+# UPDATE=1 rewrites expected.txt, expected-report.txt and expected-plain.txt from the run: read the diff before committing it.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "${here}/../.." && pwd)
@@ -22,13 +23,18 @@ docker run -d --name "${name}" -p "${port}:8888" \
   "${image}" > /dev/null
 for _ in $(seq 60); do curl -s -o /dev/null "http://127.0.0.1:${port}/" && break; sleep 2; done
 actual=$(curl -s -m 120 "http://127.0.0.1:${port}/run.cfm")
+report=$(curl -s -m 120 "http://127.0.0.1:${port}/run.cfm?mode=report")
+plain=$(curl -s -m 120 "http://127.0.0.1:${port}/run.cfm?mode=plain")
 if [ "${UPDATE:-}" = 1 ]; then
+  echo "${plain}" > "${here}/expected-plain.txt"
   echo "${actual}" > "${here}/expected.txt"
-  echo "branches: expected.txt rewritten"
+  echo "${report}" > "${here}/expected-report.txt"
+  echo "branches: expected.txt, expected-report.txt and expected-plain.txt rewritten"
   exit 0
 fi
-if diff <(echo "${actual}") "${here}/expected.txt"; then
-  echo "branches: the decisions are the expected ones"
-else
-  echo "FAIL: the decisions differ from test/branches/expected.txt (< actual, > expected)"; exit 1
-fi
+failed=0
+diff <(echo "${actual}") "${here}/expected.txt" || { echo "FAIL: the decisions differ from test/branches/expected.txt (< actual, > expected)"; failed=1; }
+diff <(echo "${report}") "${here}/expected-report.txt" || { echo "FAIL: the reports differ from test/branches/expected-report.txt (< actual, > expected)"; failed=1; }
+diff <(echo "${plain}") "${here}/expected-plain.txt" || { echo "FAIL: the reports without branches differ from test/branches/expected-plain.txt (< actual, > expected)"; failed=1; }
+[ "${failed}" = 0 ] && echo "branches: the decisions and the reports are the expected ones"
+exit "${failed}"

@@ -14,6 +14,23 @@ savecontent variable="ignored" {
 }
 createObject("java", "io.github.xdecock.luceecoverage.Coverage").stop();
 measured = coverage.measure();
+if (listFindNoCase("report,plain", url.mode ?: "")) {
+    // The reports with branch figures (mode report) or without (plain: they must be what they were before branches existed).
+    // The timestamp and the folder of this checkout are masked.
+    out = getTempDirectory() & "branches-" & createUUID();
+    // The order of the classes in cobertura.xml is the order of the files: by name, not the one of the file system.
+    measured.files = measured.files.sort(function(a, b) { return compare(a.file, b.file); });
+    unanalysed = url.mode == "report" ? coverage.analyzeBranches(measured.files) : [];
+    coverage.write(measured.files, measured.skipped, out, true, false, unanalysed);
+    for (name in ["cobertura.xml", "summary.txt", "index.html"]) {
+        text = fileRead(out & "/" & name);
+        text = reReplace(text, 'timestamp="[0-9]+"', 'timestamp="T"');
+        text = reReplace(text, "<source>[^<]*</source>", "<source>ROOT</source>");
+        writeOutput("=== " & name & chr(10) & reReplace(text, "(</tr>)", "\1" & chr(10), "all") & chr(10));
+    }
+    directoryDelete(out, true);
+    abort;
+}
 finder = new luceecoverage.Decisions();
 counter = new luceecoverage.Branches();
 for (file in measured.files.sort(function(a, b) { return compare(a.file, b.file); })) {

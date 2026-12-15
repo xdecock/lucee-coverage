@@ -126,6 +126,6 @@ branches if that is ever wanted.
 1. ~~Export raw offsets and hits from `Coverage.cfc` (JSON), keep `lineHits` unchanged.~~ Done: `report(outputDir, true)` writes `offsets.json`; see [usage](usage.md#offsets-for-other-tools).
 2. ~~Decision finder over the AST (script and tag forms), with unit fixtures.~~ Done: `cfml/Decisions.cfc`, checked by `test/branches/run.sh` on Lucee 7.1 (fixtures in `test/branches/src`).
 3. ~~Arm counting from hits (table above), including the derived `else if` and implicit-else counts.~~ Done: `cfml/Branches.cfc`, listed in `test/branches/expected.txt`.
-4. Cobertura `condition-coverage`, `summary.txt` and HTML branch figures; check how GitLab displays them.
+4. Cobertura `condition-coverage`, `summary.txt` and HTML branch figures; check how GitLab displays them. Output done (`report(..., withBranches)`, `analyzeBranches()`, see [usage](usage.md#branch-coverage)); how GitLab displays it is still to be checked on a merge request.
 5. Run it on every engine of the matrix; resolve the script offset shift for the join.
 6. Update `how-it-works.md` ("Line coverage only") and `usage.md`.

@@ -39,10 +39,58 @@ component {
      * Stops recording, measures every template of the included folders and writes the reports (standalone use, without TestBox).
      * @return struct: files, executable, covered, percent, skipped (templates that could not be measured)
      */
-    struct function report(required string outputDir, boolean withOffsets = false) {
+    struct function report(required string outputDir, boolean withOffsets = false, boolean withBranches = false) {
         variables.java.stop();
         var result = measure();
-        return write(result.files, result.skipped, arguments.outputDir, true, arguments.withOffsets);
+        var unanalysed = arguments.withBranches ? analyzeBranches(result.files) : [];
+        return write(result.files, result.skipped, arguments.outputDir, true, arguments.withOffsets, unanalysed);
+    }
+
+    /**
+     * Adds the branch figures to measured files: for every decision (if, else if, switch, loop, catch) which of its arms ran
+     * (see docs/branch-coverage-design.md). Needs Lucee 7.0.0.296 or later, which can parse a source file (astFromPath()).
+     * A file gets "branches" (see Branches.count()), "branchCovered" and "branchTotal". A line that holds a decision but
+     * no statement Lucee logs (an else if) is added to the file's lines, as executable, with the hits of the decision.
+     *
+     * @return array of {file, reason} for the files that could not be analysed; pass it to write()
+     */
+    array function analyzeBranches(required array measured) {
+        if (!structKeyExists(getFunctionList(), "astFromPath")) {
+            throw(type = "lucee.coverage.branches", message = "Branch coverage needs Lucee 7.0.0.296 or later: it parses the sources with astFromPath()");
+        }
+        var finder = new Decisions();
+        var counter = new Branches();
+        var unanalysed = [];
+        for (var file in arguments.measured) {
+            if (!structKeyExists(file, "offsets")) {
+                unanalysed.append({"file": file.file, "reason": "no statement offsets (coverage collected by TestBox)"});
+                continue;
+            }
+            try {
+                var decisions = counter.count(finder.find(file.path, file.offsets), file.offsets);
+            } catch (any e) {
+                unanalysed.append({"file": file.file, "reason": left(e.message, 160)});
+                continue;
+            }
+            file.branches = decisions;
+            file.branchCovered = 0;
+            file.branchTotal = 0;
+            for (var decision in decisions) {
+                file.branchCovered += decision.covered;
+                file.branchTotal += decision.total;
+                if (decision.total && !structKeyExists(file.lines, decision.line)) {
+                    var hits = decision.reached;
+                    if (hits < 0) {
+                        hits = 0;
+                        for (var arm in decision.arms) hits = max(hits, arm.hits);
+                    }
+                    file.lines[toString(decision.line)] = hits;
+                    file.executable++;
+                    if (hits > 0) file.covered++;
+                }
+            }
+        }
+        return unanalysed;
     }
 
     /**
@@ -96,9 +144,10 @@ component {
 
     /**
      * Writes cobertura.xml and summary.txt (and index.html, offsets.json when asked) from measured files.
+     * Branch figures are written for the files that analyzeBranches() went through; unanalysed is what it returned.
      */
-    struct function write(required array measured, required array skipped, required string outputDir, boolean withHtml = false, boolean withOffsets = false) {
-        var summary = summarize(arguments.measured, arguments.skipped);
+    struct function write(required array measured, required array skipped, required string outputDir, boolean withHtml = false, boolean withOffsets = false, array unanalysed = []) {
+        var summary = summarize(arguments.measured, arguments.skipped, arguments.unanalysed);
         if (!directoryExists(arguments.outputDir)) {
             directoryCreate(arguments.outputDir, true);
         }
@@ -168,25 +217,49 @@ component {
         return false;
     }
 
-    private struct function summarize(required array measured, required array skipped) {
+    private struct function summarize(required array measured, required array skipped, array unanalysed = []) {
         var executable = 0;
         var covered = 0;
+        var branchCovered = 0;
+        var branchTotal = 0;
+        var analysed = false;
         for (var file in arguments.measured) {
             executable += file.executable;
             covered += file.covered;
+            if (structKeyExists(file, "branches")) {
+                analysed = true;
+                branchCovered += file.branchCovered;
+                branchTotal += file.branchTotal;
+            }
         }
-        return {
+        var summary = {
             "files": arrayLen(arguments.measured),
             "executable": executable,
             "covered": covered,
             "percent": executable ? round(covered / executable * 10000) / 100 : 0,
             "skipped": arguments.skipped
         };
+        if (analysed || arrayLen(arguments.unanalysed)) {
+            summary["branches"] = {
+                "covered": branchCovered,
+                "total": branchTotal,
+                "percent": branchTotal ? round(branchCovered / branchTotal * 10000) / 100 : 0,
+                "unanalysed": arguments.unanalysed
+            };
+        }
+        return summary;
     }
 
     private string function summaryText(required struct summary) {
         var text = "Total coverage: #numberFormat(summary.percent, '0.00')#%" & chr(10)
             & "#summary.covered# of #summary.executable# executable lines in #summary.files# files" & chr(10);
+        if (structKeyExists(summary, "branches")) {
+            text &= "Branch coverage: #numberFormat(summary.branches.percent, '0.00')#%" & chr(10)
+                & "#summary.branches.covered# of #summary.branches.total# branches" & chr(10);
+            for (var file in summary.branches.unanalysed) {
+                text &= "BRANCHES NOT ANALYSED #file.file#: #file.reason#" & chr(10);
+            }
+        }
         for (var skipped in summary.skipped) {
             text &= "SKIPPED #skipped.file#: #skipped.reason#" & chr(10);
         }
@@ -195,8 +268,12 @@ component {
 
     private string function cobertura(required array measured, required struct summary) {
         var rate = function(covered, total) { return total ? numberFormat(covered / total, "0.0000") : "1.0000"; };
+        // branch-rate stays "0" (as before branches existed) for what was not analysed
+        var branchRate = function(analysed, covered, total) { return analysed ? rate(covered, total) : "0"; };
+        var branchCovered = structKeyExists(summary, "branches") ? summary.branches.covered : 0;
+        var branchTotal = structKeyExists(summary, "branches") ? summary.branches.total : 0;
         var xml = '<?xml version="1.0" encoding="UTF-8"?>' & chr(10)
-            & '<coverage line-rate="#rate(summary.covered, summary.executable)#" branch-rate="0" lines-covered="#summary.covered#" lines-valid="#summary.executable#" branches-covered="0" branches-valid="0" complexity="0" version="1" timestamp="#getTickCount()#">' & chr(10)
+            & '<coverage line-rate="#rate(summary.covered, summary.executable)#" branch-rate="#branchRate(structKeyExists(summary, 'branches'), branchCovered, branchTotal)#" lines-covered="#summary.covered#" lines-valid="#summary.executable#" branches-covered="#branchCovered#" branches-valid="#branchTotal#" complexity="0" version="1" timestamp="#getTickCount()#">' & chr(10)
             & '<sources><source>#xmlFormat(reReplace(variables.root, "/$", ""))#</source></sources><packages>' & chr(10);
         var byPackage = {};
         for (var file in arguments.measured) {
@@ -207,15 +284,31 @@ component {
         for (var pkg in structKeyArray(byPackage).sort("text")) {
             var covered = 0;
             var total = 0;
+            var pkgBranchCovered = 0;
+            var pkgBranchTotal = 0;
+            var pkgAnalysed = false;
             for (var file in byPackage[pkg]) {
+                pkgAnalysed = pkgAnalysed || structKeyExists(file, "branches");
                 covered += file.covered;
                 total += file.executable;
+                pkgBranchCovered += file.branchCovered ?: 0;
+                pkgBranchTotal += file.branchTotal ?: 0;
             }
-            xml &= '<package name="#xmlFormat(pkg)#" line-rate="#rate(covered, total)#" branch-rate="0" complexity="0"><classes>' & chr(10);
+            xml &= '<package name="#xmlFormat(pkg)#" line-rate="#rate(covered, total)#" branch-rate="#branchRate(pkgAnalysed, pkgBranchCovered, pkgBranchTotal)#" complexity="0"><classes>' & chr(10);
             for (var file in byPackage[pkg]) {
-                xml &= '<class name="#xmlFormat(file.file)#" filename="#xmlFormat(file.file)#" line-rate="#rate(file.covered, file.executable)#" branch-rate="0" complexity="0"><methods/><lines>';
+                xml &= '<class name="#xmlFormat(file.file)#" filename="#xmlFormat(file.file)#" line-rate="#rate(file.covered, file.executable)#" branch-rate="#branchRate(structKeyExists(file, 'branches'), file.branchCovered ?: 0, file.branchTotal ?: 0)#" complexity="0"><methods/><lines>';
+                var branches = branchesByLine(file);
                 for (var line in structKeyArray(file.lines).sort("numeric")) {
-                    xml &= '<line number="#line#" hits="#file.lines[line]#" branch="false"/>';
+                    if (structKeyExists(branches, line)) {
+                        var b = branches[line];
+                        xml &= '<line number="#line#" hits="#file.lines[line]#" branch="true" condition-coverage="#percent(b.covered, b.total)# (#b.covered#/#b.total#)"><conditions>';
+                        for (var i = 1; i <= arrayLen(b.arms); i++) {
+                            xml &= '<condition number="#i - 1#" type="jump" coverage="#b.arms[i] ? "100" : "0"#%"/>';
+                        }
+                        xml &= '</conditions></line>';
+                    } else {
+                        xml &= '<line number="#line#" hits="#file.lines[line]#" branch="false"/>';
+                    }
                 }
                 xml &= '</lines></class>' & chr(10);
             }
@@ -229,14 +322,51 @@ component {
             return compare(a.file, b.file);
         });
         var out = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Coverage</title><style>body{font:14px sans-serif;margin:2em}td,th{padding:2px 10px;text-align:left}td.n{text-align:right}</style></head><body>'
-            & '<h1>Coverage #numberFormat(summary.percent, "0.00")#%</h1><p>#summary.covered# of #summary.executable# executable lines, #summary.files# files, #arrayLen(summary.skipped)# skipped.</p><table><tr><th>File</th><th>Covered</th><th>Executable</th><th>%</th></tr>';
+            & '<h1>Coverage #numberFormat(summary.percent, "0.00")#%</h1><p>#summary.covered# of #summary.executable# executable lines, #summary.files# files, #arrayLen(summary.skipped)# skipped.</p>';
+        var withBranches = structKeyExists(summary, "branches");
+        if (withBranches) {
+            out &= '<p>Branches: #numberFormat(summary.branches.percent, "0.00")#%, #summary.branches.covered# of #summary.branches.total# (one per arm of each if, switch, loop and catch).</p>';
+            for (var file in summary.branches.unanalysed) {
+                out &= '<p>Branches not analysed in #htmlEditFormat(file.file)#: #htmlEditFormat(file.reason)#</p>';
+            }
+        }
+        out &= '<table><tr><th>File</th><th>Covered</th><th>Executable</th><th>%</th>#withBranches ? "<th>Branches covered</th><th>Branches</th><th>Branch %</th>" : ""#</tr>';
         for (var file in rows) {
-            out &= '<tr><td>#htmlEditFormat(file.file)#</td><td class="n">#file.covered#</td><td class="n">#file.executable#</td><td class="n">#file.executable ? numberFormat(file.covered / file.executable * 100, "0.0") : "-"#</td></tr>';
+            out &= '<tr><td>#htmlEditFormat(file.file)#</td><td class="n">#file.covered#</td><td class="n">#file.executable#</td><td class="n">#file.executable ? numberFormat(file.covered / file.executable * 100, "0.0") : "-"#</td>';
+            if (withBranches) {
+                out &= structKeyExists(file, "branches")
+                    ? '<td class="n">#file.branchCovered#</td><td class="n">#file.branchTotal#</td><td class="n">#file.branchTotal ? numberFormat(file.branchCovered / file.branchTotal * 100, "0.0") : "-"#</td>'
+                    : '<td class="n">-</td><td class="n">-</td><td class="n">-</td>';
+            }
+            out &= '</tr>';
         }
         for (var skipped in summary.skipped) {
-            out &= '<tr><td>#htmlEditFormat(skipped.file)#</td><td colspan="3">skipped: #htmlEditFormat(skipped.reason)#</td></tr>';
+            out &= '<tr><td>#htmlEditFormat(skipped.file)#</td><td colspan="#withBranches ? 6 : 3#">skipped: #htmlEditFormat(skipped.reason)#</td></tr>';
         }
         return out & '</table></body></html>';
+    }
+
+    /**
+     * The decisions of a file by line: how many of the arms ran and which (one boolean per measurable arm, in source order).
+     * Several decisions on a line add up. Lines without a measurable decision are not in the result.
+     */
+    private struct function branchesByLine(required struct file) {
+        var byLine = {};
+        for (var decision in arguments.file.branches ?: []) {
+            if (!decision.total) continue;
+            var key = toString(decision.line);
+            if (!structKeyExists(byLine, key)) byLine[key] = {"covered": 0, "total": 0, "arms": []};
+            byLine[key].covered += decision.covered;
+            byLine[key].total += decision.total;
+            for (var arm in decision.arms) {
+                if (arm.measurable) byLine[key].arms.append(arm.hits > 0);
+            }
+        }
+        return byLine;
+    }
+
+    private string function percent(required numeric covered, required numeric total) {
+        return round(arguments.covered / arguments.total * 100) & "%";
     }
 
     private string function normalize(required string path) {
