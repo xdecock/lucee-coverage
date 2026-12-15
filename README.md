@@ -47,7 +47,7 @@ coverage.begin();
 result = coverage.report("/path/to/project/coverage");   // struct: files, executable, covered, percent, skipped
 ```
 
-`root/coverage/` now holds `cobertura.xml`, `summary.txt` and `index.html`. For a CI job, see
+`root/coverage/` now holds `cobertura.xml`, `summary.txt` and `index.html` (and `offsets.json` if you asked for it, see [usage](docs/usage.md#offsets-for-other-tools)). For a CI job, see
 [docs/usage.md](docs/usage.md): TestBox, smoke tests and Cypress, and what to watch for in GitLab.
 
 ## Documentation

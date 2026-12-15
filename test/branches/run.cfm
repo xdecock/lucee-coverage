@@ -1,0 +1,54 @@
+<cfscript>
+// Runs the fixtures with the recorder on, then lists the decisions the finder sees in each of them (see run.sh).
+header name="Content-Type" value="text/plain";
+root = expandPath("/");
+coverage = new luceecoverage.Coverage(root = root, mapping = "/fixture", source = "src");
+coverage.begin();
+c = new fixture.Calc();  c.sign(5); c.sign(5); c.sign(-3);
+m = new fixture.Mix();   m.run("a", 2); m.run("b", 3); m.run("a", 1);
+e = new fixture.Edge();  e.run(1); e.run(7);
+savecontent variable="ignored" {
+    url.n = 1; include "/fixture/tags.cfm";
+    url.n = 3; include "/fixture/tags.cfm";
+    include "/fixture/edge.cfm";
+}
+createObject("java", "io.github.xdecock.luceecoverage.Coverage").stop();
+measured = coverage.measure();
+if ((url.mode ?: "") == "unit") {
+    // Edge cases that the fixtures do not produce.
+    counter = new luceecoverage.Branches();
+    // a decision whose own offset Lucee does not log: how often it was reached is unknown, not 0
+    n = counter.count([{"kind": "if", "line": 1, "offset": 999, "parent": 0, "arms": [
+        {"label": "then", "offset": 10, "exact": true, "implicit": false},
+        {"label": "else", "exact": true, "implicit": true}]}], {"10": 2});
+    writeOutput("unlogged decision: reached=" & n[1].reached & " then=" & n[1].arms[1].hits & " else measurable=" & n[1].arms[2].measurable & " covered " & n[1].covered & "/" & n[1].total & chr(10));
+    // every file unanalysed: no branch to count, so the same "0" in cobertura.xml and in summary.txt
+    out = getTempDirectory() & "branches-" & createUUID();
+    coverage.write(measured.files, [], out, false, false, [{"file": "a.cfc", "reason": "boom"}]);
+    xml = fileRead(out & "/cobertura.xml");
+    writeOutput("all unanalysed, branch-rate of the root: " & reMatch('branch-rate="[^"]*" lines-covered', xml)[1] & chr(10));
+    writeOutput(fileRead(out & "/summary.txt"));
+    directoryDelete(out, true);
+    abort;
+}
+if (listFindNoCase("report,plain", url.mode ?: "")) {
+    // The reports with branch figures (mode report) or without (plain: they must be what they were before branches existed).
+    // The timestamp and the folder of this checkout are masked.
+    out = getTempDirectory() & "branches-" & createUUID();
+    // The order of the classes in cobertura.xml is the order of the files: by name, not the one of the file system.
+    measured.files = measured.files.sort(function(a, b) { return compare(a.file, b.file); });
+    unanalysed = url.mode == "report" ? coverage.analyzeBranches(measured.files) : [];
+    coverage.write(measured.files, measured.skipped, out, true, false, unanalysed);
+    for (name in ["cobertura.xml", "summary.txt", "index.html"]) {
+        text = fileRead(out & "/" & name);
+        text = reReplace(text, 'timestamp="[0-9]+"', 'timestamp="T"');
+        text = reReplace(text, "<source>[^<]*</source>", "<source>ROOT</source>");
+        writeOutput("=== " & name & chr(10) & reReplace(text, "(</tr>)", "\1" & chr(10), "all") & chr(10));
+    }
+    directoryDelete(out, true);
+    abort;
+}
+files = measured.files;
+include "listing.cfm";
+for (s in measured.skipped) writeOutput("SKIPPED " & s.file & ": " & s.reason & chr(10));
+</cfscript>

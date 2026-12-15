@@ -129,6 +129,52 @@ publishes its own report. When several jobs report (unit, smoke, Cypress), check
 by only one of them shows as covered in the diff; if your GitLab does not add the reports up, sum the hits per file and
 line of the `cobertura.xml` files in a final job and publish that one instead.
 
+## Offsets for other tools
+
+`report(outputDir, withOffsets = true)` (or `write(..., withOffsets = true)`) also writes `offsets.json`: for every measured
+file, every statement Lucee can report and how many times it ran, keyed by source offset. It is the data behind the line
+figures, for tools that need statements rather than lines (for instance a branch analysis that joins them with a parse
+of the source).
+
+```json
+{"version": 1, "lucee": "5.3.12.1", "root": "/path/to/project",
+ "files": {"src/Calc.cfc": {"path": "/path/to/project/src/Calc.cfc", "offsets": {"65": 1, "92": 1, "142": 0, "171": 0}}}}
+```
+
+- Offsets count characters of the source file, in source order, and are those of the file itself: the script-component
+  shift of Lucee 5 and 6.0/6.1 is already removed, so the same file gives the same offsets on every engine.
+- A statement that never ran is listed with `0`; a template no one ran is listed with every offset at `0`.
+- Files that came from TestBox's coverage query (`filesFromQuery`) have no offsets and are not in the file.
+- It is off by default: the other reports do not change.
+
+## Branch coverage
+
+`report(outputDir, withOffsets = false, withBranches = true)` adds branch figures: for every decision (`if`/`else if`/`else`,
+`switch`, loops, `catch`, script and tag forms) how many of its arms ran. It parses the sources, so it needs **Lucee
+7.0.0.296 or later** (`astFromPath()`); on an older engine it throws before the recording is stopped, so nothing is lost.
+`offsets.json` is the data to analyse elsewhere (`Decisions.cfc` and `Branches.cfc` on a Lucee 7.1+; there is no ready-made
+script for it yet, `test/branches/join.cfm` is the example).
+
+With the two steps, keep what `analyzeBranches()` returns (the files it could not analyse) and hand it to `write()`, or those
+files vanish from the branch totals without a trace:
+
+```cfml
+result = coverage.measure();
+unanalysed = coverage.analyzeBranches(result.files);
+coverage.write(result.files, result.skipped, outputDir, true, false, unanalysed);
+```
+
+- `cobertura.xml`: a line with a decision gets `branch="true"` and `condition-coverage="50% (1/2)"` (and one `<condition>` per
+  arm); `branch-rate`, `branches-covered` and `branches-valid` are filled in. `summary.txt` and `index.html` show the branch totals.
+- An arm is one branch: `then`/`else`, each `case`/`default`, a loop body, each `catch`. An arm with nothing to count (an empty
+  `else {}`) is left out, not counted as uncovered. A loop counts as one branch, "the body ran at least once".
+- A line that only holds an `else if` is added to the lines as executable (hits: how often the `else if` was reached), so that
+  its branches have a line to hang from. That is the one change to the line figures.
+- Files that could not be analysed are listed in `summary.txt` (`BRANCHES NOT ANALYSED`); they are never silently left out.
+- Without `withBranches` nothing changes: the reports are what they were.
+- Only decisions are counted, not the parts of an expression (`a && b`, `a ? b : c`): see the
+  [design](branch-coverage-design.md#limits).
+
 ## Troubleshooting
 
 | Symptom | Cause |
