@@ -86,6 +86,8 @@ Lucee 7.0.0.296 (`astFromPath()`, `astFromString()`), so branch analysis cannot 
   need a different hook (Lucee's execution log is statement-level) or source rewriting through the AST.
 - **Empty arms** (`else {}`) have no statement to count: they are reported as not measurable, not as uncovered.
 - **Not decisions:** `do`/`while` (the body always runs once and Lucee gives the loop no position) and `finally` produce no decision.
+- **An arm that starts inside a do-while** (its first statement runs once per iteration): the arm's hits only say that it ran, so
+  the counts derived from them (the implicit else, an `else if`) are reported as not measurable instead of being wrong.
 - **Loops:** "body entered" is known; "ran zero times on some runs" is not (the counts are summed over runs).
 - **A throw ends an arm early**: only the arm's *first* statement is used, so later throws do not matter.
 - **Tags log two statements per tag** (`ExpressionStatement` and `CFMLTag` offsets in the probe); the first
@@ -123,7 +125,7 @@ branches if that is ever wanted.
 
 1. ~~Export raw offsets and hits from `Coverage.cfc` (JSON), keep `lineHits` unchanged.~~ Done: `report(outputDir, true)` writes `offsets.json`; see [usage](usage.md#offsets-for-other-tools).
 2. ~~Decision finder over the AST (script and tag forms), with unit fixtures.~~ Done: `cfml/Decisions.cfc`, checked by `test/branches/run.sh` on Lucee 7.1 (fixtures in `test/branches/src`).
-3. Arm counting from hits (table above), including the derived `else if` and implicit-else counts.
+3. ~~Arm counting from hits (table above), including the derived `else if` and implicit-else counts.~~ Done: `cfml/Branches.cfc`, listed in `test/branches/expected.txt`.
 4. Cobertura `condition-coverage`, `summary.txt` and HTML branch figures; check how GitLab displays them.
 5. Run it on every engine of the matrix; resolve the script offset shift for the join.
 6. Update `how-it-works.md` ("Line coverage only") and `usage.md`.

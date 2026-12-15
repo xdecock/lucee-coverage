@@ -1,7 +1,8 @@
 #!/bin/bash
 # Checks the decision finder (cfml/Decisions.cfc) on the fixtures of test/branches, on a Lucee 7.1+ in Docker:
 # the recorder runs the fixtures, the finder lists the decisions and their arms, the listing must be expected.txt.
-# Usage: test/branches/run.sh [image]   (default lucee/lucee:7.1; needs docker and the jar: gradle dist)
+# Usage: [UPDATE=1] test/branches/run.sh [image]   (default lucee/lucee:7.1; needs docker and the jar: gradle dist)
+# UPDATE=1 rewrites expected.txt from the run: read the diff before committing it.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "${here}/../.." && pwd)
@@ -21,6 +22,11 @@ docker run -d --name "${name}" -p "${port}:8888" \
   "${image}" > /dev/null
 for _ in $(seq 60); do curl -s -o /dev/null "http://127.0.0.1:${port}/" && break; sleep 2; done
 actual=$(curl -s -m 120 "http://127.0.0.1:${port}/run.cfm")
+if [ "${UPDATE:-}" = 1 ]; then
+  echo "${actual}" > "${here}/expected.txt"
+  echo "branches: expected.txt rewritten"
+  exit 0
+fi
 if diff <(echo "${actual}") "${here}/expected.txt"; then
   echo "branches: the decisions are the expected ones"
 else

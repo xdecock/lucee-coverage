@@ -9,8 +9,10 @@
  *   offset  source offset Lucee logs for the decision itself (how often it was reached), or null for an else if / cfelseif,
  *           which Lucee does not log: it is reached when its parent decision ran and the parent's first arm did not
  *   parent  1-based index (in the returned array) of the decision that an else if hangs from, or 0
- *   arms    array of {label, offset, implicit}: offset is the first statement Lucee logs in the arm (its hits are the
- *           arm's), or null; implicit marks the else of an if without else block, which ran when the decision was
+ *   arms    array of {label, offset, exact, implicit}: offset is the first statement Lucee logs in the arm (its hits are the
+ *           arm's), or null; exact is false when that statement can run more than once per time the arm is entered (it was
+ *           found inside a loop with no position of its own, a do-while), so its hits only say whether the arm ran, not
+ *           how often; implicit marks the else of an if without else block, which ran when the decision was
  *           reached and its first arm did not; a null offset that is not implicit is an empty arm, not measurable
  */
 component {
@@ -188,12 +190,13 @@ component {
     }
 
     private struct function arm(required string label, required array statements) {
-        return {"label": arguments.label, "offset": firstLogged(arguments.statements), "implicit": false};
+        variables.exact = true;
+        return {"label": arguments.label, "offset": firstLogged(arguments.statements), "exact": variables.exact, "implicit": false};
     }
 
     /** The else of an if: an else block, or (nothing to find) the implicit one. */
     private struct function elseArm(required array statements, required boolean implicit) {
-        return arguments.implicit ? {"label": "else", "offset": javacast("null", ""), "implicit": true} : arm("else", arguments.statements);
+        return arguments.implicit ? {"label": "else", "offset": javacast("null", ""), "exact": true, "implicit": true} : arm("else", arguments.statements);
     }
 
     /** The statements of an arm: the ones of its block, or the single statement of a braceless arm. */
@@ -225,6 +228,7 @@ component {
                 if (structKeyExists(node, key)) {
                     var found = firstLogged(typeOf(node[key]) == "BlockStatement" ? node[key].body : [node[key]]);
                     if (!isNull(found)) {
+                        variables.exact = false;
                         return found;
                     }
                 }
