@@ -1,7 +1,7 @@
 /**
  * Line coverage of a folder of CFML templates, from the io.github.xdecock.luceecoverage bundle (see docs/how-it-works.md).
  *
- * begin() starts recording; report() writes cobertura.xml (GitLab), summary.txt and index.html.
+ * begin() starts recording; report() writes cobertura.xml (GitLab), summary.txt and index.html (and offsets.json on request).
  * measure() and write() are the same in two steps, for callers that want the data (see TestBoxCoverageGenerator).
  * Lucee must run with the bundle's execution log, and the pages must be compiled while it is on.
  */
@@ -39,17 +39,18 @@ component {
      * Stops recording, measures every template of the included folders and writes the reports (standalone use, without TestBox).
      * @return struct: files, executable, covered, percent, skipped (templates that could not be measured)
      */
-    struct function report(required string outputDir) {
+    struct function report(required string outputDir, boolean withOffsets = false) {
         variables.java.stop();
         var result = measure();
-        return write(result.files, result.skipped, arguments.outputDir, true);
+        return write(result.files, result.skipped, arguments.outputDir, true, arguments.withOffsets);
     }
 
     /**
      * Loads every template and combines what ran with what can run.
      *
      * @filter closure(relative path) -> boolean; defaults to the include/exclude folders
-     * @return struct: files (array of {file, lines, executable, covered}), skipped (array of {file, reason})
+     * @return struct: files (array of {file, path, lines, offsets, executable, covered}), skipped (array of {file, reason});
+     *         offsets maps each statement's source offset to its hits (see offsetsJson())
      */
     struct function measure(any filter) {
         var accept = isNull(arguments.filter) ? variables.isMeasured : arguments.filter;
@@ -69,7 +70,8 @@ component {
             seen[path] = true;
             try {
                 var page = psi.best(pc.getPageSources(variables.mapping & "/" & mid(relative, len(variables.source) + 2))).loadPage(pc, false);
-                var javaLines = variables.java.lineHits(page.getClass(), path, variables.scriptShift);
+                var javaOffsets = variables.java.offsetHits(page.getClass(), path, variables.scriptShift);
+                var javaLines = variables.java.lineHitsFromOffsets(path, javaOffsets);
             } catch (any e) {
                 // e.g. "Method too large": the instrumented page exceeds the JVM's 64 KB method limit.
                 skipped.append({"file": relative, "reason": left(e.message, 160)});
@@ -82,15 +84,20 @@ component {
                 lines[toString(entry.getKey())] = entry.getValue();
                 if (entry.getValue() > 0) covered++;
             }
-            measured.append({"file": relative, "path": path, "lines": lines, "executable": structCount(lines), "covered": covered});
+            // Ordered, so offsets.json lists the statements in source order.
+            var offsets = structNew("ordered");
+            for (var entry in javaOffsets.entrySet()) {
+                offsets[toString(entry.getKey())] = entry.getValue();
+            }
+            measured.append({"file": relative, "path": path, "lines": lines, "offsets": offsets, "executable": structCount(lines), "covered": covered});
         }
         return {"files": measured, "skipped": skipped};
     }
 
     /**
-     * Writes cobertura.xml and summary.txt (and index.html when asked) from measured files.
+     * Writes cobertura.xml and summary.txt (and index.html, offsets.json when asked) from measured files.
      */
-    struct function write(required array measured, required array skipped, required string outputDir, boolean withHtml = false) {
+    struct function write(required array measured, required array skipped, required string outputDir, boolean withHtml = false, boolean withOffsets = false) {
         var summary = summarize(arguments.measured, arguments.skipped);
         if (!directoryExists(arguments.outputDir)) {
             directoryCreate(arguments.outputDir, true);
@@ -99,6 +106,9 @@ component {
         fileWrite(arguments.outputDir & "/summary.txt", summaryText(summary));
         if (arguments.withHtml) {
             fileWrite(arguments.outputDir & "/index.html", html(arguments.measured, summary));
+        }
+        if (arguments.withOffsets) {
+            fileWrite(arguments.outputDir & "/offsets.json", offsetsJson(arguments.measured));
         }
         return summary;
     }
@@ -118,6 +128,22 @@ component {
             files.append({"file": row.relativeFilePath, "path": row.filePath, "lines": lines, "executable": structCount(lines), "covered": covered});
         }
         return files;
+    }
+
+    /**
+     * The raw data behind the line figures, for tools that need statements rather than lines (branch analysis, which
+     * joins them with a parse of the source): per measured file, every statement offset Lucee can report and how many
+     * times it ran. Offsets are those of the source file (the script-component shift is already removed) and count
+     * characters. Files that came from TestBox's coverage query (filesFromQuery) have no offsets and are left out.
+     */
+    private string function offsetsJson(required array measured) {
+        var files = structNew("ordered");
+        for (var file in arguments.measured.sort(function(a, b) { return compare(a.file, b.file); })) {
+            if (structKeyExists(file, "offsets")) {
+                files[file.file] = {"path": file.path, "offsets": file.offsets};
+            }
+        }
+        return serializeJSON({"version": 1, "lucee": server.lucee.version, "root": reReplace(variables.root, "/$", ""), "files": files});
     }
 
     /**

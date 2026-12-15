@@ -40,18 +40,38 @@ public final class Coverage {
      *                    before the file. Tag components, templates and script blocks inside templates are exact.
      */
     public static Map<Integer, Long> lineHits(Class<?> pageClass, String path, int scriptShift) throws Exception {
+        return lineHitsFromOffsets(path, offsetHits(pageClass, path, scriptShift));
+    }
+
+    /** Line number -> executions from the result of {@link #offsetHits}, so a caller that wants both reads the page once. */
+    public static Map<Integer, Long> lineHitsFromOffsets(String path, Map<Integer, Long> offsetHits) throws Exception {
+        int[] lineStarts = lineStarts(new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8));
+        TreeMap<Integer, Long> lines = new TreeMap<>();
+        offsetHits.forEach((offset, hits) -> lines.merge(lineOf(lineStarts, offset), hits, Long::sum));
+        return lines;
+    }
+
+    /**
+     * Source offset -> number of executions, for every statement Lucee can report for a page: 0 for a statement that never ran.
+     * The offsets are the ones of the source file: the script-component shift is already removed, so they can be
+     * compared with the offsets of a parse of the same file (a statement's position in the AST).
+     *
+     * @param pageClass   the compiled page, compiled while the execution log was on
+     * @param path        the source file the page was compiled from
+     * @param scriptShift see {@link #lineHits(Class, String, int)}
+     */
+    public static Map<Integer, Long> offsetHits(Class<?> pageClass, String path, int scriptShift) throws Exception {
         String source = new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8);
         int shift = isScriptComponent(path, source) ? scriptShift : 0;
-        int[] lineStarts = lineStarts(source);
         Map<Integer, LongAdder> recorded = Recorder.HITS.get(Recorder.canonical(path));
-        TreeMap<Integer, Long> lines = new TreeMap<>();
+        TreeMap<Integer, Long> offsets = new TreeMap<>();
         for (int offset : ExecutableLines.offsets(pageClass)) {
-            lines.putIfAbsent(lineOf(lineStarts, offset - shift), 0L);
+            offsets.putIfAbsent(offset - shift, 0L);
         }
         if (recorded != null) {
-            recorded.forEach((offset, hits) -> lines.merge(lineOf(lineStarts, offset - shift), hits.sum(), Long::sum));
+            recorded.forEach((offset, hits) -> offsets.merge(offset - shift, hits.sum(), Long::sum));
         }
-        return lines;
+        return offsets;
     }
 
     private static boolean isScriptComponent(String path, String source) {

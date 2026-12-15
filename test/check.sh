@@ -38,6 +38,38 @@ expect src/TagCalc.cfc 7 0 "the final cfreturn did not run"
 expect src/unused.cfm 1 0 "a template no one ran is counted at 0"
 expect src/unused.cfm 2 0 "a template no one ran is counted at 0"
 
+# offsets.json: the statements behind the line figures. Folded back into lines they must give exactly the hits Cobertura reports.
+offsets="${out}/coverage/offsets.json"
+here=$(cd "$(dirname "$0")" && pwd)
+if [ ! -f "${offsets}" ]; then
+  echo "FAIL: ${offsets} was not written"; failed=1
+else
+  [ "$(jq -r '.version' "${offsets}")" = 1 ] || { echo "FAIL: offsets.json version is not 1"; failed=1; }
+  [ "$(jq -r '.files | keys | join(" ")' "${offsets}")" = 'src/Calc.cfc src/TagCalc.cfc src/page.cfm src/unused.cfm' ] || { echo "FAIL: offsets.json lists unexpected files"; failed=1; }
+  for f in src/Calc.cfc src/TagCalc.cfc src/page.cfm src/unused.cfm; do
+    # keys come in source order
+    [ "$(jq -c --arg f "$f" '.files[$f].offsets | keys_unsorted | map(tonumber)' "${offsets}")" = "$(jq -c --arg f "$f" '.files[$f].offsets | keys_unsorted | map(tonumber) | sort' "${offsets}")" ] \
+      || { echo "FAIL: ${f}: offsets are not in source order"; failed=1; }
+    declare -A perline=()
+    while read -r off n; do
+      line=$(( $(head -c "${off}" "${here}/fixtures/${f}" | tr -cd '\n' | wc -c) + 1 ))
+      perline[${line}]=$(( ${perline[${line}]:-0} + n ))
+    done < <(jq -r --arg f "$f" '.files[$f].offsets | to_entries[] | "\(.key) \(.value)"' "${offsets}")
+    for line in "${!perline[@]}"; do
+      expected=$(hits "${f}" "${line}")
+      [ "${perline[${line}]}" = "${expected}" ] || { echo "FAIL: ${f} line ${line}: offsets.json adds up to ${perline[${line}]}, cobertura.xml says ${expected}"; failed=1; }
+    done
+    # ... and every executable line of the report has at least one offset
+    for line in $(grep -o "filename=\"${f}\".*" "${xml}" | head -1 | grep -o 'line number="[0-9]*"' | grep -o '[0-9]*'); do
+      [ -n "${perline[${line}]+set}" ] || { echo "FAIL: ${f} line ${line} is in cobertura.xml but has no offset in offsets.json"; failed=1; }
+    done
+    unset perline
+  done
+  # a template no one ran: every statement is listed, none was hit
+  [ "$(jq '[.files["src/unused.cfm"].offsets[] | select(. > 0)] | length' "${offsets}")" = 0 ] || { echo "FAIL: src/unused.cfm has hits in offsets.json"; failed=1; }
+  [ "$(jq '.files["src/unused.cfm"].offsets | length' "${offsets}")" -gt 0 ] || { echo "FAIL: src/unused.cfm has no offsets in offsets.json"; failed=1; }
+fi
+
 grep -Eq '^Total coverage: [0-9]+\.[0-9]{2}%$' "${summary}" || { echo "FAIL: no 'Total coverage' line in summary.txt"; failed=1; }
 ! grep -q SKIPPED "${summary}" || { echo "FAIL: nothing should be skipped:"; cat "${summary}"; failed=1; }
 

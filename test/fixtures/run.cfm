@@ -5,5 +5,5 @@ coverage.begin();
 include "/fixture/page.cfm";
 new fixture.Calc().sign(5);
 new fixture.TagCalc().sign(5);
-writeOutput(serializeJSON(coverage.report(url.outputDir)));
+writeOutput(serializeJSON(coverage.report(url.outputDir, true)));
 </cfscript>

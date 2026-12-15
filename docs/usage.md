@@ -129,6 +129,24 @@ publishes its own report. When several jobs report (unit, smoke, Cypress), check
 by only one of them shows as covered in the diff; if your GitLab does not add the reports up, sum the hits per file and
 line of the `cobertura.xml` files in a final job and publish that one instead.
 
+## Offsets for other tools
+
+`report(outputDir, withOffsets = true)` (or `write(..., withOffsets = true)`) also writes `offsets.json`: for every measured
+file, every statement Lucee can report and how many times it ran, keyed by source offset. It is the data behind the line
+figures, for tools that need statements rather than lines (for instance a branch analysis that joins them with a parse
+of the source).
+
+```json
+{"version": 1, "lucee": "5.3.12.1", "root": "/path/to/project",
+ "files": {"src/Calc.cfc": {"path": "/path/to/project/src/Calc.cfc", "offsets": {"65": 1, "92": 1, "142": 0, "171": 0}}}}
+```
+
+- Offsets count characters of the source file, in source order, and are those of the file itself: the script-component
+  shift of Lucee 5 and 6.0/6.1 is already removed, so the same file gives the same offsets on every engine.
+- A statement that never ran is listed with `0`; a template no one ran is listed with every offset at `0`.
+- Files that came from TestBox's coverage query (`filesFromQuery`) have no offsets and are not in the file.
+- It is off by default: the other reports do not change.
+
 ## Troubleshooting
 
 | Symptom | Cause |
