@@ -23,7 +23,7 @@ expect() {
 }
 
 files=$(grep -o 'filename="[^"]*"' "${xml}" | LC_ALL=C sort | tr '\n' ' ')
-[ "${files}" = 'filename="src/Calc.cfc" filename="src/TagCalc.cfc" filename="src/page.cfm" filename="src/unused.cfm" ' ] || { echo "FAIL: unexpected files: ${files}"; failed=1; }
+[ "${files}" = 'filename="src/Calc.cfc" filename="src/Caller.cfc" filename="src/Closures.cfc" filename="src/TagCalc.cfc" filename="src/page.cfm" filename="src/unused.cfm" ' ] || { echo "FAIL: unexpected files: ${files}"; failed=1; }
 
 expect src/page.cfm 1 ran "the first cfset ran"
 expect src/page.cfm 3 ran "the loop body ran"
@@ -35,6 +35,12 @@ expect src/Calc.cfc 9 0 "the final return did not run"
 expect src/TagCalc.cfc 4 ran "the cfif ran"
 expect src/TagCalc.cfc 5 ran "the cfreturn in the true branch ran"
 expect src/TagCalc.cfc 7 0 "the final cfreturn did not run"
+# A closure runs while another component's method is on the stack: its statements still belong to the file that defines it.
+expect src/Closures.cfc 4 1 "the return of the closure ran"
+expect src/Closures.cfc 5 1 "the first statement of the closure ran, called from Caller.cfc"
+expect src/Closures.cfc 6 1 "the second statement of the closure ran, called from Caller.cfc"
+expect src/Caller.cfc 4 1 "the call of the closure ran, once"
+expect src/Caller.cfc 8 none "no statement there: the closure's offsets must not be read as offsets of the caller"
 expect src/unused.cfm 1 0 "a template no one ran is counted at 0"
 expect src/unused.cfm 2 0 "a template no one ran is counted at 0"
 
@@ -45,7 +51,7 @@ if [ ! -f "${offsets}" ]; then
   echo "FAIL: ${offsets} was not written"; failed=1
 else
   [ "$(jq -r '.version' "${offsets}")" = 1 ] || { echo "FAIL: offsets.json version is not 1"; failed=1; }
-  [ "$(jq -r '.files | keys | join(" ")' "${offsets}")" = 'src/Calc.cfc src/TagCalc.cfc src/page.cfm src/unused.cfm' ] || { echo "FAIL: offsets.json lists unexpected files"; failed=1; }
+  [ "$(jq -r '.files | keys | join(" ")' "${offsets}")" = 'src/Calc.cfc src/Caller.cfc src/Closures.cfc src/TagCalc.cfc src/page.cfm src/unused.cfm' ] || { echo "FAIL: offsets.json lists unexpected files"; failed=1; }
   for f in src/Calc.cfc src/TagCalc.cfc src/page.cfm src/unused.cfm; do
     # keys come in source order
     [ "$(jq -c --arg f "$f" '.files[$f].offsets | keys_unsorted | map(tonumber)' "${offsets}")" = "$(jq -c --arg f "$f" '.files[$f].offsets | keys_unsorted | map(tonumber) | sort' "${offsets}")" ] \
