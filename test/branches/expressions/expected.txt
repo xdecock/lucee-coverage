@@ -1,3 +1,12 @@
+== src/Multi.cfc
+ternary line 3 reached=2 then=1 else=1
+and line 9 reached=2 left true=2 left false=0
+and line 9 reached=2 right true=1 right false=1
+or line 9 reached=2 left true=2 left false=0
+or line 9 reached=0 right true=0 right false=0
+and line 14 reached=2 left true=1 left false=1
+and line 14 reached=1 right true=1 right false=0
+statements not measured: 0
 == src/hard.cfm
 ternary line 3 reached=2 then=1 else=1
 and line 4 reached=2 left true=1 left false=1
@@ -11,7 +20,7 @@ and line 10 reached=1 right true=0 right false=1
 elvis line 11 reached=2 left=2 right=0
 ternary line 12 reached=2 then=1 else=1
 ternary line 12 reached=1 then=0 else=1
-lines not measured: 0
+statements not measured: 0
 == src/Hard.cfc
 ternary line 5 reached=4 then=2 else=2
 ternary line 6 reached=4 then=2 else=2
@@ -43,4 +52,4 @@ and line 22 reached=2 right true=1 right false=1
 ternary line 23 reached=1 then=0 else=1
 ternary line 24 reached=4 then=2 else=2
 ternary line 24 reached=2 then=1 else=1
-lines not measured: 0
+statements not measured: 0

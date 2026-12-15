@@ -163,6 +163,7 @@ component {
                     var inside = expressions.count(expressions.find(file.path), file.jumps);
                     decisions.append(inside.decisions, true);
                     file.expressionLinesNotMeasured = arrayLen(inside.unmeasured);
+                    file.expressionUnmeasured = inside.unmeasured;
                 }
             } catch (any e) {
                 unanalysed.append({"file": file.file, "reason": left(e.message, 160)});

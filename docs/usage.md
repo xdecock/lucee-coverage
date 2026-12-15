@@ -170,6 +170,9 @@ passes `withBranches` itself.
 `offsets.json` is the data to analyse elsewhere (`Decisions.cfc` and `Branches.cfc` on a Lucee 7.1+; there is no ready-made
 script for it yet, `test/branches/join.cfm` is the example).
 
+The ternaries, `&&`, `||` and `?:` inside expressions are added when the agent runs with the `expressions` argument (see
+[the agent](agent.md#branches-inside-expressions)); otherwise only statements are decisions.
+
 With the two steps, keep what `analyzeBranches()` returns (the files it could not analyse) and hand it to `write()`, or those
 files vanish from the branch totals without a trace:
 

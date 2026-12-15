@@ -10,6 +10,8 @@ for (args in [[true, true, false], [false, true, true], [true, false, true], [fa
     }
 }
 h.t07(5); h.t07(20); h.t13(1); h.t14(1); h.t14(3); h.t15(2); h.t15(0); h.t16(1, 2); h.t19(1);
+m = new fixture.Multi();
+m.m1(true, 1, 2); m.m1(false, 1, 2); m.m2(true, false); m.m2(true, true);
 savecontent variable="ignored" {
     url.a = 1; url.b = 0; include "/fixture/hard.cfm";
     url.a = 0; url.b = 1; include "/fixture/hard.cfm";
@@ -25,6 +27,7 @@ for (file in measured.files) {
         for (arm in decision.arms) parts.append(arm.label & "=" & arm.hits);
         writeOutput(decision.kind & " line " & decision.line & " reached=" & decision.reached & " " & arrayToList(parts, " ") & chr(10));
     }
-    if (structKeyExists(file, "expressionLinesNotMeasured")) writeOutput("lines not measured: " & file.expressionLinesNotMeasured & chr(10));
+    if (structKeyExists(file, "expressionLinesNotMeasured")) writeOutput("statements not measured: " & file.expressionLinesNotMeasured & chr(10));
+    for (u in file.expressionUnmeasured ?: []) writeOutput("  line " & u.line & ": " & u.expected & " jumps expected, " & u.actual & " found" & chr(10));
 }
 </cfscript>

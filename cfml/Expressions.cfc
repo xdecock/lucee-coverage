@@ -16,75 +16,97 @@
 component {
 
     variables.COMPARE = ["EQ", "NEQ", "LT", "LTE", "GT", "GTE", "LE", "GE", "EQV", "NEV", "CT", "NCT", "IS", "ISNOT", "LESS_THAN", "GREATER_THAN"];
-    variables.TESTED_LOOPS = ["IfStatement", "WhileStatement", "DoWhileStatement"];
+    variables.statementLine = 0;
+    variables.statementKey = "";
+    variables.ranges = {};
 
     /**
-     * @return struct line -> array of the jumps expected on that line, in code order: {role, kind, label}.
-     *         role is "skip" for a jump that is not a decision of the source.
+     * @return struct: events (struct "first:last line of a statement" -> array of the jumps expected in it, in code order:
+     *         {role, kind, label, line, reportLine}; role is "skip" for a jump that is not a decision of the source)
+     *         and ranges (array of {first, last}: the lines of every statement)
      */
     struct function find(required string path) {
         var events = [];
+        variables.statementLine = 0;
+        variables.statementKey = "";
+        variables.ranges = {};
         walk(astFromPath(arguments.path), events, false);
-        var byLine = {};
+        var byStatement = {};
         for (var event in events) {
-            var key = toString(event.line);
-            if (!structKeyExists(byLine, key)) {
-                byLine[key] = [];
+            if (!structKeyExists(byStatement, event.statement)) {
+                byStatement[event.statement] = [];
             }
-            byLine[key].append(event);
+            byStatement[event.statement].append(event);
         }
-        return byLine;
+        return {"events": byStatement, "ranges": variables.ranges};
     }
 
     /**
+     * Jumps are matched with the expectations of the statement they are in (the innermost statement whose lines contain the
+     * jump's line): a statement spread over several lines has its jumps on lines of its own, not those of the expression.
+     *
      * @expected result of find()
      * @jumps    Coverage.jumps(pageClass): maps with line, opcode, fall, taken, in code order
      * @return   struct: decisions (same shape as Branches.count()), unmeasured (array of {line, expected, actual})
      */
     struct function count(required struct expected, required array jumps) {
+        // line -> the smallest statement that holds it
+        var owner = {};
+        var size = {};
+        for (var key in arguments.expected.ranges) {
+            var range = arguments.expected.ranges[key];
+            for (var line = range.first; line <= range.last; line++) {
+                var l = toString(line);
+                if (!structKeyExists(owner, l) || range.last - range.first < size[l]) {
+                    owner[l] = key;
+                    size[l] = range.last - range.first;
+                }
+            }
+        }
         var actual = {};
         for (var jump in arguments.jumps) {
-            var key = toString(jump["line"]);
-            if (!structKeyExists(actual, key)) {
-                actual[key] = [];
+            var l = toString(jump["line"]);
+            if (!structKeyExists(owner, l)) {
+                continue;
             }
-            actual[key].append(jump);
+            if (!structKeyExists(actual, owner[l])) {
+                actual[owner[l]] = [];
+            }
+            actual[owner[l]].append(jump);
         }
         var decisions = [];
         var unmeasured = [];
-        var lines = {};
-        structAppend(lines, arguments.expected);
-        structAppend(lines, actual, false);
-        var keys = structKeyArray(lines);
-        arraySort(keys, "numeric");
+        var keys = structKeyArray(arguments.expected.events);
+        keys.sort(function(a, b) {
+            return val(listFirst(a, ":")) - val(listFirst(b, ":"));
+        });
         for (var key in keys) {
-            var want = structKeyExists(arguments.expected, key) ? arguments.expected[key] : [];
+            var want = arguments.expected.events[key];
             var got = structKeyExists(actual, key) ? actual[key] : [];
             var decides = false;
             for (var event in want) {
                 decides = decides || event.role != "skip";
             }
-            if (!decides && arrayLen(got) == arrayLen(want)) {
+            if (!decides) {
                 continue;
             }
             if (arrayLen(want) != arrayLen(got)) {
-                // Lines that only hold constructs Lucee compiles with jumps of its own are not worth a note.
-                if (decides) {
-                    unmeasured.append({"line": val(key), "expected": arrayLen(want), "actual": arrayLen(got)});
-                }
+                unmeasured.append({"line": val(listFirst(key, ":")), "expected": arrayLen(want), "actual": arrayLen(got)});
                 continue;
             }
+            var found = [];
             for (var i = 1; i <= arrayLen(want); i++) {
-                if (want[i].role == "skip") {
-                    continue;
-                }
-                var decision = decide(want[i], got[i], val(key));
-                if (!isNull(decision)) {
-                    decisions.append(decision);
-                } else {
-                    unmeasured.append({"line": val(key), "expected": arrayLen(want), "actual": arrayLen(got)});
+                if (want[i].role != "skip") {
+                    var decision = decide(want[i], got[i], want[i].reportLine);
+                    if (isNull(decision)) {
+                        found = [];
+                        unmeasured.append({"line": val(listFirst(key, ":")), "expected": arrayLen(want), "actual": arrayLen(got)});
+                        break;
+                    }
+                    found.append(decision);
                 }
             }
+            decisions.append(found, true);
         }
         return {"decisions": decisions, "unmeasured": unmeasured};
     }
@@ -155,10 +177,15 @@ component {
     }
 
     private struct function event(required string role, required string kind, required any node, string label = "") {
-        return {"role": arguments.role, "kind": arguments.kind, "line": lineOf(arguments.node), "label": arguments.label};
+        var line = lineOf(arguments.node);
+        return {
+            "role": arguments.role, "kind": arguments.kind, "line": line, "label": arguments.label,
+            "reportLine": variables.statementLine > 0 ? variables.statementLine : line, "statement": variables.statementKey
+        };
     }
 
-    // The children of a node in the order the code runs them: lists keep theirs, the others are put in source order.
+    // The children of a node in the order the code runs them: lists keep theirs, the others are put in source order. "listed"
+    // is true for the elements of a body: they are the statements, whatever their type.
     private array function children(required struct node) {
         var found = [];
         for (var key in arguments.node) {
@@ -169,23 +196,59 @@ component {
             if (isArray(value)) {
                 for (var item in value) {
                     if (isStruct(item) || isArray(item)) {
-                        found.append(item);
+                        found.append({"node": item, "listed": key == "body"});
                     }
                 }
             } else if (isStruct(value)) {
-                found.append(value);
+                found.append({"node": value, "listed": false});
             }
         }
         found.sort(function(a, b) {
-            var oa = isStruct(a) && has(a, "start") && has(a.start, "offset") ? a.start.offset : -1;
-            var ob = isStruct(b) && has(b, "start") && has(b.start, "offset") ? b.start.offset : -1;
+            var oa = isStruct(a.node) && has(a.node, "start") && has(a.node.start, "offset") ? a.node.start.offset : -1;
+            var ob = isStruct(b.node) && has(b.node, "start") && has(b.node.start, "offset") ? b.node.start.offset : -1;
             return oa == -1 || ob == -1 ? 0 : oa - ob;
         });
         return found;
     }
 
-    // The jumps of the statements and expressions below a node, whatever they are.
-    private void function walk(any node, required array events, required boolean skip) {
+    // The jumps of the statements and expressions below a node, whatever they are. The line a branch is reported on is the
+    // one of the statement it is in (Cobertura has no line for the rest of a multi-line statement), the line it is matched
+    // on is the one of its own construct.
+    private void function walk(any node, required array events, required boolean skip, boolean listed = false) {
+        var outer = variables.statementLine;
+        var outerKey = variables.statementKey;
+        var type = typeOf(arguments.node);
+        // The text between the tags of a template is a statement that outputs a string literal: no jump is in it, and its
+        // lines would otherwise take the jumps of the tag next to it.
+        var text = type == "ExpressionStatement" && has(arguments.node, "expression") && typeOf(arguments.node.expression) == "StringLiteral";
+        // The position of a statement is its own, or the one of its expression when the statement has none (a var x = ... ;).
+        var bounds = arguments.node;
+        if (type == "ExpressionStatement" && !has(arguments.node, "start") && has(arguments.node, "expression") && isStruct(arguments.node.expression)) {
+            bounds = arguments.node.expression;
+        }
+        if ((arguments.listed || reFind("(Statement|Declaration)$", type) || type == "CFMLTag") && !text && lineOf(bounds) > 0) {
+            var first = lineOf(bounds);
+            var last = first;
+            if (has(bounds, "end") && has(bounds.end, "line")) {
+                last = max(first, bounds.end.line);
+                // a tag ends where the next line starts: that line is not part of it
+                if (last > first && has(bounds.end, "column") && bounds.end.column <= 1) {
+                    last--;
+                }
+            }
+            variables.statementLine = first;
+            variables.statementKey = first & ":" & last;
+            variables.ranges[variables.statementKey] = {"first": first, "last": last};
+        }
+        try {
+            visit(arguments.node, arguments.events, arguments.skip);
+        } finally {
+            variables.statementLine = outer;
+            variables.statementKey = outerKey;
+        }
+    }
+
+    private void function visit(any node, required array events, required boolean skip) {
         if (isArray(arguments.node)) {
             for (var item in arguments.node) {
                 walk(item, arguments.events, arguments.skip);
@@ -254,7 +317,7 @@ component {
                 break;
         }
         for (var child in children(arguments.node)) {
-            walk(child, arguments.events, arguments.skip);
+            walk(child.node, arguments.events, arguments.skip, child.listed);
         }
     }
 

@@ -78,6 +78,29 @@ of every page that was compiled with the calls: there is no moment where the bun
 Lucee 5.3 to 7.1 (the integration matrix has an `agent-include` mode that checks that a component outside the folders has no
 statement, and that the others still have).
 
+## Branches inside expressions
+
+`-javaagent:/path/to/lucee-coverage-agent.jar=expressions` also counts the branches Lucee's execution log cannot see: the
+test of a ternary (`a ? b : c`), each operand of `&&` and `||`, and the left side of `?:`. They are one statement for the
+log, so nothing else can tell their arms apart. With the argument, the agent rewrites every compiled page: before each
+conditional jump of the bytecode it writes a call that gets a copy of the jump's operands and counts which way the jump
+goes. The jump itself, the stack frames and the behaviour of the page are untouched.
+
+With `report(..., withBranches = true)` (see [usage](usage.md#branch-coverage)) these branches are added to the figures of
+their file, one decision per ternary and per operand, with the two outcomes as arms. Which jump is which comes from the
+parse of the source: `Expressions.cfc` compiles the AST in the head the way Lucee does and compares the number of jumps it
+expects in each statement with the jumps of the class. When they differ (a construct whose compilation it does not know), the
+statement is left out and counted in `summary.txt` ("N lines with expression branches could not be measured").
+
+What it costs and what it does not do:
+
+- **Time.** The specs of TestBox ran about twice as long, and the report 3 times (it parses every file); use it for the coverage run only.
+- **64 KB methods.** A page that grows past the JVM limit with the calls in it is left as Lucee compiled it (its expressions are not measured; the statements still are).
+- **Not measured:** `?.` (a runtime lookup, there is no jump), expressions in string attributes (`<cfloop condition="...">`), the
+  header of a `for`. Lucee 7.0's AST is wrong for a nested ternary, so those lines are left out there.
+- **Engines.** The jumps are the same on Lucee 5.3 to 8.0 (see `test/branches/expressions.sh`, 7.1 and 8.0), but the analysis needs the parser (7.0.0.296+).
+- **Bundle mode** does not count them: it needs the agent.
+
 ## What was verified
 
 The integration test (`MODE=agent`, see [CONTRIBUTING.md](../CONTRIBUTING.md)) runs the fixture app through the agent
