@@ -89,19 +89,35 @@ public final class Coverage {
 
     private static Map<Integer, Long> offsetHits(Class<?> pageClass, String path, String source, int scriptShift) throws Exception {
         int shift = isScriptComponent(path, source) ? scriptShift : 0;
-        Map<Integer, LongAdder> recorded = Recorder.HITS.get(Recorder.canonical(path));
+        Map<Integer, Long> recorded = recordedHits(pageClass, path);
         TreeMap<Integer, Long> offsets = new TreeMap<>();
         for (int offset : ExecutableLines.offsets(pageClass)) {
             offsets.putIfAbsent(offset - shift, 0L);
         }
-        if (recorded != null) {
-            recorded.forEach((offset, hits) -> offsets.merge(offset - shift, hits.sum(), Long::sum));
-        }
+        recorded.forEach((offset, hits) -> offsets.merge(offset - shift, hits, Long::sum));
         return offsets;
     }
 
     private static String read(String path) throws Exception {
         return new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8);
+    }
+
+    /**
+     * What the recorder saw for one page, offsets as Lucee reports them. Hits are keyed by the compiled page class (the page
+     * of the file that holds the statement, also for a closure run on behalf of another file); the path-keyed map holds the
+     * statements whose page class could not be found.
+     */
+    private static Map<Integer, Long> recordedHits(Class<?> pageClass, String path) {
+        Map<Integer, Long> out = new TreeMap<>();
+        Map<Integer, LongAdder> byPage = Recorder.HITS_BY_PAGE.get(pageClass);
+        if (byPage != null) {
+            byPage.forEach((offset, hits) -> out.merge(offset, hits.sum(), Long::sum));
+        }
+        Map<Integer, LongAdder> byPath = Recorder.HITS.get(Recorder.canonical(path));
+        if (byPath != null) {
+            byPath.forEach((offset, hits) -> out.merge(offset, hits.sum(), Long::sum));
+        }
+        return out;
     }
 
     private static boolean isScriptComponent(String path, String source) {
