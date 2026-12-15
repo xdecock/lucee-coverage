@@ -148,6 +148,7 @@ component {
         awaitPreparation();
         var finder = new Decisions();
         var counter = new Branches();
+        var expressions = new Expressions();
         var unanalysed = [];
         for (var file in arguments.measured) {
             if (!structKeyExists(file, "offsets")) {
@@ -158,6 +159,11 @@ component {
                 var found = structKeyExists(variables, "prepared") ? variables.prepared[file.path] ?: "" : "";
                 var parsed = isStruct(found) && found.statements == structKeyList(file.offsets) && found.stamp == sourceStamp(file.path) ? found.decisions : finder.find(file.path, file.offsets);
                 var decisions = counter.count(parsed, file.offsets);
+                if (structKeyExists(file, "jumps")) {
+                    var inside = expressions.count(expressions.find(file.path), file.jumps);
+                    decisions.append(inside.decisions, true);
+                    file.expressionLinesNotMeasured = arrayLen(inside.unmeasured);
+                }
             } catch (any e) {
                 unanalysed.append({"file": file.file, "reason": left(e.message, 160)});
                 continue;
@@ -211,6 +217,7 @@ component {
                 var pageHits = variables.java.pageHits(page.getClass(), path, variables.scriptShift);
                 var javaOffsets = pageHits.getOffsets();
                 var javaLines = pageHits.getLines();
+                var javaJumps = variables.java.jumps(page.getClass());
             } catch (any e) {
                 // e.g. "Method too large": the instrumented page exceeds the JVM's 64 KB method limit.
                 skipped.append({"file": relative, "reason": left(e.message, 160)});
@@ -228,7 +235,15 @@ component {
             for (var entry in javaOffsets.entrySet()) {
                 offsets[toString(entry.getKey())] = entry.getValue();
             }
-            measured.append({"file": relative, "path": path, "lines": lines, "offsets": offsets, "executable": structCount(lines), "covered": covered});
+            var entry = {"file": relative, "path": path, "lines": lines, "offsets": offsets, "executable": structCount(lines), "covered": covered};
+            if (javaJumps.size()) {
+                // Only when the agent runs with the "expressions" argument (see Expressions.cfc).
+                entry["jumps"] = [];
+                for (var jump in javaJumps) {
+                    entry.jumps.append(jump);
+                }
+            }
+            measured.append(entry);
         }
         return {"files": measured, "skipped": skipped};
     }
@@ -314,9 +329,15 @@ component {
         var branchCovered = 0;
         var branchTotal = 0;
         var analysed = false;
+        var expressionsCounted = false;
+        var expressionLines = 0;
         for (var file in arguments.measured) {
             executable += file.executable;
             covered += file.covered;
+            if (structKeyExists(file, "expressionLinesNotMeasured")) {
+                expressionsCounted = true;
+                expressionLines += file.expressionLinesNotMeasured;
+            }
             if (structKeyExists(file, "branches")) {
                 analysed = true;
                 branchCovered += file.branchCovered;
@@ -341,6 +362,10 @@ component {
                 "percent": branchTotal ? round(branchCovered / branchTotal * 10000) / 100 : 0,
                 "unanalysed": arguments.unanalysed
             };
+            if (expressionsCounted) {
+                // lines with a ternary, && or ||, whose jumps could not be matched with the source (see Expressions.cfc)
+                summary.branches["expressionLinesNotMeasured"] = expressionLines;
+            }
         }
         return summary;
     }
@@ -351,6 +376,9 @@ component {
         if (structKeyExists(summary, "branches")) {
             text &= "Branch coverage: #numberFormat(summary.branches.percent, '0.00')#%" & chr(10)
                 & "#summary.branches.covered# of #summary.branches.total# branches" & chr(10);
+            if (structKeyExists(summary.branches, "expressionLinesNotMeasured")) {
+                text &= "#summary.branches.expressionLinesNotMeasured# lines with expression branches could not be measured" & chr(10);
+            }
             for (var file in summary.branches.unanalysed) {
                 text &= "BRANCHES NOT ANALYSED #file.file#: #file.reason#" & chr(10);
             }

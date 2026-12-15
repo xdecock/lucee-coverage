@@ -20,7 +20,11 @@ public final class Coverage {
     /** Clears what was recorded and starts recording. */
     public static void start() {
         Recorder.reset();
-        io.github.xdecock.luceecoverage.agent.Probes.reset();
+        try {
+            io.github.xdecock.luceecoverage.agent.Probes.reset();
+        } catch (NoClassDefFoundError e) {
+            // the bundle mode has no agent
+        }
         Recorder.active = true;
     }
 
@@ -29,12 +33,20 @@ public final class Coverage {
      * {@code expressions} argument counts them): maps with line, method, opcode, fall and taken, in code order.
      */
     public static java.util.List<Map<String, Object>> jumps(Class<?> pageClass) {
-        return io.github.xdecock.luceecoverage.agent.Probes.jumps(pageClass);
+        try {
+            return io.github.xdecock.luceecoverage.agent.Probes.jumps(pageClass);
+        } catch (NoClassDefFoundError e) {
+            return java.util.Collections.emptyList(); // the bundle mode has no agent, so nothing counts jumps
+        }
     }
 
     /** Whether the agent counts the jumps of the pages (it was started with the {@code expressions} argument). */
     public static boolean countsJumps() {
-        return io.github.xdecock.luceecoverage.agent.Probes.enabled();
+        try {
+            return io.github.xdecock.luceecoverage.agent.Probes.enabled();
+        } catch (NoClassDefFoundError e) {
+            return false; // the bundle mode has no agent
+        }
     }
 
     public static void stop() {

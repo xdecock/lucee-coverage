@@ -1,0 +1,30 @@
+<cfscript>
+// Runs the fixtures with known arguments and lists the branches inside expressions that the agent's jump counts give.
+header name="Content-Type" value="text/plain";
+cov = new luceecoverage.Coverage(root = getDirectoryFromPath(getCurrentTemplatePath()), mapping = "/fixture", source = "src");
+cov.begin();
+h = new fixture.Hard();
+for (args in [[true, true, false], [false, true, true], [true, false, true], [false, false, false]]) {
+    for (fn in ["t01", "t02", "t03", "t04", "t05", "t06", "t08", "t09", "t10", "t11", "t12", "t17", "t18", "t20"]) {
+        invoke(h, fn, {a: args[1], b: args[2], c: args[3]});
+    }
+}
+h.t07(5); h.t07(20); h.t13(1); h.t14(1); h.t14(3); h.t15(2); h.t15(0); h.t16(1, 2); h.t19(1);
+savecontent variable="ignored" {
+    url.a = 1; url.b = 0; include "/fixture/hard.cfm";
+    url.a = 0; url.b = 1; include "/fixture/hard.cfm";
+}
+measured = cov.measure();
+cov.analyzeBranches(measured.files);
+kinds = "ternary,and,or,elvis";
+for (file in measured.files) {
+    writeOutput("== " & file.file & chr(10));
+    for (decision in file.branches ?: []) {
+        if (!listFind(kinds, decision.kind)) continue;
+        parts = [];
+        for (arm in decision.arms) parts.append(arm.label & "=" & arm.hits);
+        writeOutput(decision.kind & " line " & decision.line & " reached=" & decision.reached & " " & arrayToList(parts, " ") & chr(10));
+    }
+    if (structKeyExists(file, "expressionLinesNotMeasured")) writeOutput("lines not measured: " & file.expressionLinesNotMeasured & chr(10));
+}
+</cfscript>
