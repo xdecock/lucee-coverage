@@ -24,6 +24,8 @@ docker run -d --name "${name}" -p "${port}:8888" \
 for _ in $(seq 60); do curl -s -o /dev/null "http://127.0.0.1:${port}/" && break; sleep 2; done
 actual=$(curl -s -m 120 "http://127.0.0.1:${port}/run.cfm")
 report=$(curl -s -m 120 "http://127.0.0.1:${port}/run.cfm?mode=report")
+nsc=$(curl -s -m 120 "http://127.0.0.1:${port}/run.cfm?nsc=1")
+nscReport=$(curl -s -m 120 "http://127.0.0.1:${port}/run.cfm?mode=report&nsc=1")
 unit=$(curl -s -m 120 "http://127.0.0.1:${port}/run.cfm?mode=unit")
 plain=$(curl -s -m 120 "http://127.0.0.1:${port}/run.cfm?mode=plain")
 if [ "${UPDATE:-}" = 1 ]; then
@@ -38,6 +40,8 @@ failed=0
 diff <(echo "${actual}") "${here}/expected.txt" || { echo "FAIL: the decisions differ from test/branches/expected.txt (< actual, > expected)"; failed=1; }
 diff <(echo "${report}") "${here}/expected-report.txt" || { echo "FAIL: the reports differ from test/branches/expected-report.txt (< actual, > expected)"; failed=1; }
 diff <(echo "${plain}") "${here}/expected-plain.txt" || { echo "FAIL: the reports without branches differ from test/branches/expected-plain.txt (< actual, > expected)"; failed=1; }
+diff <(echo "${nsc}") "${here}/expected.txt" || { echo "FAIL: with full null support the decisions differ from expected.txt (< actual, > expected)"; failed=1; }
+diff <(echo "${nscReport}") "${here}/expected-report.txt" || { echo "FAIL: with full null support the reports differ from expected-report.txt (< actual, > expected)"; failed=1; }
 diff <(echo "${unit}") "${here}/expected-unit.txt" || { echo "FAIL: the edge cases differ from test/branches/expected-unit.txt (< actual, > expected)"; failed=1; }
 [ "${failed}" = 0 ] && echo "branches: the decisions and the reports are the expected ones"
 exit "${failed}"

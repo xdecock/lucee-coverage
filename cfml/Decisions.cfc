@@ -74,7 +74,7 @@ component {
                 break;
         }
         for (var key in arguments.node) {
-            if (key != "start" && key != "end" && structKeyExists(arguments.node, key)) {
+            if (key != "start" && key != "end" && has(arguments.node, key)) {
                 walk(arguments.node[key]);
             }
         }
@@ -85,7 +85,7 @@ component {
         var parent = 0;
         var current = arguments.node;
         while (true) {
-            var alternate = structKeyExists(current, "alternate") ? current.alternate : javacast("null", "");
+            var alternate = has(current, "alternate") ? current.alternate : javacast("null", "");
             var chained = !isNull(alternate) && typeOf(alternate) == "IfStatement";
             var id = add(
                 "if", current,
@@ -137,7 +137,7 @@ component {
     private void function scriptSwitch(required struct node) {
         var arms = [];
         for (var case in arguments.node.cases) {
-            arms.append(arm(structKeyExists(case, "test") ? "case" : "default", statements(case, "consequent")));
+            arms.append(arm(has(case, "test") ? "case" : "default", statements(case, "consequent")));
         }
         add("switch", arguments.node, arms);
     }
@@ -178,30 +178,33 @@ component {
 
     /** Appends a decision and returns its index. A decision with a parent is an else if: it has no offset of its own. */
     private numeric function add(required string kind, required struct node, required array arms, numeric parent = 0) {
-        var position = structKeyExists(arguments.node, "start") ? arguments.node.start : arguments.node.test.start;
-        variables.decisions.append({
-            "kind": arguments.kind,
-            "line": position.line,
-            "offset": arguments.parent > 0 ? javacast("null", "") : position.offset,
-            "parent": arguments.parent,
-            "arms": arguments.arms
-        });
+        var position = has(arguments.node, "start") ? arguments.node.start : arguments.node.test.start;
+        var decision = {"kind": arguments.kind, "line": position.line, "parent": arguments.parent, "arms": arguments.arms};
+        if (arguments.parent == 0) {
+            decision["offset"] = position.offset;
+        }
+        variables.decisions.append(decision);
         return arrayLen(variables.decisions);
     }
 
     private struct function arm(required string label, required array statements) {
         variables.exact = true;
-        return {"label": arguments.label, "offset": firstLogged(arguments.statements), "exact": variables.exact, "implicit": false};
+        var offset = firstLogged(arguments.statements);
+        var arm = {"label": arguments.label, "exact": variables.exact, "implicit": false};
+        if (!isNull(offset)) {
+            arm["offset"] = offset;
+        }
+        return arm;
     }
 
     /** The else of an if: an else block, or (nothing to find) the implicit one. */
     private struct function elseArm(required array statements, required boolean implicit) {
-        return arguments.implicit ? {"label": "else", "offset": javacast("null", ""), "exact": true, "implicit": true} : arm("else", arguments.statements);
+        return arguments.implicit ? {"label": "else", "exact": true, "implicit": true} : arm("else", arguments.statements);
     }
 
     /** The statements of an arm: the ones of its block, or the single statement of a braceless arm. */
     private array function statements(required struct node, required string key) {
-        if (!structKeyExists(arguments.node, arguments.key)) {
+        if (!has(arguments.node, arguments.key)) {
             return [];
         }
         var body = arguments.node[arguments.key];
@@ -209,7 +212,7 @@ component {
     }
 
     private array function tagBody(required struct node) {
-        return structKeyExists(arguments.node, "body") ? arguments.node.body.body : [];
+        return has(arguments.node, "body") ? arguments.node.body.body : [];
     }
 
     /**
@@ -221,11 +224,11 @@ component {
             if (!isStruct(node)) {
                 continue;
             }
-            if (structKeyExists(node, "start") && structKeyExists(variables.logged, node.start.offset)) {
+            if (has(node, "start") && structKeyExists(variables.logged, node.start.offset)) {
                 return node.start.offset;
             }
             for (var key in ["body", "consequent"]) {
-                if (structKeyExists(node, key)) {
+                if (has(node, key)) {
                     var found = firstLogged(typeOf(node[key]) == "BlockStatement" ? node[key].body : [node[key]]);
                     if (!isNull(found)) {
                         variables.exact = false;
@@ -237,8 +240,16 @@ component {
         return javacast("null", "");
     }
 
+    /**
+     * Whether a struct has a key with a value. With full null support (this.nullSupport) a key can exist and hold null, and
+     * the parse does that (the test of a default case, the alternate of an if without else), so structKeyExists() alone is not enough.
+     */
+    private boolean function has(required any node, required string key) {
+        return isStruct(arguments.node) && structKeyExists(arguments.node, arguments.key) && !isNull(arguments.node[arguments.key]);
+    }
+
     private string function typeOf(required any node) {
-        return isStruct(arguments.node) && structKeyExists(arguments.node, "type") && isSimpleValue(arguments.node.type) ? arguments.node.type : "";
+        return has(arguments.node, "type") && isSimpleValue(arguments.node.type) ? arguments.node.type : "";
     }
 
 }

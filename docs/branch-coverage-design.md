@@ -1,6 +1,6 @@
-# Branch coverage: design proposal
+# Branch coverage: design
 
-Status: proposal, with a probe on Lucee 7.1.2.195 (below). Nothing implemented.
+Status: implemented (tasks 1 to 5 below). Task 6, the rest of the documentation, and a run on real applications are open. The probe below was run on Lucee 7.1.2.195 before the implementation.
 
 ## Goal
 

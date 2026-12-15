@@ -21,7 +21,7 @@ component {
         var counted = [];
         for (var decision in arguments.decisions) {
             var reached = -1;
-            if (structKeyExists(decision, "offset")) {
+            if (has(decision, "offset")) {
                 // An offset Lucee does not log is not 0 hits: how often the decision was reached is then unknown.
                 reached = structKeyExists(arguments.hits, decision.offset) ? arguments.hits[decision.offset] : -1;
             } else if (decision.parent > 0) {
@@ -36,7 +36,7 @@ component {
             var total = 0;
             for (var arm in decision.arms) {
                 var count = -1;
-                if (structKeyExists(arm, "offset")) {
+                if (has(arm, "offset")) {
                     count = armHits(arguments.hits, arm.offset);
                 } else if (arm.implicit && reached >= 0 && arrayLen(arms) && arms[1].exact) {
                     // The else of an if without else block: reached, and the first arm did not run.
@@ -54,6 +54,11 @@ component {
             counted.append({"kind": decision.kind, "line": decision.line, "reached": reached, "arms": arms, "covered": covered, "total": total});
         }
         return counted;
+    }
+
+    /** A key with a value: with full null support a key can exist and hold null (see Decisions.cfc). */
+    private boolean function has(required struct node, required string key) {
+        return structKeyExists(arguments.node, arguments.key) && !isNull(arguments.node[arguments.key]);
     }
 
     private numeric function armHits(required struct hits, required numeric offset) {
