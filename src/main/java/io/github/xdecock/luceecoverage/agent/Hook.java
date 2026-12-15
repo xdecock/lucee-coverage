@@ -94,11 +94,17 @@ public final class Hook {
             if (page != null) {
                 Class<?> current = r.pageClasses.get(source);
                 if (current == null) {
-                    Object loaded = r.loadPage.invoke(source, pageContext, false);
-                    current = loaded == null ? Void.class : loaded.getClass();
-                    r.pageClasses.put(source, current);
+                    try {
+                        Object loaded = r.loadPage.invoke(source, pageContext, false);
+                        if (loaded != null) {
+                            current = loaded.getClass();
+                            r.pageClasses.put(source, current);
+                        }
+                    } catch (ReflectiveOperationException | RuntimeException e) {
+                        // Not cached: this hit is recorded by path below and the next one tries again.
+                    }
                 }
-                if (current != Void.class && current != page) {
+                if (current != null && current != page) {
                     Recorder.record(page, (Integer) args[0]);
                     return;
                 }

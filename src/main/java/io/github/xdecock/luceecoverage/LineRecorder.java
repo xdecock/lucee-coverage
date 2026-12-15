@@ -49,13 +49,15 @@ public class LineRecorder implements ExecutionLog {
             if (current == null) {
                 try {
                     Page loaded = source.loadPage(pc, false);
-                    current = loaded == null ? Void.class : loaded.getClass();
+                    if (loaded != null) {
+                        current = loaded.getClass();
+                        PAGE_CLASSES.put(source, current);
+                    }
                 } catch (Exception e) {
-                    current = Void.class;
+                    // Not cached: this hit is recorded by path below and the next one tries again.
                 }
-                PAGE_CLASSES.put(source, current);
             }
-            if (current != Void.class && current != page) {
+            if (current != null && current != page) {
                 Recorder.record(page, position);
                 return;
             }
