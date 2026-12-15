@@ -52,9 +52,19 @@ ran once, so its implicit else (`return 0`) is uncovered, which is right.
 Verified since: the export (task 1) on Lucee 5.3.12.1 gives the same offsets for `Calc.cfc` (65, 92, 142, 171) as the
 7.1 AST, once the script-component shift is removed, so old engines can be joined with a 7.1+ parse.
 
-Not yet verified: tag components and templates on older engines, empty arms, a decision whose first arm statement is an
-expression statement in a script block (the probe showed the arm statements in the log, but the AST nodes for those
-were not positioned in my walk, so the arm must be found from the block's source range, not from a statement node).
+Verified since, on 7.1 with the fixtures of `test/branches`:
+
+- Script statements are positioned in the AST (an expression statement such as `out = "A"` is an `AssignmentExpression`
+  with the offset Lucee logs), so an arm is found from its first statement node. Blocks have no position, and neither
+  has the `else if` (a nested `IfStatement`) or a `do`/`while` loop's own node.
+- In tag templates `<cfif>`, `<cfelseif>` and `<cfelse>` are flat siblings in one tag body. Lucee does not log the
+  `cfelseif`/`cfelse` tags; the first statement it logs in such an arm is the whitespace text right after the tag
+  (or the first tag, when there is none). `cfcase`/`cfdefaultcase` and `cfcatch` bodies work the same way.
+- Braceless arms (`if (x) y = 1; else y = 2;`) and a `do`/`while` first in an arm are resolved: the arm starts at the first
+  statement of the arm that is in the logged offsets, going into the body of a node that has none.
+- Stacked cases (`case 1: case 2: body`): the empty ones have no statement, so they are not measurable.
+
+Not yet verified: tag components and templates on older engines (they need the export of task 1 and a 7.1+ parse).
 
 ## Architecture
 
@@ -75,6 +85,7 @@ Lucee 7.0.0.296 (`astFromPath()`, `astFromString()`), so branch analysis cannot 
 - **Decision level only.** `if (a && b)` is one decision (taken / not taken), not two. Expression branches would
   need a different hook (Lucee's execution log is statement-level) or source rewriting through the AST.
 - **Empty arms** (`else {}`) have no statement to count: they are reported as not measurable, not as uncovered.
+- **Not decisions:** `do`/`while` (the body always runs once and Lucee gives the loop no position) and `finally` produce no decision.
 - **Loops:** "body entered" is known; "ran zero times on some runs" is not (the counts are summed over runs).
 - **A throw ends an arm early**: only the arm's *first* statement is used, so later throws do not matter.
 - **Tags log two statements per tag** (`ExpressionStatement` and `CFMLTag` offsets in the probe); the first
@@ -111,7 +122,7 @@ branches if that is ever wanted.
 ## Tasks
 
 1. ~~Export raw offsets and hits from `Coverage.cfc` (JSON), keep `lineHits` unchanged.~~ Done: `report(outputDir, true)` writes `offsets.json`; see [usage](usage.md#offsets-for-other-tools).
-2. Decision finder over the AST (script and tag forms), with unit fixtures.
+2. ~~Decision finder over the AST (script and tag forms), with unit fixtures.~~ Done: `cfml/Decisions.cfc`, checked by `test/branches/run.sh` on Lucee 7.1 (fixtures in `test/branches/src`).
 3. Arm counting from hits (table above), including the derived `else if` and implicit-else counts.
 4. Cobertura `condition-coverage`, `summary.txt` and HTML branch figures; check how GitLab displays them.
 5. Run it on every engine of the matrix; resolve the script offset shift for the join.
