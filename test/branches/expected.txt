@@ -38,6 +38,12 @@ loop line 3 offset=156 parent=0 body@187
   reached=1 body=1 covered 1/1
 if line 4 offset=210 parent=0 then@218 | else@-
   reached=1 then=1 else=n/a covered 1/1
+== src/imported.cfm
+switch line 3 offset=71 parent=0 case@125 | default@204
+  reached=0 case=0 default=0 covered 0/2
+catch line 8 offset=246 parent=0 catch@296
+  reached=0 catch=0 covered 0/1
+== src/lib/case.cfm
 == src/tags.cfm
 if line 2 offset=35 parent=0 then@52 | else@-(implicit)
   reached=2 then=0 else=2 covered 1/2

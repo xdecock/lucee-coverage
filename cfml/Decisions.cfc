@@ -146,7 +146,7 @@ component {
     private void function tagSwitch(required struct node) {
         var arms = [];
         for (var child in tagBody(arguments.node)) {
-            if (typeOf(child) == "CFMLTag" && listFindNoCase("case,defaultcase", child.name ?: "")) {
+            if (typeOf(child) == "CFMLTag" && listFindNoCase("case,defaultcase", child.name ?: "") && (child.isBuiltIn ?: false)) {
                 arms.append(arm(child.name == "case" ? "case" : "default", tagBody(child)));
             }
         }
@@ -167,7 +167,7 @@ component {
     private void function tagTry(required struct node) {
         var arms = [];
         for (var child in tagBody(arguments.node)) {
-            if (typeOf(child) == "CFMLTag" && (child.name ?: "") == "catch") {
+            if (typeOf(child) == "CFMLTag" && (child.name ?: "") == "catch" && (child.isBuiltIn ?: false)) {
                 arms.append(arm("catch", tagBody(child)));
             }
         }

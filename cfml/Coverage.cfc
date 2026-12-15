@@ -125,8 +125,9 @@ component {
             seen[path] = true;
             try {
                 var page = psi.best(pc.getPageSources(variables.mapping & "/" & mid(relative, len(variables.source) + 2))).loadPage(pc, false);
-                var javaOffsets = variables.java.offsetHits(page.getClass(), path, variables.scriptShift);
-                var javaLines = variables.java.lineHitsFromOffsets(path, javaOffsets);
+                var pageHits = variables.java.pageHits(page.getClass(), path, variables.scriptShift);
+                var javaOffsets = pageHits.getOffsets();
+                var javaLines = pageHits.getLines();
             } catch (any e) {
                 // e.g. "Method too large": the instrumented page exceeds the JVM's 64 KB method limit.
                 skipped.append({"file": relative, "reason": left(e.message, 160)});

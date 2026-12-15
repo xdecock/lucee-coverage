@@ -40,15 +40,38 @@ public final class Coverage {
      *                    before the file. Tag components, templates and script blocks inside templates are exact.
      */
     public static Map<Integer, Long> lineHits(Class<?> pageClass, String path, int scriptShift) throws Exception {
-        return lineHitsFromOffsets(path, offsetHits(pageClass, path, scriptShift));
+        return pageHits(pageClass, path, scriptShift).getLines();
     }
 
-    /** Line number -> executions from the result of {@link #offsetHits}, so a caller that wants both reads the page once. */
-    public static Map<Integer, Long> lineHitsFromOffsets(String path, Map<Integer, Long> offsetHits) throws Exception {
-        int[] lineStarts = lineStarts(new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8));
+    /** What a page recorded, as statements and as lines: both come from one read of the source file. */
+    public static final class PageHits {
+        private final Map<Integer, Long> offsets;
+        private final Map<Integer, Long> lines;
+
+        PageHits(Map<Integer, Long> offsets, Map<Integer, Long> lines) {
+            this.offsets = offsets;
+            this.lines = lines;
+        }
+
+        /** Source offset of a statement -> executions, see {@link Coverage#offsetHits}. */
+        public Map<Integer, Long> getOffsets() {
+            return offsets;
+        }
+
+        /** Line number -> executions, see {@link Coverage#lineHits(Class, String, int)}. */
+        public Map<Integer, Long> getLines() {
+            return lines;
+        }
+    }
+
+    /** The offsets and the lines of a page, for a caller that wants both. */
+    public static PageHits pageHits(Class<?> pageClass, String path, int scriptShift) throws Exception {
+        String source = read(path);
+        Map<Integer, Long> offsets = offsetHits(pageClass, path, source, scriptShift);
+        int[] lineStarts = lineStarts(source);
         TreeMap<Integer, Long> lines = new TreeMap<>();
-        offsetHits.forEach((offset, hits) -> lines.merge(lineOf(lineStarts, offset), hits, Long::sum));
-        return lines;
+        offsets.forEach((offset, hits) -> lines.merge(lineOf(lineStarts, offset), hits, Long::sum));
+        return new PageHits(offsets, lines);
     }
 
     /**
@@ -61,7 +84,10 @@ public final class Coverage {
      * @param scriptShift see {@link #lineHits(Class, String, int)}
      */
     public static Map<Integer, Long> offsetHits(Class<?> pageClass, String path, int scriptShift) throws Exception {
-        String source = new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8);
+        return offsetHits(pageClass, path, read(path), scriptShift);
+    }
+
+    private static Map<Integer, Long> offsetHits(Class<?> pageClass, String path, String source, int scriptShift) throws Exception {
         int shift = isScriptComponent(path, source) ? scriptShift : 0;
         Map<Integer, LongAdder> recorded = Recorder.HITS.get(Recorder.canonical(path));
         TreeMap<Integer, Long> offsets = new TreeMap<>();
@@ -72,6 +98,10 @@ public final class Coverage {
             recorded.forEach((offset, hits) -> offsets.merge(offset - shift, hits.sum(), Long::sum));
         }
         return offsets;
+    }
+
+    private static String read(String path) throws Exception {
+        return new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8);
     }
 
     private static boolean isScriptComponent(String path, String source) {
