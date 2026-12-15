@@ -1,3 +1,29 @@
+== src/Fin.cfc
+ternary line 20 reached=4 then=2 else=2
+ternary line 30 reached=4 then=2 else=2
+ternary line 39 reached=2 then=1 else=1
+statements not measured: 3
+  line 8: 1 jumps expected, 2 found
+  line 15: 1 jumps expected, 2 found
+  line 51: 1 jumps expected, 4 found
+== src/Try.cfc
+ternary line 5 reached=2 then=1 else=1
+ternary line 12 reached=4 then=2 else=2
+ternary line 23 reached=2 then=1 else=1
+ternary line 29 reached=2 then=1 else=1
+ternary line 38 reached=2 then=1 else=1
+ternary line 50 reached=2 then=1 else=1
+elvis line 61 reached=1 left=1 right=0
+elvis line 72 reached=2 left=2 right=0
+ternary line 77 reached=2 then=1 else=1
+ternary line 97 reached=4 then=2 else=2
+ternary line 104 reached=4 then=2 else=2
+ternary line 117 reached=1 then=1 else=0
+and line 126 reached=4 left true=2 left false=2
+and line 126 reached=2 right true=1 right false=1
+ternary line 140 reached=2 then=1 else=1
+statements not measured: 1
+  line 90: 1 jumps expected, 2 found
 == src/Lit.cfc
 ternary line 2 reached=2 then=0 else=2
 elvis line 4 reached=2 left=2 right=0

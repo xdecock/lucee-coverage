@@ -98,9 +98,15 @@ What it costs and what it does not do:
 - **64 KB methods.** A page that grows past the JVM limit with the calls in it is left as Lucee compiled it (its expressions are not measured; the statements still are).
 - **Not measured:** `?.` (a runtime lookup, there is no jump), expressions in string attributes (`<cfloop condition="...">`), the
   header of a `for`. Lucee 7.0's AST is wrong for a nested ternary, so those lines are left out there.
-- **Left out because the count of jumps is not the one of the model** (and counted in `summary.txt`): a statement with a ternary,
-  `&&`, `||` or `?:` in a `try` or `catch` (Lucee adds jumps of its own whose place depends on the shape of the block), `cond ? true : false`
-  when Lucee folds it, a tag loop that adds jumps. On TestBox's own `system` folder that is 9 statements out of about 1200 with such an expression.
+- **Try and catch.** Lucee adds jumps of its own around a `try`: one after the body, one per typed `catch`, two after the last
+  `catch`, and one before each `return` for every `try` it is in. `Expressions.cfc` knows these, so a ternary, `&&`, `||` or `?:` in
+  a try body or a catch is measured (`test/branches/expressions/src/Try.cfc`). A `finally` is not: its body is compiled
+  once for the normal path and once for an exception (more with a `return`, and then the counts of the copies do not add up to the
+  executions), so a decision inside a `finally` has several jumps and is left out. The same for the tag `<cftry>`: unchecked, so a statement that carries
+  the jumps of a try does not match and is left out.
+- **Left out because the count of jumps is not the one of the model** (counted in `summary.txt`): `cond ? true : false` when Lucee
+  folds it (it does for some conditions), and a tag loop (`<cfloop array=... item=...>`) that adds jumps. On TestBox's own `system`
+  folder that is 4 statements out of about 1200 with such an expression.
 - **`null`.** A `null` literal is a jump with full null support and a variable without: a statement matches in either case.
 - **Engines.** The jumps are the same on Lucee 5.3 to 8.0 (see `test/branches/expressions.sh`, 7.1 and 8.0), but the analysis needs the parser (7.0.0.296+).
 - **Bundle mode** does not count them: it needs the agent.

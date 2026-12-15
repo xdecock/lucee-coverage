@@ -20,6 +20,8 @@ component {
     variables.statementKey = "";
     variables.ranges = {};
     variables.statementCount = 0;
+    variables.tryDepth = 0;
+    variables.tails = {};
 
     /**
      * @return struct: events (struct "first:last line of a statement" -> array of the jumps expected in it, in code order:
@@ -31,6 +33,8 @@ component {
         variables.statementLine = 0;
         variables.statementKey = "";
         variables.statementCount = 0;
+        variables.tryDepth = 0;
+            variables.tails = {};
         variables.ranges = {};
         walk(astFromPath(arguments.path), events, false);
         // Statements are known by an id while walking; two with the same lines are one (a function and its statements on one line).
@@ -245,6 +249,22 @@ component {
         var state = enter(arguments.node, arguments.listed);
         try {
             visit(arguments.node, arguments.events, arguments.skip);
+            if (state.statement) {
+                // Lucee runs the code that closes a try before a return, for each try the return is in
+                if (typeOf(arguments.node) == "ReturnStatement") {
+                    for (var depth = 1; depth <= variables.tryDepth; depth++) {
+                        arguments.events.append(event("skip", "try", arguments.node));
+                    }
+                }
+                // the jumps Lucee puts after the last statement of the body of a try and of its last catch
+                var signature = signatureOf(arguments.node);
+                if (structKeyExists(variables.tails, signature)) {
+                    for (var noise in variables.tails[signature]) {
+                        arguments.events.append(event("skip", "try", arguments.node));
+                    }
+                    structDelete(variables.tails, signature);
+                }
+            }
         } finally {
             leave(state);
         }
@@ -314,6 +334,9 @@ component {
             case "CastExpression":
                 walk(arguments.node.argument, arguments.events, arguments.skip);
                 return;
+            case "TryStatement":
+                visitTry(arguments.node, arguments.events, arguments.skip);
+                return;
             case "NullLiteral":
                 // Lucee tests the null it pushes: one jump that is not a decision
                 arguments.events.append(event("skip", "null", arguments.node));
@@ -377,9 +400,151 @@ component {
                 }
                 break;
         }
-        for (var child in children(arguments.node)) {
-            walk(child.node, arguments.events, arguments.skip, child.listed);
+        // a function body is another method: the tries around the function are not around its returns
+        var savedDepth = variables.tryDepth;
+        if (reFind("^(Function|ArrowFunction|Closure|Lambda)", type)) {
+            variables.tryDepth = 0;
         }
+        try {
+            for (var child in children(arguments.node)) {
+                walk(child.node, arguments.events, arguments.skip, child.listed);
+            }
+        } finally {
+            variables.tryDepth = savedDepth;
+        }
+    }
+
+    // try { body } catch (type e) { handler } ...: what Lucee compiles around them, in code order, is
+    //   body, one jump (is it an abort?), then for each handler a jump when it has a type, its body, and two jumps at the end
+    // and a return in the body is preceded by one jump per try it is in. Shapes that were not checked (a finally, an empty
+    // handler, a break or continue in the body, a last statement that is not a plain one) are matched without these jumps (see below).
+    private void function visitTry(required struct node, required array events, required boolean skip) {
+        var handlers = has(arguments.node, "handlers") && isArray(arguments.node.handlers) ? arguments.node.handlers : [];
+        var lastOfBody = has(arguments.node, "body") ? deepestLast(arguments.node.body) : "";
+        var lastHandler = arrayLen(handlers) && has(handlers[arrayLen(handlers)], "body") ? deepestLast(handlers[arrayLen(handlers)].body) : "";
+        // The two ends are independent: a body that ends with a loop still tells where the jumps after the last handler are.
+        var known = has(arguments.node, "body") && arrayLen(handlers) && !has(arguments.node, "finalizer");
+        for (var handler in handlers) {
+            known = known && has(handler, "body") && !contains(handler.body, "BreakStatement,ContinueStatement");
+        }
+        known = known && !contains(arguments.node.body ?: {}, "BreakStatement,ContinueStatement");
+        if (!known) {
+            // A shape that was not checked (a finally, an empty handler): its statements are matched without the jumps of the
+            // try, so the ones that carry them do not match and are left out.
+            for (var child in children(arguments.node)) {
+                walk(child.node, arguments.events, arguments.skip, child.listed);
+            }
+            return;
+        }
+        // the jumps after the last statement of the body, then of the last handler: two, but the code after the try is only
+        // there when something can get to it (not when the body and every handler end with a return)
+        var reachable = !(endsWithReturn(arguments.node.body) && allEndWithReturn(handlers));
+        if (isStruct(lastOfBody)) {
+            addTail(lastOfBody, [1]);
+        }
+        if (isStruct(lastHandler)) {
+            addTail(lastHandler, reachable ? [1, 2] : [1]);
+        }
+        variables.tryDepth++;
+        try {
+            walk(arguments.node.body, arguments.events, arguments.skip);
+            for (var handler in handlers) {
+                if (!(has(handler, "param") && isSimpleValue(handler.param) && (handler.param == "any" || handler.param == ""))) {
+                    arguments.events.append(event("skip", "try", arguments.node));
+                }
+                walk(handler.body, arguments.events, arguments.skip);
+            }
+        } finally {
+            variables.tryDepth--;
+        }
+    }
+
+    // Tails of an inner try come first in the code, then those of the try around it that end on the same statement.
+    private void function addTail(required struct statement, required array noise) {
+        var signature = signatureOf(arguments.statement);
+        var merged = duplicate(arguments.noise);
+        merged.append(variables.tails[signature] ?: [], true);
+        variables.tails[signature] = merged;
+    }
+
+    private boolean function endsWithReturn(any block) {
+        var body = isStruct(arguments.block) && has(arguments.block, "body") && isArray(arguments.block.body) ? arguments.block.body : [];
+        return arrayLen(body) && typeOf(body[arrayLen(body)]) == "ReturnStatement";
+    }
+
+    private boolean function allEndWithReturn(required array handlers) {
+        for (var handler in arguments.handlers) {
+            if (!has(handler, "body") || !endsWithReturn(handler.body)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // The last statement the code of a block ends with: into a block, and into the last branch of an if. "" when it is not a plain statement.
+    private any function deepestLast(any node) {
+        var type = typeOf(arguments.node);
+        if (type == "BlockStatement") {
+            var body = has(arguments.node, "body") && isArray(arguments.node.body) ? arguments.node.body : [];
+            return arrayLen(body) ? deepestLast(body[arrayLen(body)]) : "";
+        }
+        if (type == "IfStatement") {
+            if (has(arguments.node, "alternate")) {
+                return deepestLast(arguments.node.alternate);
+            }
+            return has(arguments.node, "consequent") ? deepestLast(arguments.node.consequent) : "";
+        }
+        if (type == "TryStatement") {
+            var handlers = has(arguments.node, "handlers") && isArray(arguments.node.handlers) ? arguments.node.handlers : [];
+            if (has(arguments.node, "finalizer") || !arrayLen(handlers) || !has(handlers[arrayLen(handlers)], "body")) {
+                return "";
+            }
+            return deepestLast(handlers[arrayLen(handlers)].body);
+        }
+        if (reFind("(For|ForIn|ForOf|While|DoWhile|Switch)Statement$", type) || type == "CFMLTag" || !isStruct(arguments.node)) {
+            return "";
+        }
+        return lineOf(statementBounds(arguments.node)) > 0 ? arguments.node : "";
+    }
+
+    private any function statementBounds(required struct node) {
+        if (typeOf(arguments.node) == "ExpressionStatement" && !has(arguments.node, "start") && has(arguments.node, "expression") && isStruct(arguments.node.expression)) {
+            return arguments.node.expression;
+        }
+        return arguments.node;
+    }
+
+    private string function signatureOf(required struct node) {
+        var bounds = statementBounds(arguments.node);
+        return typeOf(bounds) & ":" & (has(bounds, "start") && has(bounds.start, "offset") ? bounds.start.offset : "");
+    }
+
+    // whether a node, not looking into functions, holds a statement of one of the types
+    private boolean function contains(any node, required string types) {
+        if (isArray(arguments.node)) {
+            for (var item in arguments.node) {
+                if (contains(item, arguments.types)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (!isStruct(arguments.node)) {
+            return false;
+        }
+        var type = typeOf(arguments.node);
+        if (listFind(arguments.types, type)) {
+            return true;
+        }
+        if (reFind("^(Function|ArrowFunction|Closure|Lambda)", type)) {
+            return false;
+        }
+        for (var child in children(arguments.node)) {
+            if (contains(child.node, arguments.types)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // test(x): the jumps that compute x, then the one that tests its value; that one is the decision of the consumer
