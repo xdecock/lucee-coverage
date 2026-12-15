@@ -50,15 +50,18 @@ component {
      * @return   struct: decisions (same shape as Branches.count()), unmeasured (array of {line, expected, actual})
      */
     struct function count(required struct expected, required array jumps) {
-        // line -> the smallest statement that holds it
+        // line -> the innermost statement that holds it: the one that starts last (a statement ends where the next one
+        // starts, so two neighbours share a line, and the later one owns it), then the smallest
         var owner = {};
         var size = {};
+        var started = {};
         for (var key in arguments.expected.ranges) {
             var range = arguments.expected.ranges[key];
             for (var line = range.first; line <= range.last; line++) {
                 var l = toString(line);
-                if (!structKeyExists(owner, l) || range.last - range.first < size[l]) {
+                if (!structKeyExists(owner, l) || range.first > started[l] || (range.first == started[l] && range.last - range.first < size[l])) {
                     owner[l] = key;
+                    started[l] = range.first;
                     size[l] = range.last - range.first;
                 }
             }
