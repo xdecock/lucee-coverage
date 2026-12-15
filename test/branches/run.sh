@@ -24,17 +24,20 @@ docker run -d --name "${name}" -p "${port}:8888" \
 for _ in $(seq 60); do curl -s -o /dev/null "http://127.0.0.1:${port}/" && break; sleep 2; done
 actual=$(curl -s -m 120 "http://127.0.0.1:${port}/run.cfm")
 report=$(curl -s -m 120 "http://127.0.0.1:${port}/run.cfm?mode=report")
+unit=$(curl -s -m 120 "http://127.0.0.1:${port}/run.cfm?mode=unit")
 plain=$(curl -s -m 120 "http://127.0.0.1:${port}/run.cfm?mode=plain")
 if [ "${UPDATE:-}" = 1 ]; then
   echo "${plain}" > "${here}/expected-plain.txt"
+  echo "${unit}" > "${here}/expected-unit.txt"
   echo "${actual}" > "${here}/expected.txt"
   echo "${report}" > "${here}/expected-report.txt"
-  echo "branches: expected.txt, expected-report.txt and expected-plain.txt rewritten"
+  echo "branches: expected.txt, expected-report.txt, expected-plain.txt and expected-unit.txt rewritten"
   exit 0
 fi
 failed=0
 diff <(echo "${actual}") "${here}/expected.txt" || { echo "FAIL: the decisions differ from test/branches/expected.txt (< actual, > expected)"; failed=1; }
 diff <(echo "${report}") "${here}/expected-report.txt" || { echo "FAIL: the reports differ from test/branches/expected-report.txt (< actual, > expected)"; failed=1; }
 diff <(echo "${plain}") "${here}/expected-plain.txt" || { echo "FAIL: the reports without branches differ from test/branches/expected-plain.txt (< actual, > expected)"; failed=1; }
+diff <(echo "${unit}") "${here}/expected-unit.txt" || { echo "FAIL: the edge cases differ from test/branches/expected-unit.txt (< actual, > expected)"; failed=1; }
 [ "${failed}" = 0 ] && echo "branches: the decisions and the reports are the expected ones"
 exit "${failed}"

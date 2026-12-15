@@ -149,10 +149,20 @@ of the source).
 
 ## Branch coverage
 
-`report(outputDir, withOffsets = false, withBranches = true)` (or `analyzeBranches(measured.files)` before `write(...)`) adds
-branch figures: for every decision (`if`/`else if`/`else`, `switch`, loops, `catch`, script and tag forms) how many of its
-arms ran. It parses the sources, so it needs **Lucee 7.0.0.296 or later** (`astFromPath()`); on an older engine it fails with
-a clear error (analyse there from `offsets.json` instead, see above).
+`report(outputDir, withOffsets = false, withBranches = true)` adds branch figures: for every decision (`if`/`else if`/`else`,
+`switch`, loops, `catch`, script and tag forms) how many of its arms ran. It parses the sources, so it needs **Lucee
+7.0.0.296 or later** (`astFromPath()`); on an older engine it throws before the recording is stopped, so nothing is lost.
+`offsets.json` is the data to analyse elsewhere (`Decisions.cfc` and `Branches.cfc` on a Lucee 7.1+; there is no ready-made
+script for it yet, `test/branches/join.cfm` is the example).
+
+With the two steps, keep what `analyzeBranches()` returns (the files it could not analyse) and hand it to `write()`, or those
+files vanish from the branch totals without a trace:
+
+```cfml
+result = coverage.measure();
+unanalysed = coverage.analyzeBranches(result.files);
+coverage.write(result.files, result.skipped, outputDir, true, false, unanalysed);
+```
 
 - `cobertura.xml`: a line with a decision gets `branch="true"` and `condition-coverage="50% (1/2)"` (and one `<condition>` per
   arm); `branch-rate`, `branches-covered` and `branches-valid` are filled in. `summary.txt` and `index.html` show the branch totals.

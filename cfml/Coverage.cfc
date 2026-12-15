@@ -40,10 +40,19 @@ component {
      * @return struct: files, executable, covered, percent, skipped (templates that could not be measured)
      */
     struct function report(required string outputDir, boolean withOffsets = false, boolean withBranches = false) {
+        if (arguments.withBranches) {
+            requireParser(); // before stopping: a report that cannot be written must not end the recording
+        }
         variables.java.stop();
         var result = measure();
         var unanalysed = arguments.withBranches ? analyzeBranches(result.files) : [];
         return write(result.files, result.skipped, arguments.outputDir, true, arguments.withOffsets, unanalysed);
+    }
+
+    private void function requireParser() {
+        if (!structKeyExists(getFunctionList(), "astFromPath")) {
+            throw(type = "lucee.coverage.branches", message = "Branch coverage needs Lucee 7.0.0.296 or later: it parses the sources with astFromPath()");
+        }
     }
 
     /**
@@ -55,9 +64,7 @@ component {
      * @return array of {file, reason} for the files that could not be analysed; pass it to write()
      */
     array function analyzeBranches(required array measured) {
-        if (!structKeyExists(getFunctionList(), "astFromPath")) {
-            throw(type = "lucee.coverage.branches", message = "Branch coverage needs Lucee 7.0.0.296 or later: it parses the sources with astFromPath()");
-        }
+        requireParser();
         var finder = new Decisions();
         var counter = new Branches();
         var unanalysed = [];
@@ -268,12 +275,12 @@ component {
 
     private string function cobertura(required array measured, required struct summary) {
         var rate = function(covered, total) { return total ? numberFormat(covered / total, "0.0000") : "1.0000"; };
-        // branch-rate stays "0" (as before branches existed) for what was not analysed
-        var branchRate = function(analysed, covered, total) { return analysed ? rate(covered, total) : "0"; };
+        // branch-rate is "0" (as before branches existed) when there is no branch to count: not analysed, or none found
+        var branchRate = function(covered, total) { return total ? rate(covered, total) : "0"; };
         var branchCovered = structKeyExists(summary, "branches") ? summary.branches.covered : 0;
         var branchTotal = structKeyExists(summary, "branches") ? summary.branches.total : 0;
         var xml = '<?xml version="1.0" encoding="UTF-8"?>' & chr(10)
-            & '<coverage line-rate="#rate(summary.covered, summary.executable)#" branch-rate="#branchRate(structKeyExists(summary, 'branches'), branchCovered, branchTotal)#" lines-covered="#summary.covered#" lines-valid="#summary.executable#" branches-covered="#branchCovered#" branches-valid="#branchTotal#" complexity="0" version="1" timestamp="#getTickCount()#">' & chr(10)
+            & '<coverage line-rate="#rate(summary.covered, summary.executable)#" branch-rate="#branchRate(branchCovered, branchTotal)#" lines-covered="#summary.covered#" lines-valid="#summary.executable#" branches-covered="#branchCovered#" branches-valid="#branchTotal#" complexity="0" version="1" timestamp="#getTickCount()#">' & chr(10)
             & '<sources><source>#xmlFormat(reReplace(variables.root, "/$", ""))#</source></sources><packages>' & chr(10);
         var byPackage = {};
         for (var file in arguments.measured) {
@@ -286,17 +293,15 @@ component {
             var total = 0;
             var pkgBranchCovered = 0;
             var pkgBranchTotal = 0;
-            var pkgAnalysed = false;
             for (var file in byPackage[pkg]) {
-                pkgAnalysed = pkgAnalysed || structKeyExists(file, "branches");
                 covered += file.covered;
                 total += file.executable;
                 pkgBranchCovered += file.branchCovered ?: 0;
                 pkgBranchTotal += file.branchTotal ?: 0;
             }
-            xml &= '<package name="#xmlFormat(pkg)#" line-rate="#rate(covered, total)#" branch-rate="#branchRate(pkgAnalysed, pkgBranchCovered, pkgBranchTotal)#" complexity="0"><classes>' & chr(10);
+            xml &= '<package name="#xmlFormat(pkg)#" line-rate="#rate(covered, total)#" branch-rate="#branchRate(pkgBranchCovered, pkgBranchTotal)#" complexity="0"><classes>' & chr(10);
             for (var file in byPackage[pkg]) {
-                xml &= '<class name="#xmlFormat(file.file)#" filename="#xmlFormat(file.file)#" line-rate="#rate(file.covered, file.executable)#" branch-rate="#branchRate(structKeyExists(file, 'branches'), file.branchCovered ?: 0, file.branchTotal ?: 0)#" complexity="0"><methods/><lines>';
+                xml &= '<class name="#xmlFormat(file.file)#" filename="#xmlFormat(file.file)#" line-rate="#rate(file.covered, file.executable)#" branch-rate="#branchRate(file.branchCovered ?: 0, file.branchTotal ?: 0)#" complexity="0"><methods/><lines>';
                 var branches = branchesByLine(file);
                 for (var line in structKeyArray(file.lines).sort("numeric")) {
                     if (structKeyExists(branches, line)) {

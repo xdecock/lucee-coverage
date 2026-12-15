@@ -14,6 +14,23 @@ savecontent variable="ignored" {
 }
 createObject("java", "io.github.xdecock.luceecoverage.Coverage").stop();
 measured = coverage.measure();
+if ((url.mode ?: "") == "unit") {
+    // Edge cases that the fixtures do not produce.
+    counter = new luceecoverage.Branches();
+    // a decision whose own offset Lucee does not log: how often it was reached is unknown, not 0
+    n = counter.count([{"kind": "if", "line": 1, "offset": 999, "parent": 0, "arms": [
+        {"label": "then", "offset": 10, "exact": true, "implicit": false},
+        {"label": "else", "exact": true, "implicit": true}]}], {"10": 2});
+    writeOutput("unlogged decision: reached=" & n[1].reached & " then=" & n[1].arms[1].hits & " else measurable=" & n[1].arms[2].measurable & " covered " & n[1].covered & "/" & n[1].total & chr(10));
+    // every file unanalysed: no branch to count, so the same "0" in cobertura.xml and in summary.txt
+    out = getTempDirectory() & "branches-" & createUUID();
+    coverage.write(measured.files, [], out, false, false, [{"file": "a.cfc", "reason": "boom"}]);
+    xml = fileRead(out & "/cobertura.xml");
+    writeOutput("all unanalysed, branch-rate of the root: " & reMatch('branch-rate="[^"]*" lines-covered', xml)[1] & chr(10));
+    writeOutput(fileRead(out & "/summary.txt"));
+    directoryDelete(out, true);
+    abort;
+}
 if (listFindNoCase("report,plain", url.mode ?: "")) {
     // The reports with branch figures (mode report) or without (plain: they must be what they were before branches existed).
     // The timestamp and the folder of this checkout are masked.

@@ -22,7 +22,8 @@ component {
         for (var decision in arguments.decisions) {
             var reached = -1;
             if (structKeyExists(decision, "offset")) {
-                reached = armHits(arguments.hits, decision.offset);
+                // An offset Lucee does not log is not 0 hits: how often the decision was reached is then unknown.
+                reached = structKeyExists(arguments.hits, decision.offset) ? arguments.hits[decision.offset] : -1;
             } else if (decision.parent > 0) {
                 // An else if is reached when its parent was and the parent's first arm did not run.
                 var parent = counted[decision.parent];

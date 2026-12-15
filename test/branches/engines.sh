@@ -19,7 +19,6 @@ wait_for() { for _ in $(seq 90); do curl -s -o /dev/null -m 5 "http://127.0.0.1:
 start() { # start <name> <image> <extra docker args...>: prints the port
   local name=$1 image=$2; shift 2
   local port; port=$(shuf -i 20000-29999 -n 1)
-  names+=("${name}")
   docker run -d --name "${name}" -p "${port}:8888" -v "${repo}/cfml:/cfml:ro" -v "${here}:/var/www:ro" "$@" "${image}" > /dev/null && echo "${port}"
 }
 
@@ -49,7 +48,7 @@ PY
 failed=0
 declare -A exported
 for tag in "${tags[@]}"; do
-  name="branches-${tag//[^0-9a-z]/-}-$$"
+  name="branches-${tag//[^0-9a-z]/-}-$$"; names+=("${name}") # not inside start(): it runs in a subshell
   printf '%-6s ' "${tag}"
   port=$(start "${name}" "lucee/lucee:${tag}") && wait_for "${port}" || { echo "FAIL: did not start"; failed=1; continue; }
   install_bundle "${name}" && docker restart "${name}" > /dev/null && wait_for "${port}" || { echo "FAIL: could not install the bundle"; failed=1; continue; }
@@ -63,7 +62,7 @@ for tag in "${tags[@]}"; do
 done
 
 echo "--- analysing the exports on Lucee 7.1"
-name="branches-analyser-$$"
+name="branches-analyser-$$"; names+=("${name}")
 port=$(start "${name}" lucee/lucee:7.1 -v "${work}:/exports:ro") && wait_for "${port}" || { echo "FAIL: the analyser did not start"; exit 1; }
 for tag in "${tags[@]}"; do
   [ -n "${exported[${tag}]:-}" ] || continue
