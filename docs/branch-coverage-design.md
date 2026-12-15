@@ -64,7 +64,7 @@ Verified since, on 7.1 with the fixtures of `test/branches`:
   statement of the arm that is in the logged offsets, going into the body of a node that has none.
 - Stacked cases (`case 1: case 2: body`): the empty ones have no statement, so they are not measurable.
 
-Not yet verified: tag components and templates on older engines (they need the export of task 1 and a 7.1+ parse).
+Verified on every engine of the matrix (5.3 to 8.0), for script and tag components and templates: see task 5.
 
 ## Architecture
 
@@ -127,5 +127,5 @@ branches if that is ever wanted.
 2. ~~Decision finder over the AST (script and tag forms), with unit fixtures.~~ Done: `cfml/Decisions.cfc`, checked by `test/branches/run.sh` on Lucee 7.1 (fixtures in `test/branches/src`).
 3. ~~Arm counting from hits (table above), including the derived `else if` and implicit-else counts.~~ Done: `cfml/Branches.cfc`, listed in `test/branches/expected.txt`.
 4. Cobertura `condition-coverage`, `summary.txt` and HTML branch figures; check how GitLab displays them. Output done (`report(..., withBranches)`, `analyzeBranches()`, see [usage](usage.md#branch-coverage)); how GitLab displays it is still to be checked on a merge request.
-5. Run it on every engine of the matrix; resolve the script offset shift for the join.
+5. ~~Run it on every engine of the matrix; resolve the script offset shift for the join.~~ Done: `test/branches/engines.sh` records the fixtures on Lucee 5.3, 5.4, 6.0, 6.1, 6.2, 7.0, 7.1 and 8.0, exports `offsets.json`, and a 7.1 analyses each export: all eight give the same decisions and arm counts (`expected.txt`). The shift is already removed in the export, so the join needs nothing more. Not yet in CI (it needs Docker images of every engine).
 6. Update `how-it-works.md` ("Line coverage only") and `usage.md`.

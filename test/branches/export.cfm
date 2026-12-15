@@ -1,0 +1,17 @@
+<cfscript>
+// Records the fixtures on any engine of the matrix and answers with offsets.json (see engines.sh).
+header name="Content-Type" value="text/plain";
+coverage = new luceecoverage.Coverage(root = expandPath("/"), mapping = "/fixture", source = "src");
+coverage.begin();
+c = new fixture.Calc();  c.sign(5); c.sign(5); c.sign(-3);
+m = new fixture.Mix();   m.run("a", 2); m.run("b", 3); m.run("a", 1);
+e = new fixture.Edge();  e.run(1); e.run(7);
+savecontent variable="ignored" {
+    url.n = 1; include "/fixture/tags.cfm";
+    url.n = 3; include "/fixture/tags.cfm";
+    include "/fixture/edge.cfm";
+}
+out = getTempDirectory() & "branches-" & createUUID();
+coverage.report(out, true);
+writeOutput(fileRead(out & "/offsets.json"));
+</cfscript>
