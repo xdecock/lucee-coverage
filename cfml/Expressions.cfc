@@ -19,6 +19,7 @@ component {
     variables.statementLine = 0;
     variables.statementKey = "";
     variables.ranges = {};
+    variables.statementCount = 0;
 
     /**
      * @return struct: events (struct "first:last line of a statement" -> array of the jumps expected in it, in code order:
@@ -29,16 +30,26 @@ component {
         var events = [];
         variables.statementLine = 0;
         variables.statementKey = "";
+        variables.statementCount = 0;
         variables.ranges = {};
         walk(astFromPath(arguments.path), events, false);
+        // Statements are known by an id while walking; two with the same lines are one (a function and its statements on one line).
+        var finalKey = {};
+        var ranges = {};
+        for (var id in variables.ranges) {
+            var range = variables.ranges[id];
+            finalKey[id] = range.first & ":" & range.last;
+            ranges[finalKey[id]] = range;
+        }
         var byStatement = {};
         for (var event in events) {
-            if (!structKeyExists(byStatement, event.statement)) {
-                byStatement[event.statement] = [];
+            var key = finalKey[event.statement];
+            if (!structKeyExists(byStatement, key)) {
+                byStatement[key] = [];
             }
-            byStatement[event.statement].append(event);
+            byStatement[key].append(event);
         }
-        return {"events": byStatement, "ranges": variables.ranges};
+        return {"events": byStatement, "ranges": ranges};
     }
 
     /**
@@ -92,6 +103,19 @@ component {
             }
             if (!decides) {
                 continue;
+            }
+            // A null literal is a jump only with full null support (a setting of the application, not visible from the source):
+            // the statement matches with or without them
+            if (arrayLen(want) != arrayLen(got)) {
+                var withoutNull = [];
+                for (var event in want) {
+                    if (event.kind != "null") {
+                        withoutNull.append(event);
+                    }
+                }
+                if (arrayLen(withoutNull) == arrayLen(got)) {
+                    want = withoutNull;
+                }
             }
             if (arrayLen(want) != arrayLen(got)) {
                 unmeasured.append({"line": val(listFirst(key, ":")), "expected": arrayLen(want), "actual": arrayLen(got)});
@@ -218,37 +242,60 @@ component {
     // one of the statement it is in (Cobertura has no line for the rest of a multi-line statement), the line it is matched
     // on is the one of its own construct.
     private void function walk(any node, required array events, required boolean skip, boolean listed = false) {
-        var outer = variables.statementLine;
-        var outerKey = variables.statementKey;
+        var state = enter(arguments.node, arguments.listed);
+        try {
+            visit(arguments.node, arguments.events, arguments.skip);
+        } finally {
+            leave(state);
+        }
+    }
+
+    // Starts a statement when the node is one (see walk()); returns what leave() needs.
+    private struct function enter(any node, required boolean listed) {
+        var state = {"outer": variables.statementLine, "outerKey": variables.statementKey, "statement": false};
         var type = typeOf(arguments.node);
         // The text between the tags of a template is a statement that outputs a string literal: no jump is in it, and its
         // lines would otherwise take the jumps of the tag next to it.
-        var text = type == "ExpressionStatement" && has(arguments.node, "expression") && typeOf(arguments.node.expression) == "StringLiteral";
+        var text = type == "ExpressionStatement" && isStruct(arguments.node) && has(arguments.node, "expression") && typeOf(arguments.node.expression) == "StringLiteral";
         // The position of a statement is its own, or the one of its expression when the statement has none (a var x = ... ;).
         var bounds = arguments.node;
         if (type == "ExpressionStatement" && !has(arguments.node, "start") && has(arguments.node, "expression") && isStruct(arguments.node.expression)) {
             bounds = arguments.node.expression;
         }
-        if ((arguments.listed || reFind("(Statement|Declaration)$", type) || type == "CFMLTag") && !text && lineOf(bounds) > 0) {
-            var first = lineOf(bounds);
-            var last = first;
-            if (has(bounds, "end") && has(bounds.end, "line")) {
-                last = max(first, bounds.end.line);
-                // a tag ends where the next line starts: that line is not part of it
-                if (last > first && has(bounds.end, "column") && bounds.end.column <= 1) {
-                    last--;
-                }
-            }
-            variables.statementLine = first;
-            variables.statementKey = first & ":" & last;
-            variables.ranges[variables.statementKey] = {"first": first, "last": last};
+        state.statement = (arguments.listed || reFind("(Statement|Declaration)$", type) || type == "CFMLTag") && !text && lineOf(bounds) > 0;
+        if (state.statement) {
+            // Where it ends is found while walking, from what is in it: the end of a statement is where the next one
+            // starts, and the end of a call stops at its callee.
+            variables.statementCount++;
+            variables.statementKey = "s" & variables.statementCount;
+            variables.statementLine = lineOf(bounds);
+            variables.ranges[variables.statementKey] = {"first": variables.statementLine, "last": variables.statementLine};
         }
-        try {
-            visit(arguments.node, arguments.events, arguments.skip);
-        } finally {
-            variables.statementLine = outer;
-            variables.statementKey = outerKey;
+        if (!text) {
+            widen(arguments.node);
         }
+        return state;
+    }
+
+    private void function leave(required struct state) {
+        if (arguments.state.statement && arguments.state.outerKey != "") {
+            variables.ranges[arguments.state.outerKey].last = max(variables.ranges[arguments.state.outerKey].last, variables.ranges[variables.statementKey].last);
+        }
+        variables.statementLine = arguments.state.outer;
+        variables.statementKey = arguments.state.outerKey;
+    }
+
+    // The statement being walked reaches at least the last line of what is in it.
+    private void function widen(any node) {
+        if (variables.statementKey == "" || !isStruct(arguments.node) || !has(arguments.node, "end") || !has(arguments.node.end, "line")) {
+            return;
+        }
+        var last = arguments.node.end.line;
+        // a tag ends where the next line starts: that line is not part of it
+        if (has(arguments.node.end, "column") && arguments.node.end.column <= 1 && has(arguments.node, "start") && last > arguments.node.start.line) {
+            last--;
+        }
+        variables.ranges[variables.statementKey].last = max(variables.ranges[variables.statementKey].last, last);
     }
 
     private void function visit(any node, required array events, required boolean skip) {
@@ -266,6 +313,10 @@ component {
         switch (type) {
             case "CastExpression":
                 walk(arguments.node.argument, arguments.events, arguments.skip);
+                return;
+            case "NullLiteral":
+                // Lucee tests the null it pushes: one jump that is not a decision
+                arguments.events.append(event("skip", "null", arguments.node));
                 return;
             case "BinaryExpression":
                 if (op == "AND" || op == "OR") {
@@ -303,7 +354,14 @@ component {
                 var inFor = type == "ForStatement";
                 for (var child in orderedKeys(arguments.node)) {
                     if (child == "test") {
+                        // An else if has no position, but its test has: the jumps of the test are on the line of the else if,
+                        // not in the lines of the statement it is nested in.
+                        var chained = type == "IfStatement" && !has(arguments.node, "start");
+                        var state = chained ? enter(arguments.node.test, true) : {};
                         test(arguments.node.test, arguments.events, "skip", "test", "", arguments.skip || inFor);
+                        if (chained) {
+                            leave(state);
+                        }
                     } else if (has(arguments.node, child)) {
                         walk(arguments.node[child], arguments.events, arguments.skip || (inFor && child != "body"));
                     }

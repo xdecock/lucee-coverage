@@ -1,3 +1,24 @@
+== src/Lit.cfc
+ternary line 2 reached=2 then=0 else=2
+elvis line 4 reached=2 left=2 right=0
+ternary line 5 reached=2 then=1 else=1
+ternary line 6 reached=2 then=1 else=1
+ternary line 7 reached=2 then=1 else=1
+ternary line 8 reached=2 then=0 else=2
+ternary line 9 reached=2 then=1 else=1
+ternary line 10 reached=2 then=1 else=1
+ternary line 11 reached=2 then=1 else=1
+and line 11 reached=2 left true=1 left false=1
+and line 11 reached=1 right true=1 right false=0
+ternary line 12 reached=2 then=1 else=1
+ternary line 13 reached=2 then=1 else=1
+ternary line 14 reached=2 then=2 else=0
+elvis line 15 reached=1 left=1 right=0
+elvis line 16 reached=1 left=1 right=0
+elvis line 17 reached=1 left=1 right=0
+elvis line 18 reached=1 left=1 right=0
+elvis line 19 reached=1 left=1 right=0
+statements not measured: 0
 == src/Multi.cfc
 ternary line 3 reached=2 then=1 else=1
 and line 9 reached=2 left true=2 left false=0

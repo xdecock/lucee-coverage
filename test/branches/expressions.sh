@@ -19,6 +19,9 @@ for image in "${images[@]}"; do
   for _ in $(seq 60); do curl -s -o /dev/null "http://127.0.0.1:${port}/" && break; sleep 2; done
   actual=$(curl -s -m 120 "http://127.0.0.1:${port}/run.cfm")
   docker rm -f "${name}" > /dev/null
+  if grep -q 'lucee-err' <<< "${actual}"; then
+    echo "FAIL: ${image}: the page failed: $(sed -n '/>Message</,/<\/td>/p' <<< "${actual}" | sed 's/<[^>]*>//g' | tr -s ' \t\n' ' ' | cut -c1-300)"; failed=1; continue
+  fi
   if [ "${first}" = 1 ] && [ "${UPDATE:-}" = 1 ]; then
     printf '%s\n' "${actual}" > "${here}/expressions/expected.txt"; echo "expressions: expected.txt rewritten from ${image}"
   fi

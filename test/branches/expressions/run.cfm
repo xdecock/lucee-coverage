@@ -10,6 +10,9 @@ for (args in [[true, true, false], [false, true, true], [true, false, true], [fa
     }
 }
 h.t07(5); h.t07(20); h.t13(1); h.t14(1); h.t14(3); h.t15(2); h.t15(0); h.t16(1, 2); h.t19(1);
+l = new fixture.Lit();
+for (v in [1, 0]) { l.n1(v); l.n3(v); l.n4(v); l.n5(v); l.n6(v); l.n7(v); l.n9(v); l.n11(v); l.n12(v); l.n13(v); }
+l.n2(1); l.n8(1, 1); l.n8(1, 2); l.n10(1); l.n10(0); l.n14(1); l.n15(1); l.n16(1); l.n17(1); l.n18(1);
 m = new fixture.Multi();
 m.m1(true, 1, 2); m.m1(false, 1, 2); m.m2(true, false); m.m2(true, true);
 savecontent variable="ignored" {

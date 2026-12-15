@@ -98,6 +98,10 @@ What it costs and what it does not do:
 - **64 KB methods.** A page that grows past the JVM limit with the calls in it is left as Lucee compiled it (its expressions are not measured; the statements still are).
 - **Not measured:** `?.` (a runtime lookup, there is no jump), expressions in string attributes (`<cfloop condition="...">`), the
   header of a `for`. Lucee 7.0's AST is wrong for a nested ternary, so those lines are left out there.
+- **Left out because the count of jumps is not the one of the model** (and counted in `summary.txt`): a statement with a ternary,
+  `&&`, `||` or `?:` in a `try` or `catch` (Lucee adds jumps of its own whose place depends on the shape of the block), `cond ? true : false`
+  when Lucee folds it, a tag loop that adds jumps. On TestBox's own `system` folder that is 9 statements out of about 1200 with such an expression.
+- **`null`.** A `null` literal is a jump with full null support and a variable without: a statement matches in either case.
 - **Engines.** The jumps are the same on Lucee 5.3 to 8.0 (see `test/branches/expressions.sh`, 7.1 and 8.0), but the analysis needs the parser (7.0.0.296+).
 - **Bundle mode** does not count them: it needs the agent.
 
