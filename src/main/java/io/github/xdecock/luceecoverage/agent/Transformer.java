@@ -23,7 +23,18 @@ import org.objectweb.asm.Type;
  */
 public final class Transformer implements ClassFileTransformer {
 
+    private final boolean expressions;
+
     public Transformer() {
+        this(false);
+    }
+
+    /** @param expressions also count the jumps inside the expressions of every compiled page, see {@link Probes} */
+    public Transformer(boolean expressions) {
+        this.expressions = expressions;
+        if (expressions) {
+            Probes.enable();
+        }
     }
 
     private static final String FACTORY = "lucee/runtime/engine/ExecutionLogFactory";
@@ -106,6 +117,9 @@ public final class Transformer implements ClassFileTransformer {
 
     @Override
     public byte[] transform(ClassLoader loader, String name, Class<?> redefined, ProtectionDomain domain, byte[] bytes) {
+        if (expressions && name != null && loader != null && name.contains("$cf")) {
+            return Hook.isLeftOut(name.replace('/', '.')) ? null : probe(loader, name, bytes);
+        }
         if (name == null || !(name.startsWith("lucee/runtime/config/") || name.equals(FACTORY) || name.equals(CFML_TRANSFORMER))) {
             return null;
         }
@@ -165,6 +179,70 @@ public final class Transformer implements ClassFileTransformer {
         } catch (Throwable t) {
             // A broken transformer must not stop Lucee from starting: it would only lose the coverage.
             System.err.println("lucee-coverage agent: cannot transform " + name + ": " + t);
+            return null;
+        }
+    }
+
+    private static final String PROBES = "io/github/xdecock/luceecoverage/agent/Probes";
+
+    /**
+     * Writes, before each conditional jump of a page class, a call to {@link Probes} with a copy of the jump's operands.
+     * Nothing else changes, so the stack map frames stay valid. A page that gets too big for the JVM's 64 KB method
+     * limit with the calls in it is left as Lucee compiled it.
+     */
+    private static byte[] probe(ClassLoader loader, String name, byte[] bytes) {
+        try {
+            ClassReader reader = new ClassReader(bytes);
+            ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+            String dotted = name.replace('/', '.');
+            Probes.begin(loader, dotted);
+            int[] jumps = {0};
+            reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
+                @Override
+                public MethodVisitor visitMethod(int access, String method, String desc, String sig, String[] ex) {
+                    MethodVisitor mv = super.visitMethod(access, method, desc, sig, ex);
+                    if ((access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {
+                        return mv;
+                    }
+                    return new MethodVisitor(Opcodes.ASM9, mv) {
+                        private int line = -1;
+
+                        @Override
+                        public void visitLineNumber(int l, org.objectweb.asm.Label start) {
+                            line = l;
+                            super.visitLineNumber(l, start);
+                        }
+
+                        @Override
+                        public void visitJumpInsn(int op, org.objectweb.asm.Label label) {
+                            String kind = op >= Opcodes.IFEQ && op <= Opcodes.IFLE ? "i1"
+                                : op >= Opcodes.IF_ICMPEQ && op <= Opcodes.IF_ICMPLE ? "i2"
+                                : op == Opcodes.IFNULL || op == Opcodes.IFNONNULL ? "r1"
+                                : op == Opcodes.IF_ACMPEQ || op == Opcodes.IF_ACMPNE ? "r2" : null;
+                            if (kind != null) {
+                                int id = Probes.add(loader, dotted, method, line, op);
+                                jumps[0]++;
+                                boolean two = kind.equals("i2") || kind.equals("r2");
+                                super.visitInsn(two ? Opcodes.DUP2 : Opcodes.DUP);
+                                super.visitLdcInsn(id);
+                                super.visitLdcInsn(op);
+                                String d = kind.equals("i1") ? "(III)V" : kind.equals("i2") ? "(IIII)V"
+                                    : kind.equals("r1") ? "(Ljava/lang/Object;II)V" : "(Ljava/lang/Object;Ljava/lang/Object;II)V";
+                                super.visitMethodInsn(Opcodes.INVOKESTATIC, PROBES, kind, d, false);
+                            }
+                            super.visitJumpInsn(op, label);
+                        }
+                    };
+                }
+            }, 0);
+            if (jumps[0] == 0) {
+                Probes.discard(loader, dotted);
+                return null;
+            }
+            return writer.toByteArray();
+        } catch (Throwable t) {
+            Probes.discard(loader, name.replace('/', '.'));
+            System.err.println("lucee-coverage agent: cannot instrument " + name + ": " + t);
             return null;
         }
     }

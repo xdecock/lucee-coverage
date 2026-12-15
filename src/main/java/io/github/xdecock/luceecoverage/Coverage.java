@@ -20,7 +20,21 @@ public final class Coverage {
     /** Clears what was recorded and starts recording. */
     public static void start() {
         Recorder.reset();
+        io.github.xdecock.luceecoverage.agent.Probes.reset();
         Recorder.active = true;
+    }
+
+    /**
+     * The conditional jumps of a page, with how often each fell through and was taken (the agent started with the
+     * {@code expressions} argument counts them): maps with line, method, opcode, fall and taken, in code order.
+     */
+    public static java.util.List<Map<String, Object>> jumps(Class<?> pageClass) {
+        return io.github.xdecock.luceecoverage.agent.Probes.jumps(pageClass);
+    }
+
+    /** Whether the agent counts the jumps of the pages (it was started with the {@code expressions} argument). */
+    public static boolean countsJumps() {
+        return io.github.xdecock.luceecoverage.agent.Probes.enabled();
     }
 
     public static void stop() {
