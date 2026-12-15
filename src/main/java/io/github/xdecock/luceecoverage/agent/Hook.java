@@ -52,7 +52,7 @@ public final class Hook {
         final Method loadPage;
         final Class<?> pageContextClass;
         final Map<Object, String> paths = new ConcurrentHashMap<>();
-        /** page source -> class of its compiled page (Void.class when unknown) */
+        /** page source -> class of its compiled page; only a class that was found is stored, a failed lookup is retried */
         final Map<Object, Class<?>> pageClasses = new ConcurrentHashMap<>();
 
         Reflection(ClassLoader loader) {
