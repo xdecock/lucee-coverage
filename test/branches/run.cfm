@@ -61,6 +61,23 @@ if ((url.mode ?: "") == "offsets") {
     directoryDelete(from, true);
     abort;
 }
+if ((url.mode ?: "") == "changed") {
+    // An export whose source is not the one on disk: that file is left out, with the reason, and the others are reported.
+    out = getTempDirectory() & "branches-" & createUUID();
+    coverage.write(measured.files, measured.skipped, out, false, true);
+    data = deserializeJSON(fileRead(out & "/offsets.json"));
+    writeOutput("hashes: " & arrayToList(structKeyArray(data.files).sort("text").map(function(f) { return f & "=" & len(data.files[f].crc32); })) & chr(10));
+    data.files["src/Calc.cfc"].crc32 = "00000000";
+    fileWrite(out & "/changed.json", serializeJSON(data));
+    result = coverage.reportFromOffsets(out & "/changed.json", out & "-from", false);
+    writeOutput("skipped: " & serializeJSON(result.skipped).replace(root, "ROOT/") & chr(10));
+    writeOutput("files: " & result.files & chr(10));
+    text = fileRead(out & "-from/summary.txt");
+    writeOutput(text);
+    directoryDelete(out, true);
+    directoryDelete(out & "-from", true);
+    abort;
+}
 if (listFindNoCase("report,plain,prepared", url.mode ?: "")) {
     // The reports with branch figures (mode report) or without (plain: they must be what they were before branches existed).
     // The timestamp and the folder of this checkout are masked.

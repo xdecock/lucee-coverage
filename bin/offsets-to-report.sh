@@ -4,6 +4,7 @@
 # Usage: bin/offsets-to-report.sh <offsets.json> <output dir> [--no-branches]
 # The sources must be at the "path" of the export (the same checkout, mounted read-only at the same place). With branches the figures
 # of every decision are written too; the export of an agent started with "expressions" adds the ones inside expressions.
+# Exits with 2 (after writing the report) when a source is not the one that was recorded (CRC-32 of the export) or is not there.
 # Needs docker and python3. Set IMAGE to use another Lucee 7.0.0.296+ image (default lucee/lucee:7.1).
 set -euo pipefail
 export_file="${1:?usage: offsets-to-report.sh <offsets.json> <output dir> [--no-branches]}"
@@ -32,6 +33,11 @@ for _ in $(seq 90); do curl -s -o /dev/null -m 5 "http://127.0.0.1:${port}/" && 
 answer=$(curl -s -m 600 --get --data-urlencode "root=${root}" --data-urlencode "branches=${branches}" "http://127.0.0.1:${port}/index.cfm")
 case "${answer}" in
   ok*) docker exec "${name}" chown -R "$(id -u):$(id -g)" /out # written by root in the container: give it back
-       echo "${answer#ok }"; echo "written to ${out}" ;;
+       echo "${answer#ok }"; echo "written to ${out}"
+       # a source that is not the recorded one (or not there) is left out of the report: say so, and fail
+       skipped=$(python3 -c "import json,sys; print(len(json.loads(sys.argv[1])['skipped']))" "${answer#ok }")
+       if [ "${skipped}" != 0 ]; then
+         echo "WARNING: ${skipped} file(s) left out, see the SKIPPED lines of ${out}/summary.txt: the sources are not the ones that were recorded" >&2; exit 2
+       fi ;;
   *) echo "${answer}" | grep -q lucee-err && echo "ERROR: $(sed -n '/>Message</,/<\/td>/p' <<< "${answer}" | sed 's/<[^>]*>//g' | tr -s ' \t\n' ' ' | cut -c1-300)" >&2 || echo "${answer}" >&2; exit 1 ;;
 esac

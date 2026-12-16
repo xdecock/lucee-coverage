@@ -270,12 +270,32 @@ component {
      * @return     array of files (file, path, lines, offsets, jumps when the export has them, executable, covered)
      */
     array function filesFromOffsets(required string exportPath) {
+        return readExport(arguments.exportPath).files;
+    }
+
+    /**
+     * Same as filesFromOffsets(), with the files that were left out: a source that is not there, or that is not the one that was
+     * recorded (its CRC-32 is not the one of the export: its offsets would point at other statements).
+     *
+     * @return struct: files, skipped (array of {file, reason}, the shape write() takes)
+     */
+    struct function readExport(required string exportPath) {
         var data = deserializeJSON(fileRead(arguments.exportPath, "utf-8"));
         var files = [];
+        var skipped = [];
         for (var name in structKeyArray(data.files).sort("text")) {
             var export = data.files[name];
+            if (!fileExists(export.path)) {
+                skipped.append({"file": name, "reason": "the source is not at " & export.path});
+                continue;
+            }
+            var binary = fileReadBinary(export.path);
+            if (structKeyExists(export, "crc32") && sourceHash(binary) != export.crc32) {
+                skipped.append({"file": name, "reason": "the source is not the one that was recorded (CRC-32 " & sourceHash(binary) & ", the export has " & export.crc32 & ")"});
+                continue;
+            }
             // decoded the way the recorder read it (a byte order mark is a character, and counts)
-            var source = charsetEncode(fileReadBinary(export.path), "utf-8");
+            var source = charsetEncode(binary, "utf-8");
             // where each line starts (the offsets count characters of the file, a line ends at a line feed)
             var starts = [0];
             var at = source.indexOf(chr(10));
@@ -307,7 +327,14 @@ component {
             }
             files.append(entry);
         }
-        return files;
+        return {"files": files, "skipped": skipped};
+    }
+
+    // A quick checksum, to tell that a source is not the one that was recorded (not a protection against anyone).
+    private string function sourceHash(required binary content) {
+        var crc = createObject("java", "java.util.zip.CRC32").init();
+        crc.update(arguments.content);
+        return right("00000000" & createObject("java", "java.lang.Long").toHexString(crc.getValue()), 8);
     }
 
     /**
@@ -319,9 +346,9 @@ component {
         if (arguments.withBranches) {
             requireParser();
         }
-        var files = filesFromOffsets(arguments.exportPath);
-        var unanalysed = arguments.withBranches ? analyzeBranches(files) : [];
-        return write(files, [], arguments.outputDir, true, false, unanalysed);
+        var read = readExport(arguments.exportPath);
+        var unanalysed = arguments.withBranches ? analyzeBranches(read.files) : [];
+        return write(read.files, read.skipped, arguments.outputDir, true, false, unanalysed);
     }
 
     /**
@@ -371,7 +398,7 @@ component {
         var files = structNew("ordered");
         for (var file in arguments.measured.sort(function(a, b) { return compare(a.file, b.file); })) {
             if (structKeyExists(file, "offsets")) {
-                files[file.file] = {"path": file.path, "offsets": file.offsets};
+                files[file.file] = {"path": file.path, "crc32": sourceHash(fileReadBinary(file.path)), "offsets": file.offsets};
                 if (structKeyExists(file, "jumps")) {
                     // the counts of the conditional jumps, when the agent ran with "expressions": see Expressions.cfc
                     files[file.file]["jumps"] = file.jumps;

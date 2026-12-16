@@ -141,6 +141,8 @@ of the source).
  "files": {"src/Calc.cfc": {"path": "/path/to/project/src/Calc.cfc", "offsets": {"65": 1, "92": 1, "142": 0, "171": 0}}}}
 ```
 
+- Each file has a `crc32` of the source it was recorded from (a quick checksum, only there to tell that a file changed). The reports
+  built from an export (see below) leave out a file whose source no longer has that checksum, and say so.
 - Offsets count characters of the source file, in source order, and are those of the file itself: the script-component
   shift of Lucee 5 and 6.0/6.1 is already removed, so the same file gives the same offsets on every engine.
 - A statement that never ran is listed with `0`; a template no one ran is listed with every offset at `0`.
@@ -179,7 +181,9 @@ What this gives, and what it does not:
 - The figures are those of **the run you recorded**, not of the traffic of the server that has the other tool. It is a way to measure
   your tests, not production.
 - The sources must be byte for byte the ones of the recording (same checkout, same line endings and encoding), or the offsets
-  point at other statements.
+  point at other statements. The export has a CRC-32 of each source: a file that does not match (or is not there) is left out of the
+  report, listed as `SKIPPED` in `summary.txt`, and `offsets-to-report.sh` exits with 2 after writing the rest. An export made before
+  this check has no checksum and is taken as it is.
 - With an engine before 7.1, the jumps of expressions are only partly usable: a statement that Lucee compiled with jumps this tool does not
   know is left out (see [the agent](agent.md#branches-inside-expressions)), never counted wrongly.
 
