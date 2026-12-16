@@ -297,6 +297,10 @@ component {
         for (var file in arguments.measured.sort(function(a, b) { return compare(a.file, b.file); })) {
             if (structKeyExists(file, "offsets")) {
                 files[file.file] = {"path": file.path, "offsets": file.offsets};
+                if (structKeyExists(file, "jumps")) {
+                    // the counts of the conditional jumps, when the agent ran with "expressions": see Expressions.cfc
+                    files[file.file]["jumps"] = file.jumps;
+                }
             }
         }
         return serializeJSON({"version": 1, "lucee": server.lucee.version, "root": reReplace(variables.root, "/$", ""), "files": files});
