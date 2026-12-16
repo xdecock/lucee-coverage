@@ -40,12 +40,13 @@ public class LineRecorder implements ExecutionLog {
         if (source == null) {
             return;
         }
-        LongAdder counter = Recorder.site(source, id);
+        Recorder.State state = Recorder.state();
+        LongAdder counter = state.site(source, id);
         if (counter != null) {
             counter.increment();
             return;
         }
-        resolve(source, position, id);
+        resolve(state, source, position, id);
     }
 
     /**
@@ -54,8 +55,7 @@ public class LineRecorder implements ExecutionLog {
      * current template's page when a closure runs on behalf of another file: only then is the statement recorded by
      * class (the path would be the caller's). Everything else stays recorded by path, as before.
      */
-    private void resolve(PageSource source, int position, String id) {
-        int generation = Recorder.generation();
+    private void resolve(Recorder.State state, PageSource source, int position, String id) {
         Class<?> page = PAGE_WALKER.walk(frames -> frames.map(StackWalker.StackFrame::getDeclaringClass)
             .filter(Page.class::isAssignableFrom).findFirst()).orElse(null);
         boolean known = true;
@@ -73,16 +73,16 @@ public class LineRecorder implements ExecutionLog {
                 }
             }
             if (current != null && current != page) {
-                LongAdder counter = Recorder.counter(page, position);
-                Recorder.cache(source, id, counter, generation);
+                LongAdder counter = state.counter(page, position);
+                state.cache(source, id, counter);
                 counter.increment();
                 return;
             }
             known = current != null;
         }
-        LongAdder counter = Recorder.counter(PATHS.computeIfAbsent(source, s -> Recorder.canonical(s.getDisplayPath())), position);
+        LongAdder counter = state.counter(PATHS.computeIfAbsent(source, s -> Recorder.canonical(s.getDisplayPath())), position);
         if (known) {
-            Recorder.cache(source, id, counter, generation);
+            state.cache(source, id, counter);
         }
         counter.increment();
     }

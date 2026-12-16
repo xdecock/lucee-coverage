@@ -88,12 +88,13 @@ public final class Hook {
                 return;
             }
             String id = (String) args[1];
-            LongAdder counter = Recorder.site(source, id);
+            Recorder.State state = Recorder.state();
+            LongAdder counter = state.site(source, id);
             if (counter != null) {
                 counter.increment();
                 return;
             }
-            resolve(source, (Integer) args[0], id);
+            resolve(state, source, (Integer) args[0], id);
         }
 
         /**
@@ -102,8 +103,7 @@ public final class Hook {
          * current template's page when a closure runs on behalf of another file: only then is the statement recorded by
          * class (the path would be the caller's). Everything else stays recorded by path, as before.
          */
-        private void resolve(Object source, int position, String id) throws Exception {
-            int generation = Recorder.generation();
+        private void resolve(Recorder.State state, Object source, int position, String id) throws Exception {
             Class<?> page = PAGE_WALKER.walk(frames -> frames.map(StackWalker.StackFrame::getDeclaringClass)
                 .filter(r.pageBase::isAssignableFrom).findFirst()).orElse(null);
             boolean known = true;
@@ -121,8 +121,8 @@ public final class Hook {
                     }
                 }
                 if (current != null && current != page) {
-                    LongAdder counter = Recorder.counter(page, position);
-                    Recorder.cache(source, id, counter, generation);
+                    LongAdder counter = state.counter(page, position);
+                    state.cache(source, id, counter);
                     counter.increment();
                     return;
                 }
@@ -133,9 +133,9 @@ public final class Hook {
                 path = Recorder.canonical((String) r.displayPath.invoke(source));
                 r.paths.put(source, path);
             }
-            LongAdder counter = Recorder.counter(path, position);
+            LongAdder counter = state.counter(path, position);
             if (known) {
-                Recorder.cache(source, id, counter, generation);
+                state.cache(source, id, counter);
             }
             counter.increment();
         }
