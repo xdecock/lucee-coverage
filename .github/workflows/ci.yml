@@ -80,7 +80,8 @@ jobs:
         env:
           MODE: ${{ matrix.mode }}
           LUCEE_ENGINE: ${{ matrix.engine }}
-          SKIP_TESTBOX: ${{ matrix.skip_testbox }}
+          # TestBox's own pages are not instrumented when the agent has include folders: the compiler error on TestBox.cfc is gone.
+          SKIP_TESTBOX: ${{ matrix.mode == 'agent-include' && '0' || matrix.skip_testbox }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

@@ -64,6 +64,10 @@ took 220, 369 and 243 ms; with the pages excluded 119, 221 and 267 ms, which is 
 (155, 242, 278). Compiling 900 pages cold took 14.1 s with everything instrumented and 9.5 s with the pages excluded. In a test
 run the saving is that of everything that runs outside the folders: TestBox itself and the specs, for one.
 
+**TestBox on Lucee 5.3, 5.4 and 6.0.** Those engines cannot compile `TestBox.cfc` with the log calls (see
+[how it works](how-it-works.md)). With `include` folders that leave TestBox out, its pages are compiled without them and the
+problem does not arise: the TestBox scenario of the integration matrix passes there in the `agent-include` mode.
+
 This is a feature of the agent only. The bundle is configured as Lucee's execution log, and Lucee calls the log for every statement
 of every page that was compiled with the calls: there is no moment where the bundle can tell Lucee to skip a page. It works on
 Lucee 5.3 to 7.1 (the integration matrix has an `agent-include` mode that checks that a component outside the folders has no
