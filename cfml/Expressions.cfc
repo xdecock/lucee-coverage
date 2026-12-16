@@ -21,7 +21,7 @@ component {
     variables.ranges = {};
     variables.statementCount = 0;
     variables.tryDepth = 0;
-    variables.tails = {};
+    variables.noise = [];
 
     /**
      * @return struct: events (struct "first:last line of a statement" -> array of the jumps expected in it, in code order:
@@ -34,7 +34,7 @@ component {
         variables.statementKey = "";
         variables.statementCount = 0;
         variables.tryDepth = 0;
-            variables.tails = {};
+        variables.noise = [];
         variables.ranges = {};
         walk(astFromPath(arguments.path), events, false);
         // Statements are known by an id while walking; two with the same lines are one (a function and its statements on one line).
@@ -53,7 +53,42 @@ component {
             }
             byStatement[key].append(event);
         }
+        // The jumps Lucee adds around a try are at lines, in code order: the statement that has the line gets them after its own
+        // (the same rule that gives it the jumps of the page, so that both agree whatever the lines of a statement are).
+        var owner = ownersOf(ranges);
+        for (var noise in variables.noise) {
+            var line = toString(noise.line);
+            if (!structKeyExists(owner, line)) {
+                continue;
+            }
+            if (!structKeyExists(byStatement, owner[line])) {
+                byStatement[owner[line]] = [];
+            }
+            for (var n = 1; n <= noise.count; n++) {
+                byStatement[owner[line]].append({"role": "skip", "kind": "try", "label": "", "line": noise.line, "reportLine": noise.line, "statement": owner[line]});
+            }
+        }
         return {"events": byStatement, "ranges": ranges};
+    }
+
+    // line -> the innermost statement that holds it: the one that starts last (a statement ends where the next one
+    // starts, so two neighbours share a line, and the later one owns it), then the smallest
+    private struct function ownersOf(required struct ranges) {
+        var owner = {};
+        var size = {};
+        var started = {};
+        for (var key in arguments.ranges) {
+            var range = arguments.ranges[key];
+            for (var line = range.first; line <= range.last; line++) {
+                var l = toString(line);
+                if (!structKeyExists(owner, l) || range.first > started[l] || (range.first == started[l] && range.last - range.first < size[l])) {
+                    owner[l] = key;
+                    started[l] = range.first;
+                    size[l] = range.last - range.first;
+                }
+            }
+        }
+        return owner;
     }
 
     /**
@@ -65,22 +100,7 @@ component {
      * @return   struct: decisions (same shape as Branches.count()), unmeasured (array of {line, expected, actual})
      */
     struct function count(required struct expected, required array jumps) {
-        // line -> the innermost statement that holds it: the one that starts last (a statement ends where the next one
-        // starts, so two neighbours share a line, and the later one owns it), then the smallest
-        var owner = {};
-        var size = {};
-        var started = {};
-        for (var key in arguments.expected.ranges) {
-            var range = arguments.expected.ranges[key];
-            for (var line = range.first; line <= range.last; line++) {
-                var l = toString(line);
-                if (!structKeyExists(owner, l) || range.first > started[l] || (range.first == started[l] && range.last - range.first < size[l])) {
-                    owner[l] = key;
-                    started[l] = range.first;
-                    size[l] = range.last - range.first;
-                }
-            }
-        }
+        var owner = ownersOf(arguments.expected.ranges);
         var actual = {};
         for (var jump in arguments.jumps) {
             var l = toString(jump["line"]);
@@ -256,14 +276,6 @@ component {
                         arguments.events.append(event("skip", "try", arguments.node));
                     }
                 }
-                // the jumps Lucee puts after the last statement of the body of a try and of its last catch
-                var signature = signatureOf(arguments.node);
-                if (structKeyExists(variables.tails, signature)) {
-                    for (var noise in variables.tails[signature]) {
-                        arguments.events.append(event("skip", "try", arguments.node));
-                    }
-                    structDelete(variables.tails, signature);
-                }
             }
         } finally {
             leave(state);
@@ -405,13 +417,56 @@ component {
         if (reFind("^(Function|ArrowFunction|Closure|Lambda)", type)) {
             variables.tryDepth = 0;
         }
+        // Lucee compiles nothing for what follows a return in the same block, so no jump is expected from it
+        var dead = false;
+        var around = loopJumps(arguments.node);
+        var before = around.before;
         try {
             for (var child in children(arguments.node)) {
-                walk(child.node, arguments.events, arguments.skip, child.listed);
+                if (typeOf(child.node) != "Attribute") {
+                    while (before > 0) {
+                        arguments.events.append(event("skip", "loop", arguments.node));
+                        before--;
+                    }
+                }
+                walk(child.node, dead && child.listed ? [] : arguments.events, arguments.skip, child.listed);
+                dead = dead || (child.listed && typeOf(child.node) == "ReturnStatement");
+            }
+            var remaining = before + around.after;
+            while (remaining > 0) {
+                arguments.events.append(event("skip", "loop", arguments.node));
+                remaining--;
             }
         } finally {
             variables.tryDepth = savedDepth;
         }
+    }
+
+    // The jumps of a tag loop that are not a decision of the source: before its body and after it. Only the forms that were
+    // checked are known (an array has both, a collection the one before, a list the one after); the others are not
+    // given any, so a statement with one of them next to a decision is left out.
+    private struct function loopJumps(any node) {
+        var none = {"before": 0, "after": 0};
+        if (typeOf(arguments.node) != "CFMLTag" || !(arguments.node.isBuiltIn ?: false) || arguments.node.name != "loop") {
+            return none;
+        }
+        var names = "";
+        for (var attribute in arguments.node.attributes ?: []) {
+            names = listAppend(names, isStruct(attribute) && has(attribute, "name") && isSimpleValue(attribute.name) ? lCase(attribute.name) : "?");
+        }
+        if (listFind(names, "?") || listFind(names, "from") || listFind(names, "to") || listFind(names, "condition") || listFind(names, "query")) {
+            return none;
+        }
+        if (listFind(names, "array")) {
+            return {"before": 1, "after": 1};
+        }
+        if (listFind(names, "collection")) {
+            return {"before": 1, "after": 0};
+        }
+        if (listFind(names, "list")) {
+            return {"before": 0, "after": 1};
+        }
+        return none;
     }
 
     // try { body } catch (type e) { handler } ...: what Lucee compiles around them, in code order, is
@@ -436,35 +491,53 @@ component {
             }
             return;
         }
-        // the jumps after the last statement of the body, then of the last handler: two, but the code after the try is only
-        // there when something can get to it (not when the body and every handler end with a return)
+        // The jumps after the last statement of the body, and after the last statement of the last handler: two, but the code
+        // after the try is only there when something can get to it (not when the body and every handler end with a return).
+        // They are on the line where that statement ends, which is where the next token starts when it has no semicolon.
         var reachable = !(endsWithReturn(arguments.node.body) && allEndWithReturn(handlers));
-        if (isStruct(lastOfBody)) {
-            addTail(lastOfBody, [1]);
-        }
-        if (isStruct(lastHandler)) {
-            addTail(lastHandler, reachable ? [1, 2] : [1]);
-        }
         variables.tryDepth++;
         try {
             walk(arguments.node.body, arguments.events, arguments.skip);
-            for (var handler in handlers) {
-                if (!(has(handler, "param") && isSimpleValue(handler.param) && (handler.param == "any" || handler.param == ""))) {
-                    arguments.events.append(event("skip", "try", arguments.node));
+            if (isStruct(lastOfBody)) {
+                addNoise(endLineOf(lastOfBody), 1);
+            }
+            for (var index = 1; index <= arrayLen(handlers); index++) {
+                var handler = handlers[index];
+                if (isTyped(handler)) {
+                    addNoise(catchLine(handler), 1);
                 }
                 walk(handler.body, arguments.events, arguments.skip);
+            }
+            if (isStruct(lastHandler)) {
+                addNoise(endLineOf(lastHandler), reachable ? 2 : 1);
             }
         } finally {
             variables.tryDepth--;
         }
     }
 
-    // Tails of an inner try come first in the code, then those of the try around it that end on the same statement.
-    private void function addTail(required struct statement, required array noise) {
-        var signature = signatureOf(arguments.statement);
-        var merged = duplicate(arguments.noise);
-        merged.append(variables.tails[signature] ?: [], true);
-        variables.tails[signature] = merged;
+    // jumps that Lucee adds, at a line of the source
+    private void function addNoise(required numeric line, required numeric count) {
+        if (arguments.line > 0 && arguments.count > 0) {
+            variables.noise.append({"line": arguments.line, "count": arguments.count});
+        }
+    }
+
+    private numeric function endLineOf(required struct statement) {
+        var bounds = statementBounds(arguments.statement);
+        return has(bounds, "end") && isStruct(bounds.end) && has(bounds.end, "line") ? bounds.end.line : 0;
+    }
+
+    // the line of catch (type name): where the variable is declared
+    private numeric function catchLine(required struct handler) {
+        var name = has(arguments.handler, "param") && isStruct(arguments.handler.param) && has(arguments.handler.param, "name") ? arguments.handler.param.name : {};
+        return isStruct(name) && has(name, "start") && isStruct(name.start) && has(name.start, "line") ? name.start.line : 0;
+    }
+
+    // any is the type that catches everything: the others are tested
+    private boolean function isTyped(required struct handler) {
+        var type = has(arguments.handler, "param") && isStruct(arguments.handler.param) && has(arguments.handler.param, "type") && isSimpleValue(arguments.handler.param.type) ? arguments.handler.param.type : "";
+        return type != "" && type != "any";
     }
 
     private boolean function endsWithReturn(any block) {
@@ -512,11 +585,6 @@ component {
             return arguments.node.expression;
         }
         return arguments.node;
-    }
-
-    private string function signatureOf(required struct node) {
-        var bounds = statementBounds(arguments.node);
-        return typeOf(bounds) & ":" & (has(bounds, "start") && has(bounds.start, "offset") ? bounds.start.offset : "");
     }
 
     // whether a node, not looking into functions, holds a statement of one of the types

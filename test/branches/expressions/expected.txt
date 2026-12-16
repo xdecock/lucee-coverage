@@ -68,6 +68,45 @@ or line 9 reached=0 right true=0 right false=0
 and line 14 reached=2 left true=1 left false=1
 and line 14 reached=1 right true=1 right false=0
 statements not measured: 0
+== src/Rest.cfc
+or line 8 reached=1 left true=0 left false=1
+or line 8 reached=1 right true=1 right false=0
+or line 20 reached=4 left true=0 left false=4
+or line 20 reached=4 right true=4 right false=0
+or line 31 reached=1 left true=1 left false=0
+or line 31 reached=0 right true=0 right false=0
+ternary line 31 reached=1 then=1 else=0
+ternary line 47 reached=2 then=1 else=1
+or line 55 reached=2 left true=2 left false=0
+or line 55 reached=0 right true=0 right false=0
+ternary line 55 reached=2 then=2 else=0
+ternary line 63 reached=2 then=2 else=0
+ternary line 67 reached=4 then=4 else=0
+ternary line 68 reached=4 then=4 else=0
+or line 75 reached=2 left true=0 left false=2
+or line 75 reached=2 right true=2 right false=0
+or line 89 reached=2 left true=0 left false=2
+or line 89 reached=2 right true=2 right false=0
+or line 103 reached=2 left true=0 left false=2
+or line 103 reached=2 right true=2 right false=0
+or line 127 reached=2 left true=1 left false=1
+or line 127 reached=1 right true=0 right false=1
+or line 139 reached=2 left true=1 left false=1
+or line 139 reached=1 right true=0 right false=1
+or line 151 reached=2 left true=0 left false=2
+or line 151 reached=2 right true=2 right false=0
+or line 163 reached=2 left true=1 left false=1
+or line 163 reached=1 right true=0 right false=1
+or line 175 reached=2 left true=1 left false=1
+or line 175 reached=1 right true=0 right false=1
+ternary line 188 reached=2 then=1 else=1
+and line 192 reached=2 left true=1 left false=1
+and line 192 reached=1 right true=1 right false=0
+ternary line 202 reached=2 then=1 else=1
+ternary line 214 reached=2 then=1 else=1
+ternary line 224 reached=2 then=2 else=0
+ternary line 227 reached=2 then=1 else=1
+statements not measured: 0
 == src/Try.cfc
 ternary line 5 reached=2 then=1 else=1
 ternary line 12 reached=4 then=2 else=2
@@ -100,3 +139,11 @@ elvis line 11 reached=2 left=2 right=0
 ternary line 12 reached=2 then=1 else=1
 ternary line 12 reached=1 then=0 else=1
 statements not measured: 0
+== src/loops.cfm
+ternary line 3 reached=2 then=1 else=1
+ternary line 5 reached=2 then=1 else=1
+ternary line 8 reached=2 then=1 else=1
+ternary line 9 reached=2 then=1 else=1
+ternary line 10 reached=2 then=1 else=1
+statements not measured: 1
+  line 7: 2 jumps expected, 9 found

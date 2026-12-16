@@ -25,11 +25,18 @@ for (fn in ["f1", "f2", "f3", "f4", "f5", "f6"]) {
         try { invoke(fin, fn, {a: args[1], boom: args[2]}); } catch (any ignored) { }
     }
 }
+rest = new fixture.Rest();
+for (fn in ["r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15", "r16", "r17", "r18", "r19", "r20"]) {
+    for (args in [[true, false], [false, false], [true, true], [false, true]]) {
+        try { invoke(rest, fn, {a: args[1], boom: args[2]}); } catch (any ignored) { }
+    }
+}
 m = new fixture.Multi();
 m.m1(true, 1, 2); m.m1(false, 1, 2); m.m2(true, false); m.m2(true, true);
 savecontent variable="ignored" {
     url.a = 1; url.b = 0; include "/fixture/hard.cfm";
     url.a = 0; url.b = 1; include "/fixture/hard.cfm";
+    include "/fixture/loops.cfm";
 }
 measured = cov.measure();
 cov.analyzeBranches(measured.files);

@@ -99,14 +99,19 @@ What it costs and what it does not do:
 - **Not measured:** `?.` (a runtime lookup, there is no jump), expressions in string attributes (`<cfloop condition="...">`), the
   header of a `for`. Lucee 7.0's AST is wrong for a nested ternary, so those lines are left out there.
 - **Try and catch.** Lucee adds jumps of its own around a `try`: one after the body, one per typed `catch`, two after the last
-  `catch`, and one before each `return` for every `try` it is in. `Expressions.cfc` knows these, so a ternary, `&&`, `||` or `?:` in
-  a try body or a catch is measured (`test/branches/expressions/src/Try.cfc`). A `finally` is not: its body is compiled
-  once for the normal path and once for an exception (more with a `return`, and then the counts of the copies do not add up to the
-  executions), so a decision inside a `finally` has several jumps and is left out. The same for the tag `<cftry>`: unchecked, so a statement that carries
-  the jumps of a try does not match and is left out.
-- **Left out because the count of jumps is not the one of the model** (counted in `summary.txt`): `cond ? true : false` when Lucee
-  folds it (it does for some conditions), and a tag loop (`<cfloop array=... item=...>`) that adds jumps. On TestBox's own `system`
-  folder that is 4 statements out of about 1200 with such an expression.
+  `catch`, and one before each `return` for every `try` it is in. The ones after the body and the last `catch` are on the line where
+  the last statement ends, which is the line of the next token when it has no semicolon. `Expressions.cfc` knows these, so a
+  ternary, `&&`, `||` or `?:` in a try body or a catch is measured (`test/branches/expressions/src/Try.cfc`, `Rest.cfc`). A
+  `finally` is not: its body is compiled once per way out of the `try` (and more with a `return`, so the counts of the copies do not
+  add up to the executions), so a decision inside a `finally` has several jumps and is left out (`Fin.cfc` pins this). The tag
+  `<cftry>` was not checked either: a statement that carries the jumps of a try does not match and is left out.
+- **Tag loops.** `<cfloop array=...>`, `collection=` and `list=` add jumps before and after their body, which are known
+  (`loops.cfm`). The numeric loop (`from=` / `to=`), `condition=` and `query=` add more, and are not modelled: a decision on the
+  line of such a tag is left out.
+- **Dead code.** Lucee compiles nothing for what follows a `return` in the same block, so those statements have no jumps.
+- **Left out because the count of jumps is not the one of the model** (counted in `summary.txt`): the forms above, and a shape not
+  seen yet. A statement is only reported when its jumps are the ones the model expects, so the cost of a shape that is not known
+  is that statement, not a wrong figure. On TestBox's own `system` folder, no statement is left out.
 - **`null`.** A `null` literal is a jump with full null support and a variable without: a statement matches in either case.
 - **Engines.** The jumps are the same on Lucee 5.3 to 8.0 (see `test/branches/expressions.sh`, 7.1 and 8.0), but the analysis needs the parser (7.0.0.296+).
 - **Bundle mode** does not count them: it needs the agent.
