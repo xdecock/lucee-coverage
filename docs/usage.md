@@ -149,6 +149,18 @@ of the source).
 
 ## Branch coverage
 
+Coverage has two levels, chosen when you create `Coverage`: `level = "line"` (the default) and `level = "full"`, which adds the
+branch figures. Recording is the same at both, so the level only decides what `report()` does at the end:
+
+```cfml
+coverage = new luceecoverage.Coverage(root = root, mapping = "/root", source = "src", level = "full");
+```
+
+`full` parses every source when the report is written (about 40 ms per file on Lucee 7.1, several times the cost of the line
+report), so keep `line` where that time matters. `init()` throws `lucee.coverage.branches` on an engine older than 7.0.0.296
+rather than letting the run record and fail afterwards. `report(outputDir, withOffsets, withBranches)` follows the level unless the call
+passes `withBranches` itself.
+
 `report(outputDir, withOffsets = false, withBranches = true)` adds branch figures: for every decision (`if`/`else if`/`else`,
 `switch`, loops, `catch`, script and tag forms) how many of its arms ran. It parses the sources, so it needs **Lucee
 7.0.0.296 or later** (`astFromPath()`); on an older engine it throws before the recording is stopped, so nothing is lost.

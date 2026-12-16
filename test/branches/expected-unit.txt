@@ -5,3 +5,8 @@ Total coverage: 72.46%
 Branch coverage: 0.00%
 0 of 0 branches
 BRANCHES NOT ANALYSED a.cfc: boom
+level line: branches in summary.txt false
+level full: branches in summary.txt true
+level line, withBranches true: branches in summary.txt true
+level full, withBranches false: branches in summary.txt false
+level nope: lucee.coverage.level: level must be "line" or "full", not "nope"
