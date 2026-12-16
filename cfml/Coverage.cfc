@@ -36,13 +36,25 @@ component {
         variables.mapping = arguments.mapping;
         variables.include = arrayLen(arguments.include) ? arguments.include : [variables.source & "/"];
         variables.exclude = arguments.exclude;
-        variables.java = createObject("java", "io.github.xdecock.luceecoverage.Coverage");
+        try {
+            variables.java = createObject("java", "io.github.xdecock.luceecoverage.Coverage");
+        } catch (any e) {
+            // Without the recorder (neither the bundle nor the agent) only what works from data is available: see reportFromOffsets()
+            variables.java = "";
+        }
         variables.scriptShift = scriptOffsetShift();
         return this;
     }
 
+    private any function recorder() {
+        if (!isObject(variables.java)) {
+            throw(type = "lucee.coverage.recorder", message = "The recorder is not loaded: start Lucee with the bundle's execution log or the agent (docs/usage.md)");
+        }
+        return variables.java;
+    }
+
     function begin() {
-        variables.java.start();
+        recorder().start();
         if (variables.level == "full") {
             startPreparation();
         }
@@ -123,7 +135,7 @@ component {
         if (arguments.withBranches) {
             requireParser(); // before stopping: a report that cannot be written must not end the recording
         }
-        variables.java.stop();
+        recorder().stop();
         var result = measure();
         var unanalysed = arguments.withBranches ? analyzeBranches(result.files) : [];
         return write(result.files, result.skipped, arguments.outputDir, true, arguments.withOffsets, unanalysed);
@@ -215,10 +227,10 @@ component {
             seen[path] = true;
             try {
                 var page = psi.best(pc.getPageSources(variables.mapping & "/" & mid(relative, len(variables.source) + 2))).loadPage(pc, false);
-                var pageHits = variables.java.pageHits(page.getClass(), path, variables.scriptShift);
+                var pageHits = recorder().pageHits(page.getClass(), path, variables.scriptShift);
                 var javaOffsets = pageHits.getOffsets();
                 var javaLines = pageHits.getLines();
-                var javaJumps = variables.java.jumps(page.getClass());
+                var javaJumps = recorder().jumps(page.getClass());
             } catch (any e) {
                 // e.g. "Method too large": the instrumented page exceeds the JVM's 64 KB method limit.
                 skipped.append({"file": relative, "reason": left(e.message, 160)});
@@ -247,6 +259,69 @@ component {
             measured.append(entry);
         }
         return {"files": measured, "skipped": skipped};
+    }
+
+    /**
+     * The files of an offsets.json (written by report(..., withOffsets = true), possibly by another engine or another machine)
+     * in the shape write() takes: the statements are folded into lines with the source read at the "path" of the export.
+     * Nothing is recorded or loaded here, so it works on any Lucee, with or without the recorder.
+     *
+     * @exportPath path of offsets.json
+     * @return     array of files (file, path, lines, offsets, jumps when the export has them, executable, covered)
+     */
+    array function filesFromOffsets(required string exportPath) {
+        var data = deserializeJSON(fileRead(arguments.exportPath, "utf-8"));
+        var files = [];
+        for (var name in structKeyArray(data.files).sort("text")) {
+            var export = data.files[name];
+            // decoded the way the recorder read it (a byte order mark is a character, and counts)
+            var source = charsetEncode(fileReadBinary(export.path), "utf-8");
+            // where each line starts (the offsets count characters of the file, a line ends at a line feed)
+            var starts = [0];
+            var at = source.indexOf(chr(10));
+            while (at >= 0) {
+                starts.append(at + 1);
+                at = source.indexOf(chr(10), at + 1);
+            }
+            var offsets = structNew("ordered");
+            var lines = structNew("ordered");
+            var covered = 0;
+            var ordered = structKeyArray(export.offsets);
+            ordered.sort(function(a, b) { return val(a) - val(b); });
+            var line = 1;
+            for (var offset in ordered) {
+                offsets[offset] = export.offsets[offset];
+                while (line < arrayLen(starts) && starts[line + 1] <= val(offset)) {
+                    line++;
+                }
+                lines[line] = (lines[line] ?: 0) + export.offsets[offset];
+            }
+            var byLine = {};
+            for (var number in lines) {
+                byLine[toString(number)] = lines[number];
+                if (lines[number] > 0) covered++;
+            }
+            var entry = {"file": name, "path": export.path, "lines": byLine, "offsets": offsets, "executable": structCount(byLine), "covered": covered};
+            if (structKeyExists(export, "jumps")) {
+                entry["jumps"] = export.jumps;
+            }
+            files.append(entry);
+        }
+        return files;
+    }
+
+    /**
+     * The reports (cobertura.xml, summary.txt, index.html) of an offsets.json, the way report() writes them for a run: for
+     * a recording made where the execution log could not be used (see docs/usage.md). With branches the analysis needs Lucee 7.0.0.296+.
+     * The paths of the report are relative to the root given to init(); the sources must be at the "path" of the export.
+     */
+    struct function reportFromOffsets(required string exportPath, required string outputDir, boolean withBranches = false) {
+        if (arguments.withBranches) {
+            requireParser();
+        }
+        var files = filesFromOffsets(arguments.exportPath);
+        var unanalysed = arguments.withBranches ? analyzeBranches(files) : [];
+        return write(files, [], arguments.outputDir, true, false, unanalysed);
     }
 
     /**

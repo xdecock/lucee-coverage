@@ -145,6 +145,7 @@ of the source).
   shift of Lucee 5 and 6.0/6.1 is already removed, so the same file gives the same offsets on every engine.
 - A statement that never ran is listed with `0`; a template no one ran is listed with every offset at `0`.
 - Files that came from TestBox's coverage query (`filesFromQuery`) have no offsets and are not in the file.
+- When the agent runs with `expressions`, a file also has `jumps`: the conditional jumps of its compiled page in code order (`line`, `opcode`, `fall`, `taken`), for the branches inside expressions.
 - It is off by default: the other reports do not change.
 
 ### When the execution log is not yours to take
@@ -161,9 +162,17 @@ fixtures on Lucee 5.3 to 8.0 and the analysis of the eight exports is identical)
    smoke run of the CI job. Any engine of the matrix will do, whatever the server you care about runs.
 2. **Write the offsets**: `report(outputDir, withOffsets = true)`. With the agent started with `expressions`, the file also carries
    the `jumps` of the expressions (`test/branches/expressions-engines.sh` is the example, on the eight engines).
-3. **Analyse where the parser is**: Lucee 7.0.0.296+, with the same sources at the `path` of the export. `Decisions.cfc`, `Branches.cfc`
-   and `Coverage.analyzeBranches()` take the offsets and the jumps from the file (`test/branches/join.cfm` and
-   `test/branches/expressions/join.cfm` do it).
+3. **Write the reports where the parser is** (Lucee 7.0.0.296+, with the same sources at the `path` of the export):
+
+   ```sh
+   bin/offsets-to-report.sh offsets.json coverage/            # cobertura.xml, summary.txt, index.html (with branches)
+   bin/offsets-to-report.sh offsets.json coverage/ --no-branches
+   ```
+
+   It starts a throwaway Lucee 7.1 in Docker (`IMAGE=` for another one), mounts the sources read-only where the export says they are,
+   and calls `Coverage.reportFromOffsets(exportPath, outputDir, withBranches)`, which you can call yourself on any Lucee: it needs no
+   recorder, only the export and the sources. The figures are those `report()` writes for a run (the test `test/branches/run.sh` checks that
+   they are identical), and the paths in the report are relative to the `root` of the export.
 
 What this gives, and what it does not:
 
@@ -171,7 +180,6 @@ What this gives, and what it does not:
   your tests, not production.
 - The sources must be byte for byte the ones of the recording (same checkout, same line endings and encoding), or the offsets
   point at other statements.
-- There is no ready-made script that turns an `offsets.json` into `cobertura.xml`: step 3 is a page you write, following the two examples.
 - With an engine before 7.1, the jumps of expressions are only partly usable: a statement that Lucee compiled with jumps this tool does not
   know is left out (see [the agent](agent.md#branches-inside-expressions)), never counted wrongly.
 

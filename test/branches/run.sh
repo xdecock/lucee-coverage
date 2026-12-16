@@ -28,6 +28,7 @@ nsc=$(curl -s -m 120 "http://127.0.0.1:${port}/run.cfm?nsc=1")
 nscReport=$(curl -s -m 120 "http://127.0.0.1:${port}/run.cfm?mode=report&nsc=1")
 prepared=$(curl -s -m 120 "http://127.0.0.1:${port}/run.cfm?mode=prepared")
 unit=$(curl -s -m 120 "http://127.0.0.1:${port}/run.cfm?mode=unit")
+imported=$(curl -s -m 120 "http://127.0.0.1:${port}/run.cfm?mode=offsets")
 plain=$(curl -s -m 120 "http://127.0.0.1:${port}/run.cfm?mode=plain")
 if [ "${UPDATE:-}" = 1 ]; then
   echo "${plain}" > "${here}/expected-plain.txt"
@@ -41,6 +42,7 @@ failed=0
 diff <(echo "${actual}") "${here}/expected.txt" || { echo "FAIL: the decisions differ from test/branches/expected.txt (< actual, > expected)"; failed=1; }
 diff <(echo "${report}") "${here}/expected-report.txt" || { echo "FAIL: the reports differ from test/branches/expected-report.txt (< actual, > expected)"; failed=1; }
 diff <(echo "${plain}") "${here}/expected-plain.txt" || { echo "FAIL: the reports without branches differ from test/branches/expected-plain.txt (< actual, > expected)"; failed=1; }
+diff <(echo "${imported}") "${here}/expected-report.txt" || { echo "FAIL: the reports rebuilt from offsets.json differ from the ones of the run (< rebuilt, > expected-report.txt)"; failed=1; }
 diff <(echo "${nsc}") "${here}/expected.txt" || { echo "FAIL: with full null support the decisions differ from expected.txt (< actual, > expected)"; failed=1; }
 diff <(echo "${nscReport}") "${here}/expected-report.txt" || { echo "FAIL: with full null support the reports differ from expected-report.txt (< actual, > expected)"; failed=1; }
 diff <(echo "${prepared}" | head -n 1) <(echo "prepared files: 7 of 7") || { echo "FAIL: the thread started by begin() did not parse every file"; failed=1; }

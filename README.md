@@ -23,6 +23,7 @@ Total coverage: 32.79%
 | `lucee-config.json` | The Lucee config that turns the recorder on |
 | `bin/install-bundle.sh` | Installs the bundle in a stopped CommandBox server |
 | `bin/patch-testbox.sh` | Lets TestBox use this instead of FusionReactor (optional) |
+| `bin/offsets-to-report.sh` | Writes the reports from an `offsets.json` recorded elsewhere (see [usage](docs/usage.md#when-the-execution-log-is-not-yours-to-take)) |
 | `cfml/Coverage.cfc` | Starts the recording, measures, writes `cobertura.xml`, `summary.txt`, `index.html` |
 | `cfml/Decisions.cfc`, `cfml/Branches.cfc` | Branch analysis, used by `Coverage.cfc` at `level = "full"` (see [usage](docs/usage.md#branch-coverage)) |
 | `cfml/TestBoxCoverageGenerator.cfc` | TestBox coverage generator on top of `Coverage.cfc` |

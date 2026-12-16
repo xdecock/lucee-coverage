@@ -45,6 +45,22 @@ if ((url.mode ?: "") == "unit") {
     }
     abort;
 }
+if ((url.mode ?: "") == "offsets") {
+    // The reports rebuilt from offsets.json alone (see docs/usage.md) must be those of the run: same listing as mode report.
+    out = getTempDirectory() & "branches-" & createUUID();
+    from = out & "-from";
+    coverage.write(measured.files, measured.skipped, out, false, true);
+    coverage.reportFromOffsets(out & "/offsets.json", from, true);
+    for (name in ["cobertura.xml", "summary.txt", "index.html"]) {
+        text = fileRead(from & "/" & name);
+        text = reReplace(text, 'timestamp="[0-9]+"', 'timestamp="T"');
+        text = reReplace(text, "<source>[^<]*</source>", "<source>ROOT</source>");
+        writeOutput("=== " & name & chr(10) & reReplace(text, "(</tr>)", "\1" & chr(10), "all") & chr(10));
+    }
+    directoryDelete(out, true);
+    directoryDelete(from, true);
+    abort;
+}
 if (listFindNoCase("report,plain,prepared", url.mode ?: "")) {
     // The reports with branch figures (mode report) or without (plain: they must be what they were before branches existed).
     // The timestamp and the folder of this checkout are masked.
