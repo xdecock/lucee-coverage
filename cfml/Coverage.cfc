@@ -280,9 +280,10 @@ component {
         var branchRate = function(covered, total) { return total ? rate(covered, total) : "0"; };
         var branchCovered = structKeyExists(summary, "branches") ? summary.branches.covered : 0;
         var branchTotal = structKeyExists(summary, "branches") ? summary.branches.total : 0;
-        var xml = '<?xml version="1.0" encoding="UTF-8"?>' & chr(10)
+        var xml = createObject("java", "java.lang.StringBuilder").init();
+        xml.append('<?xml version="1.0" encoding="UTF-8"?>' & chr(10)
             & '<coverage line-rate="#rate(summary.covered, summary.executable)#" branch-rate="#branchRate(branchCovered, branchTotal)#" lines-covered="#summary.covered#" lines-valid="#summary.executable#" branches-covered="#branchCovered#" branches-valid="#branchTotal#" complexity="0" version="1" timestamp="#getTickCount()#">' & chr(10)
-            & '<sources><source>#xmlFormat(reReplace(variables.root, "/$", ""))#</source></sources><packages>' & chr(10);
+            & '<sources><source>#xmlFormat(reReplace(variables.root, "/$", ""))#</source></sources><packages>' & chr(10));
         var byPackage = {};
         for (var file in arguments.measured) {
             var pkg = reReplace(file.file, "/[^/]*$", "");
@@ -300,27 +301,28 @@ component {
                 pkgBranchCovered += file.branchCovered ?: 0;
                 pkgBranchTotal += file.branchTotal ?: 0;
             }
-            xml &= '<package name="#xmlFormat(pkg)#" line-rate="#rate(covered, total)#" branch-rate="#branchRate(pkgBranchCovered, pkgBranchTotal)#" complexity="0"><classes>' & chr(10);
+            xml.append('<package name="#xmlFormat(pkg)#" line-rate="#rate(covered, total)#" branch-rate="#branchRate(pkgBranchCovered, pkgBranchTotal)#" complexity="0"><classes>' & chr(10));
             for (var file in byPackage[pkg]) {
-                xml &= '<class name="#xmlFormat(file.file)#" filename="#xmlFormat(file.file)#" line-rate="#rate(file.covered, file.executable)#" branch-rate="#branchRate(file.branchCovered ?: 0, file.branchTotal ?: 0)#" complexity="0"><methods/><lines>';
+                xml.append('<class name="#xmlFormat(file.file)#" filename="#xmlFormat(file.file)#" line-rate="#rate(file.covered, file.executable)#" branch-rate="#branchRate(file.branchCovered ?: 0, file.branchTotal ?: 0)#" complexity="0"><methods/><lines>');
                 var branches = branchesByLine(file);
                 for (var line in structKeyArray(file.lines).sort("numeric")) {
                     if (structKeyExists(branches, line)) {
                         var b = branches[line];
-                        xml &= '<line number="#line#" hits="#file.lines[line]#" branch="true" condition-coverage="#percent(b.covered, b.total)# (#b.covered#/#b.total#)"><conditions>';
+                        xml.append('<line number="#line#" hits="#file.lines[line]#" branch="true" condition-coverage="#percent(b.covered, b.total)# (#b.covered#/#b.total#)"><conditions>');
                         for (var i = 1; i <= arrayLen(b.arms); i++) {
-                            xml &= '<condition number="#i - 1#" type="jump" coverage="#b.arms[i] ? "100" : "0"#%"/>';
+                            xml.append('<condition number="#i - 1#" type="jump" coverage="#b.arms[i] ? "100" : "0"#%"/>');
                         }
-                        xml &= '</conditions></line>';
+                        xml.append('</conditions></line>');
                     } else {
-                        xml &= '<line number="#line#" hits="#file.lines[line]#" branch="false"/>';
+                        xml.append('<line number="#line#" hits="#file.lines[line]#" branch="false"/>');
                     }
                 }
-                xml &= '</lines></class>' & chr(10);
+                xml.append('</lines></class>' & chr(10));
             }
-            xml &= '</classes></package>' & chr(10);
+            xml.append('</classes></package>' & chr(10));
         }
-        return xml & '</packages></coverage>' & chr(10);
+        xml.append('</packages></coverage>' & chr(10));
+        return xml.toString();
     }
 
     private string function html(required array measured, required struct summary) {
