@@ -2,6 +2,7 @@ package io.github.xdecock.luceecoverage;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.LongAdder;
 
 import lucee.runtime.Page;
 import lucee.runtime.PageContext;
@@ -39,11 +40,25 @@ public class LineRecorder implements ExecutionLog {
         if (source == null) {
             return;
         }
-        // The class that called exeLogStart is the compiled page of the file holding the statement. It differs from the
-        // current template's page when a closure runs on behalf of another file: only then is the statement recorded by
-        // class (the path would be the caller's). Everything else stays recorded by path, as before.
+        LongAdder counter = Recorder.site(source, id);
+        if (counter != null) {
+            counter.increment();
+            return;
+        }
+        resolve(source, position, id);
+    }
+
+    /**
+     * The first hit of a statement (per current template): works out where it is recorded, remembers it, and records it.
+     * The class that called exeLogStart is the compiled page of the file holding the statement. It differs from the
+     * current template's page when a closure runs on behalf of another file: only then is the statement recorded by
+     * class (the path would be the caller's). Everything else stays recorded by path, as before.
+     */
+    private void resolve(PageSource source, int position, String id) {
+        int generation = Recorder.generation();
         Class<?> page = PAGE_WALKER.walk(frames -> frames.map(StackWalker.StackFrame::getDeclaringClass)
             .filter(Page.class::isAssignableFrom).findFirst()).orElse(null);
+        boolean known = true;
         if (page != null) {
             Class<?> current = PAGE_CLASSES.get(source);
             if (current == null) {
@@ -54,15 +69,22 @@ public class LineRecorder implements ExecutionLog {
                         PAGE_CLASSES.put(source, current);
                     }
                 } catch (Exception e) {
-                    // Not cached: this hit is recorded by path below and the next one tries again.
+                    // Not remembered: this hit is recorded by path below and the next one tries again.
                 }
             }
             if (current != null && current != page) {
-                Recorder.record(page, position);
+                LongAdder counter = Recorder.counter(page, position);
+                Recorder.cache(source, id, counter, generation);
+                counter.increment();
                 return;
             }
+            known = current != null;
         }
-        Recorder.record(PATHS.computeIfAbsent(source, s -> Recorder.canonical(s.getDisplayPath())), position);
+        LongAdder counter = Recorder.counter(PATHS.computeIfAbsent(source, s -> Recorder.canonical(s.getDisplayPath())), position);
+        if (known) {
+            Recorder.cache(source, id, counter, generation);
+        }
+        counter.increment();
     }
 
     @Override

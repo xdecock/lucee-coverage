@@ -23,6 +23,17 @@ public final class Recorder {
      */
     static final Map<Class<?>, Map<Integer, LongAdder>> HITS_BY_PAGE = new ConcurrentHashMap<>();
 
+    /**
+     * (current template, statement id) -> the counter that statement adds to. Lucee gives every statement of a compiled page
+     * an id that does not change between calls, and the page that holds the statement does not change either: where a hit
+     * goes is worked out once (see {@link LineRecorder}) and every other hit of that statement is one map read and an
+     * increment. Cleared by {@link #reset()}, with {@link #generation} so that a hit resolved before a reset cannot be
+     * cached after it (its counter would belong to the cleared maps).
+     */
+    private static final Map<Object, Map<String, LongAdder>> SITES = new ConcurrentHashMap<>();
+
+    private static volatile int generation;
+
     /** Off until a capture begins, so the log can stay configured without recording everything. */
     public static volatile boolean active = false;
 
@@ -30,15 +41,46 @@ public final class Recorder {
     }
 
     public static void record(String canonicalPath, int position) {
-        HITS.computeIfAbsent(canonicalPath, p -> new ConcurrentHashMap<>())
-            .computeIfAbsent(position, p -> new LongAdder())
-            .increment();
+        counter(canonicalPath, position).increment();
     }
 
     public static void record(Class<?> pageClass, int position) {
-        HITS_BY_PAGE.computeIfAbsent(pageClass, p -> new ConcurrentHashMap<>())
-            .computeIfAbsent(position, p -> new LongAdder())
-            .increment();
+        counter(pageClass, position).increment();
+    }
+
+    public static LongAdder counter(String canonicalPath, int position) {
+        return HITS.computeIfAbsent(canonicalPath, p -> new ConcurrentHashMap<>())
+            .computeIfAbsent(position, p -> new LongAdder());
+    }
+
+    public static LongAdder counter(Class<?> pageClass, int position) {
+        return HITS_BY_PAGE.computeIfAbsent(pageClass, p -> new ConcurrentHashMap<>())
+            .computeIfAbsent(position, p -> new LongAdder());
+    }
+
+    /** The counter already worked out for a statement, or null the first time it is seen (or when Lucee gave no id). */
+    public static LongAdder site(Object currentTemplate, String id) {
+        if (id == null) {
+            return null;
+        }
+        Map<String, LongAdder> ids = SITES.get(currentTemplate);
+        return ids == null ? null : ids.get(id);
+    }
+
+    /** Read before working out where a hit goes, and give back to {@link #cache}. */
+    public static int generation() {
+        return generation;
+    }
+
+    /** Remembers the counter of a statement, unless a reset happened since {@code generation} was read. */
+    public static void cache(Object currentTemplate, String id, LongAdder counter, int generation) {
+        if (id == null || generation != Recorder.generation) {
+            return;
+        }
+        SITES.computeIfAbsent(currentTemplate, t -> new ConcurrentHashMap<>()).put(id, counter);
+        if (generation != Recorder.generation) {
+            SITES.clear();
+        }
     }
 
     public static String canonical(String path) {
@@ -50,6 +92,8 @@ public final class Recorder {
     }
 
     static void reset() {
+        generation++;
+        SITES.clear();
         HITS.clear();
         HITS_BY_PAGE.clear();
     }

@@ -6,6 +6,7 @@ import java.lang.reflect.Proxy;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.LongAdder;
 
 import io.github.xdecock.luceecoverage.Recorder;
 
@@ -86,11 +87,26 @@ public final class Hook {
             if (source == null) {
                 return;
             }
-            // The class that called exeLogStart is the compiled page of the file holding the statement. It differs from the
-            // current template's page when a closure runs on behalf of another file: only then is the statement recorded by
-            // class (the path would be the caller's). Everything else stays recorded by path, as before.
+            String id = (String) args[1];
+            LongAdder counter = Recorder.site(source, id);
+            if (counter != null) {
+                counter.increment();
+                return;
+            }
+            resolve(source, (Integer) args[0], id);
+        }
+
+        /**
+         * The first hit of a statement (per current template): works out where it is recorded, remembers it, and records it.
+         * The class that called exeLogStart is the compiled page of the file holding the statement. It differs from the
+         * current template's page when a closure runs on behalf of another file: only then is the statement recorded by
+         * class (the path would be the caller's). Everything else stays recorded by path, as before.
+         */
+        private void resolve(Object source, int position, String id) throws Exception {
+            int generation = Recorder.generation();
             Class<?> page = PAGE_WALKER.walk(frames -> frames.map(StackWalker.StackFrame::getDeclaringClass)
                 .filter(r.pageBase::isAssignableFrom).findFirst()).orElse(null);
+            boolean known = true;
             if (page != null) {
                 Class<?> current = r.pageClasses.get(source);
                 if (current == null) {
@@ -101,20 +117,27 @@ public final class Hook {
                             r.pageClasses.put(source, current);
                         }
                     } catch (ReflectiveOperationException | RuntimeException e) {
-                        // Not cached: this hit is recorded by path below and the next one tries again.
+                        // Not remembered: this hit is recorded by path below and the next one tries again.
                     }
                 }
                 if (current != null && current != page) {
-                    Recorder.record(page, (Integer) args[0]);
+                    LongAdder counter = Recorder.counter(page, position);
+                    Recorder.cache(source, id, counter, generation);
+                    counter.increment();
                     return;
                 }
+                known = current != null;
             }
             String path = r.paths.get(source);
             if (path == null) {
                 path = Recorder.canonical((String) r.displayPath.invoke(source));
                 r.paths.put(source, path);
             }
-            Recorder.record(path, (Integer) args[0]);
+            LongAdder counter = Recorder.counter(path, position);
+            if (known) {
+                Recorder.cache(source, id, counter, generation);
+            }
+            counter.increment();
         }
 
         @Override
