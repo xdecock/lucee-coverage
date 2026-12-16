@@ -34,6 +34,8 @@ savecontent variable="ignored" {
 measured = cov.measure();
 cov.analyzeBranches(measured.files);
 kinds = "ternary,and,or,elvis";
+// the order of the folder is the one of the file system
+measured.files.sort(function(a, b) { return compare(a.file, b.file); });
 for (file in measured.files) {
     writeOutput("== " & file.file & chr(10));
     for (decision in file.branches ?: []) {
