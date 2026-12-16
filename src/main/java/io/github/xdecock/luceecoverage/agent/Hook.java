@@ -24,6 +24,87 @@ public final class Hook {
     private Hook() {
     }
 
+    /** Which pages get instrumented: {@code -javaagent:lucee-coverage-agent.jar=include=/a;/b,exclude=/a/lib} (see docs/agent.md). */
+    private static final Filter FILTER = Filter.parse(System.getProperty("io.github.xdecock.luceecoverage.agent.args"));
+
+    /**
+     * Whether a page is compiled with the execution log calls: asked once per compilation, by the code the transformer writes
+     * into Lucee's CFML transformer. Anything that goes wrong answers true: a page measured too much is better than a page lost.
+     *
+     * @return a Boolean (the caller is reflection)
+     */
+    public static Object accept(Object pageSource, Object classLoader) {
+        try {
+            if (FILTER.isEmpty()) {
+                return Boolean.TRUE;
+            }
+            Reflection r = REFLECTION.computeIfAbsent((ClassLoader) classLoader, Reflection::new);
+            return FILTER.accepts(Recorder.canonical((String) r.displayPath.invoke(pageSource)));
+        } catch (Throwable t) {
+            return Boolean.TRUE;
+        }
+    }
+
+    /** Folders to instrument (all when none) and folders to leave out of them, as absolute paths. */
+    static final class Filter {
+        private final String[] include;
+        private final String[] exclude;
+
+        private Filter(String[] include, String[] exclude) {
+            this.include = include;
+            this.exclude = exclude;
+        }
+
+        /** {@code include=/a;/b,exclude=/c}: lists are separated by a semicolon, options by a comma. */
+        static Filter parse(String args) {
+            java.util.List<String> include = new java.util.ArrayList<>();
+            java.util.List<String> exclude = new java.util.ArrayList<>();
+            if (args != null) {
+                for (String option : args.split(",")) {
+                    int eq = option.indexOf('=');
+                    if (eq < 0) {
+                        continue;
+                    }
+                    String key = option.substring(0, eq).trim();
+                    for (String path : option.substring(eq + 1).split(";")) {
+                        if (path.trim().isEmpty()) {
+                            continue;
+                        }
+                        String folder = Recorder.canonical(path.trim()).replace('\\', '/');
+                        (key.equals("include") ? include : key.equals("exclude") ? exclude : new java.util.ArrayList<String>()).add(folder);
+                    }
+                }
+            }
+            return new Filter(include.toArray(new String[0]), exclude.toArray(new String[0]));
+        }
+
+        boolean isEmpty() {
+            return include.length == 0 && exclude.length == 0;
+        }
+
+        Boolean accepts(String path) {
+            String p = path.replace('\\', '/');
+            for (String folder : exclude) {
+                if (within(p, folder)) {
+                    return Boolean.FALSE;
+                }
+            }
+            if (include.length == 0) {
+                return Boolean.TRUE;
+            }
+            for (String folder : include) {
+                if (within(p, folder)) {
+                    return Boolean.TRUE;
+                }
+            }
+            return Boolean.FALSE;
+        }
+
+        private static boolean within(String path, String folder) {
+            return path.equals(folder) || path.startsWith(folder.endsWith("/") ? folder : folder + "/");
+        }
+    }
+
     /** An {@code ExecutionLogFactory}: its class and arguments are never used, {@link #log} replaces its getInstance. */
     public static Object factory(Object classLoader) {
         ClassLoader loader = (ClassLoader) classLoader;

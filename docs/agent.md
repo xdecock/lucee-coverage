@@ -38,6 +38,37 @@ Details that cost a debugging session each:
 - **Same instrumentation as the bundle.** The `exeLogStart` calls are Lucee's own, so the offsets, the script component
   shift and the 64 KB method limit are exactly as described in [how it works](how-it-works.md).
 
+## Only instrument your own code
+
+By default Lucee compiles the log calls into every page it compiles: the application, but also the test framework, the specs
+and vendored libraries. Each of those statements costs a call to the recorder when it runs, and the calls make compiling slower
+and the compiled methods bigger. The agent can be told which pages to instrument:
+
+```sh
+java -javaagent:/path/to/lucee-coverage-agent.jar=include=/app/src,exclude=/app/src/vendor ...
+```
+
+- `include`: absolute folders, separated by a semicolon (`include=/app/src;/app/lib`). Only pages under them are instrumented.
+  Without `include`, every page is.
+- `exclude`: absolute folders left out of the included ones (or out of everything, without `include`).
+- The options are separated by a comma. Folders are compared after resolving symbolic links, so give the real path.
+- A page outside the folders is compiled without the log calls: it costs nothing to run, less to compile, and it cannot hit
+  the 64 KB method limit because of the calls. It has no statements as far as `Coverage` is concerned.
+
+**The folders must cover everything `Coverage` measures** (its `source`, `include` and `exclude`): a page the agent left out is
+reported with no executable line, with nothing to say that it was not measured. Keep the agent's list at least as wide as the
+report's.
+
+On Lucee 7.1 with a flat loop, a closure run from another file and a deep recursion, the agent with everything instrumented
+took 220, 369 and 243 ms; with the pages excluded 119, 221 and 267 ms, which is what the same code takes with no agent
+(155, 242, 278). Compiling 900 pages cold took 14.1 s with everything instrumented and 9.5 s with the pages excluded. In a test
+run the saving is that of everything that runs outside the folders: TestBox itself and the specs, for one.
+
+This is a feature of the agent only. The bundle is configured as Lucee's execution log, and Lucee calls the log for every statement
+of every page that was compiled with the calls: there is no moment where the bundle can tell Lucee to skip a page. It works on
+Lucee 5.3 to 7.1 (the integration matrix has an `agent-include` mode that checks that a component outside the folders has no
+statement, and that the others still have).
+
 ## What was verified
 
 The integration test (`MODE=agent`, see [CONTRIBUTING.md](../CONTRIBUTING.md)) runs the fixture app through the agent

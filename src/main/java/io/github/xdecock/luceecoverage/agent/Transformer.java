@@ -27,6 +27,8 @@ public final class Transformer implements ClassFileTransformer {
     }
 
     private static final String FACTORY = "lucee/runtime/engine/ExecutionLogFactory";
+    private static final String CFML_TRANSFORMER = "lucee/transformer/cfml/tag/CFMLTransformer";
+    private static final String PAGE_SOURCE = "Llucee/runtime/PageSource;";
     private static final String HOOK = "io/github/xdecock/luceecoverage/agent/Hook";
 
     /**
@@ -68,9 +70,43 @@ public final class Transformer implements ClassFileTransformer {
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/Class", "getClassLoader", "()Ljava/lang/ClassLoader;", false);
     }
 
+    /**
+     * In a method of Lucee's CFML transformer that gets the page being compiled, the answer of
+     * {@code getExecutionLogEnabled()} (which decides whether that page gets the {@code exeLogStart} calls) is combined
+     * with {@link Hook#accept}: a page the include and exclude folders leave out is compiled without them, so it costs nothing
+     * to run and nothing to compile. Methods without a page source (an evaluate(), say) keep the global answer.
+     */
+    private static MethodVisitor perPage(MethodVisitor mv, int access, String desc, boolean[] changed) {
+        int local = (access & Opcodes.ACC_STATIC) != 0 ? 0 : 1;
+        int pageSource = -1;
+        for (Type type : Type.getArgumentTypes(desc)) {
+            if (pageSource < 0 && type.getDescriptor().equals(PAGE_SOURCE)) {
+                pageSource = local;
+            }
+            local += type.getSize();
+        }
+        if (pageSource < 0) {
+            return mv;
+        }
+        final int source = pageSource;
+        return new MethodVisitor(Opcodes.ASM9, mv) {
+            @Override
+            public void visitMethodInsn(int opcode, String owner, String method, String descriptor, boolean itf) {
+                super.visitMethodInsn(opcode, owner, method, descriptor, itf);
+                if (method.equals("getExecutionLogEnabled") && descriptor.equals("()Z")) {
+                    callHook(this, "accept", m -> m.visitVarInsn(Opcodes.ALOAD, source), m -> ownLoader(m, CFML_TRANSFORMER));
+                    visitTypeInsn(Opcodes.CHECKCAST, "java/lang/Boolean");
+                    visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/Boolean", "booleanValue", "()Z", false);
+                    visitInsn(Opcodes.IAND);
+                    changed[0] = true;
+                }
+            }
+        };
+    }
+
     @Override
     public byte[] transform(ClassLoader loader, String name, Class<?> redefined, ProtectionDomain domain, byte[] bytes) {
-        if (name == null || !(name.startsWith("lucee/runtime/config/") || name.equals(FACTORY))) {
+        if (name == null || !(name.startsWith("lucee/runtime/config/") || name.equals(FACTORY) || name.equals(CFML_TRANSFORMER))) {
             return null;
         }
         try {
@@ -86,6 +122,9 @@ public final class Transformer implements ClassFileTransformer {
                     boolean concrete = (access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) == 0;
                     if (!concrete) {
                         return super.visitMethod(access, method, desc, sig, ex);
+                    }
+                    if (name.equals(CFML_TRANSFORMER)) {
+                        return perPage(super.visitMethod(access, method, desc, sig, ex), access, desc, changed);
                     }
                     if (method.equals("getExecutionLogEnabled") && desc.equals("()Z")) {
                         MethodVisitor mv = super.visitMethod(access, method, desc, sig, ex);

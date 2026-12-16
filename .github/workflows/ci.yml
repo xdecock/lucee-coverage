@@ -59,7 +59,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [bundle, agent]
+        mode: [bundle, agent, agent-include]
         engine: ['lucee@5.3', 'lucee@5.4', 'lucee@6.0', 'lucee@6.1', 'lucee@6.2', 'lucee@7']
         include:
           - { engine: 'lucee@5.3', skip_testbox: '1' }
