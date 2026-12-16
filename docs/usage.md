@@ -147,6 +147,34 @@ of the source).
 - Files that came from TestBox's coverage query (`filesFromQuery`) have no offsets and are not in the file.
 - It is off by default: the other reports do not change.
 
+### When the execution log is not yours to take
+
+Lucee has one execution log per instance, and this tool is one (the bundle sets it in the configuration, the agent replaces
+the factory the configuration returns, see [the agent](agent.md#how-it-works)). On a server where another tool needs the same hook
+(a debugger, an APM agent: check whether yours does), or that you cannot restart with a flag, record somewhere else and
+bring the data back. The offsets are what make that possible: they count characters of the source file, with the script-component
+shift of Lucee 5 and 6.0/6.1 already removed, so the same file gives the same offsets on every engine (`test/branches/engines.sh` records the
+fixtures on Lucee 5.3 to 8.0 and the analysis of the eight exports is identical).
+
+1. **Record on a throwaway Lucee** that runs the same sources: a container with the project mounted at the path the report should
+   show (the `path` of a file in `offsets.json` is where it is read again), with the bundle or the agent, and the tests or the
+   smoke run of the CI job. Any engine of the matrix will do, whatever the server you care about runs.
+2. **Write the offsets**: `report(outputDir, withOffsets = true)`. With the agent started with `expressions`, the file also carries
+   the `jumps` of the expressions (`test/branches/expressions-engines.sh` is the example, on the eight engines).
+3. **Analyse where the parser is**: Lucee 7.0.0.296+, with the same sources at the `path` of the export. `Decisions.cfc`, `Branches.cfc`
+   and `Coverage.analyzeBranches()` take the offsets and the jumps from the file (`test/branches/join.cfm` and
+   `test/branches/expressions/join.cfm` do it).
+
+What this gives, and what it does not:
+
+- The figures are those of **the run you recorded**, not of the traffic of the server that has the other tool. It is a way to measure
+  your tests, not production.
+- The sources must be byte for byte the ones of the recording (same checkout, same line endings and encoding), or the offsets
+  point at other statements.
+- There is no ready-made script that turns an `offsets.json` into `cobertura.xml`: step 3 is a page you write, following the two examples.
+- With an engine before 7.1, the jumps of expressions are only partly usable: a statement that Lucee compiled with jumps this tool does not
+  know is left out (see [the agent](agent.md#branches-inside-expressions)), never counted wrongly.
+
 ## Branch coverage
 
 Coverage has two levels, chosen when you create `Coverage`: `level = "line"` (the default) and `level = "full"`, which adds the
