@@ -10,6 +10,13 @@ docker run --rm --user $(id -u):$(id -g) -e GRADLE_USER_HOME=/tmp/gradle -v "$PW
 gives `build/distributions/lucee-coverage-0.0.0-local.zip` (and the bundle and the agent in `build/libs/`). Java 11, no dependency to
 install: ASM is downloaded and embedded, Lucee is `compileOnly`.
 
+## Unit tests
+
+`gradle test` runs the JUnit tests (`src/test`) and writes a JaCoCo report to `build/reports/jacoco/test/html`; CI runs `gradle test dist` and
+uploads that report as the `unit-test-coverage` artifact. The pages are generated with ASM, and Lucee's classes are stood in for by minimal copies
+under `src/test/java/lucee`. `LineRecorder` (it implements Lucee's real `ExecutionLog`) and `Agent` (`premain` needs a live JVM) are covered by the
+integration tests below instead.
+
 ## Test
 
 `test/integration.sh <unzipped release>` needs `box`, `jq` and `curl`, and downloads Lucee and TestBox. It is the same
@@ -19,14 +26,19 @@ thing CI runs, on the zip the build job made:
 unzip -q build/distributions/lucee-coverage-0.0.0-local.zip -d /tmp/release
 test/docker.sh /tmp/release                 # the OSGi bundle
 MODE=agent test/docker.sh /tmp/release      # the Java agent
+MODE=agent-include test/docker.sh /tmp/release   # the agent told which folders to instrument
 ```
 
-`MODE=bundle` (default) installs the OSGi bundle in the server; `MODE=agent` starts it with `-javaagent` and installs nothing.
+`MODE=bundle` (default) installs the OSGi bundle in the server; `MODE=agent` starts it with `-javaagent` and installs nothing; `MODE=agent-include`
+is the agent with `include=` on the fixture folder (see [docs/agent.md](docs/agent.md)).
 It runs a fixture app (`test/fixtures`) twice: through `Coverage.cfc` alone, and through TestBox with the generator.
 `LUCEE_ENGINE` (default `lucee@6.2.3`) and `TESTBOX_VERSION` (default `7.2.2`) select the versions; `SKIP_TESTBOX=1` runs
 only the first scenario (for engines that cannot compile TestBox with the log on). CI runs it once per engine and mode, see the
 `integration` matrix in `.github/workflows/ci.yml`. The checks are in
 `test/check.sh` and `test/check-testbox.sh`, bash and awk only (the CommandBox image has no python).
+
+The decision finder and branch figures have their own check: `test/branches/run.sh` (docker and the jar from `gradle dist`; `UPDATE=1` rewrites the expected files,
+read the diff) on Lucee 7.1, and `test/branches/engines.sh` (docker and python3) records the fixtures on every engine and joins them with a 7.1 parse.
 
 When you change the fixtures, a line number in a check is a line of a fixture file.
 
