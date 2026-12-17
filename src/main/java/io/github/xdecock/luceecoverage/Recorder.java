@@ -35,7 +35,7 @@ public final class Recorder {
          * hit goes is worked out once (see {@link LineRecorder}) and every other hit of that statement is two map reads and an
          * increment.
          */
-        private final Map<Object, Map<String, LongAdder>> sites = new ConcurrentHashMap<>();
+        private final Map<Object, Map<String, Site>> sites = new ConcurrentHashMap<>();
 
         public LongAdder counter(String canonicalPath, int position) {
             return hits.computeIfAbsent(canonicalPath, p -> new ConcurrentHashMap<>())
@@ -48,18 +48,30 @@ public final class Recorder {
         }
 
         /** The counter already worked out for a statement, or null the first time it is seen (or when Lucee gave no id). */
-        public LongAdder site(Object currentTemplate, String id) {
+        public LongAdder site(Object currentTemplate, String id, int position) {
             if (id == null) {
                 return null;
             }
-            Map<String, LongAdder> ids = sites.get(currentTemplate);
-            return ids == null ? null : ids.get(id);
+            Map<String, Site> ids = sites.get(currentTemplate);
+            Site site = ids == null ? null : ids.get(id);
+            // The offset must match too: a closure from another file can report an id that the current template also uses.
+            return site != null && site.position == position ? site.counter : null;
         }
 
         /** Remembers the counter of a statement (one of this state's own counters). */
-        public void cache(Object currentTemplate, String id, LongAdder counter) {
+        public void cache(Object currentTemplate, String id, int position, LongAdder counter) {
             if (id != null) {
-                sites.computeIfAbsent(currentTemplate, t -> new ConcurrentHashMap<>()).put(id, counter);
+                sites.computeIfAbsent(currentTemplate, t -> new ConcurrentHashMap<>()).put(id, new Site(position, counter));
+            }
+        }
+
+        private static final class Site {
+            final int position;
+            final LongAdder counter;
+
+            Site(int position, LongAdder counter) {
+                this.position = position;
+                this.counter = counter;
             }
         }
     }

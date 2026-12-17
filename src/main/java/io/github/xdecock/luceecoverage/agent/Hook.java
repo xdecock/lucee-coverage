@@ -24,6 +24,105 @@ public final class Hook {
     private Hook() {
     }
 
+    /** Which pages get instrumented: {@code -javaagent:lucee-coverage-agent.jar=include=/a;/b,exclude=/a/lib} (see docs/agent.md). */
+    private static final Filter FILTER = Filter.parse(System.getProperty("io.github.xdecock.luceecoverage.agent.args"));
+
+    /**
+     * Whether a page is compiled with the execution log calls: asked once per compilation, by the code the transformer writes
+     * into Lucee's CFML transformer. Anything that goes wrong answers true: a page measured too much is better than a page lost.
+     *
+     * @return a Boolean (the caller is reflection)
+     */
+    public static Object accept(Object pageSource, Object classLoader) {
+        try {
+            if (FILTER.isEmpty()) {
+                return Boolean.TRUE;
+            }
+            Reflection r = REFLECTION.computeIfAbsent((ClassLoader) classLoader, Reflection::new);
+            return FILTER.accepts(Recorder.canonical((String) r.displayPath.invoke(pageSource)));
+        } catch (Throwable t) {
+            if (!FILTER_FAILURE_REPORTED.getAndSet(true)) {
+                System.err.println("lucee-coverage agent: the include/exclude filter failed, every page is instrumented: " + t);
+            }
+            return Boolean.TRUE;
+        }
+    }
+
+    private static final java.util.concurrent.atomic.AtomicBoolean FILTER_FAILURE_REPORTED =
+        new java.util.concurrent.atomic.AtomicBoolean();
+
+    /** Folders to instrument (all when none) and folders to leave out of them, as absolute paths. */
+    static final class Filter {
+        private final String[] include;
+        private final String[] exclude;
+
+        private Filter(String[] include, String[] exclude) {
+            this.include = include;
+            this.exclude = exclude;
+        }
+
+        /** {@code include=/a;/b,exclude=/c}: lists are separated by a semicolon, options by a comma. */
+        static Filter parse(String args) {
+            java.util.List<String> include = new java.util.ArrayList<>();
+            java.util.List<String> exclude = new java.util.ArrayList<>();
+            if (args != null) {
+                for (String option : args.split(",")) {
+                    if (option.trim().isEmpty()) {
+                        continue;
+                    }
+                    int eq = option.indexOf('=');
+                    if (eq < 0) {
+                        warn("ignored option without '=': " + option.trim());
+                        continue;
+                    }
+                    String key = option.substring(0, eq).trim();
+                    if (!key.equals("include") && !key.equals("exclude")) {
+                        warn("ignored unknown option '" + key + "' (expected include or exclude)");
+                        continue;
+                    }
+                    for (String path : option.substring(eq + 1).split(";")) {
+                        if (path.trim().isEmpty()) {
+                            continue;
+                        }
+                        String folder = Recorder.canonical(path.trim()).replace('\\', '/');
+                        (key.equals("include") ? include : exclude).add(folder);
+                    }
+                }
+            }
+            return new Filter(include.toArray(new String[0]), exclude.toArray(new String[0]));
+        }
+
+        private static void warn(String message) {
+            System.err.println("lucee-coverage agent: " + message);
+        }
+
+        boolean isEmpty() {
+            return include.length == 0 && exclude.length == 0;
+        }
+
+        Boolean accepts(String path) {
+            String p = path.replace('\\', '/');
+            for (String folder : exclude) {
+                if (within(p, folder)) {
+                    return Boolean.FALSE;
+                }
+            }
+            if (include.length == 0) {
+                return Boolean.TRUE;
+            }
+            for (String folder : include) {
+                if (within(p, folder)) {
+                    return Boolean.TRUE;
+                }
+            }
+            return Boolean.FALSE;
+        }
+
+        private static boolean within(String path, String folder) {
+            return path.equals(folder) || path.startsWith(folder.endsWith("/") ? folder : folder + "/");
+        }
+    }
+
     /** An {@code ExecutionLogFactory}: its class and arguments are never used, {@link #log} replaces its getInstance. */
     public static Object factory(Object classLoader) {
         ClassLoader loader = (ClassLoader) classLoader;
@@ -45,6 +144,8 @@ public final class Hook {
         return Proxy.newProxyInstance(loader, new Class<?>[] {r.executionLog}, new Log(pageContext, r));
     }
 
+    private static final int MAX_LOOKUPS = 3;
+
     private static final class Reflection {
         final Class<?> executionLog;
         final Class<?> pageBase;
@@ -52,9 +153,11 @@ public final class Hook {
         final Method displayPath;
         final Method loadPage;
         final Class<?> pageContextClass;
-        final Map<Object, String> paths = new ConcurrentHashMap<>();
+        final Map<Object, String> paths = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+        /** page source -> failed lookups of its class; after {@link #MAX_LOOKUPS} it is recorded by path and remembered */
+        final Map<Object, Integer> failedLookups = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
         /** page source -> class of its compiled page; only a class that was found is stored, a failed lookup is retried */
-        final Map<Object, Class<?>> pageClasses = new ConcurrentHashMap<>();
+        final Map<Object, Class<?>> pageClasses = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
         Reflection(ClassLoader loader) {
             try {
@@ -89,7 +192,7 @@ public final class Hook {
             }
             String id = (String) args[1];
             Recorder.State state = Recorder.state();
-            LongAdder counter = state.site(source, id);
+            LongAdder counter = state.site(source, id, (Integer) args[0]);
             if (counter != null) {
                 counter.increment();
                 return;
@@ -117,16 +220,17 @@ public final class Hook {
                             r.pageClasses.put(source, current);
                         }
                     } catch (ReflectiveOperationException | RuntimeException e) {
-                        // Not remembered: this hit is recorded by path below and the next one tries again.
+                        // Not remembered: this hit is recorded by path below and the next one tries again, a few times.
+                        r.failedLookups.merge(source, 1, Integer::sum);
                     }
                 }
                 if (current != null && current != page) {
                     LongAdder counter = state.counter(page, position);
-                    state.cache(source, id, counter);
+                    state.cache(source, id, position, counter);
                     counter.increment();
                     return;
                 }
-                known = current != null;
+                known = current != null || r.failedLookups.getOrDefault(source, 0) >= MAX_LOOKUPS;
             }
             String path = r.paths.get(source);
             if (path == null) {
@@ -135,7 +239,7 @@ public final class Hook {
             }
             LongAdder counter = state.counter(path, position);
             if (known) {
-                state.cache(source, id, counter);
+                state.cache(source, id, position, counter);
             }
             counter.increment();
         }
