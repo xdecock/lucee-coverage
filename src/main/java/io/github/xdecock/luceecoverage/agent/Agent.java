@@ -19,6 +19,10 @@ public final class Agent {
         // Lucee's classes live in OSGi class loaders that only see the boot classpath of the JVM: the hooks the
         // transformer writes into them, and the Coverage class CFML loads, must be there.
         inst.appendToBootstrapClassLoaderSearch(new JarFile(jar));
+        // The options reach the Hook (the bootstrap copy of it) through a system property: see Hook.accept().
+        if (args != null && !args.isEmpty()) {
+            System.setProperty("io.github.xdecock.luceecoverage.agent.args", args); // spelled out: see the note on this class
+        }
         inst.addTransformer(new Transformer());
     }
 }

@@ -44,6 +44,14 @@ expect src/Caller.cfc 8 none "no statement there: the closure's offsets must not
 expect src/unused.cfm 1 0 "a template no one ran is counted at 0"
 expect src/unused.cfm 2 0 "a template no one ran is counted at 0"
 
+# A component outside the agent's include folders is compiled without the log calls: no statement at all. Everywhere else it has two.
+vendor=$(grep -io '"vendorExecutable":[-0-9]*' "${out}/response.json" | grep -o '[-0-9]*$')
+if [ "${MODE:-bundle}" = agent-include ]; then
+  [ "${vendor}" = 0 ] || { echo "FAIL: vendor/Lib.cfc is outside the include folders, expected 0 executable statements, got '${vendor}'"; failed=1; }
+else
+  [ -n "${vendor}" ] && [ "${vendor}" -gt 0 ] || { echo "FAIL: vendor/Lib.cfc should be instrumented, got '${vendor}' executable statements"; failed=1; }
+fi
+
 # offsets.json: the statements behind the line figures. Folded back into lines they must give exactly the hits Cobertura reports.
 offsets="${out}/coverage/offsets.json"
 here=$(cd "$(dirname "$0")" && pwd)

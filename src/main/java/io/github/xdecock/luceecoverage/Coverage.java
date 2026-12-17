@@ -109,11 +109,11 @@ public final class Coverage {
      */
     private static Map<Integer, Long> recordedHits(Class<?> pageClass, String path) {
         Map<Integer, Long> out = new TreeMap<>();
-        Map<Integer, LongAdder> byPage = Recorder.HITS_BY_PAGE.get(pageClass);
+        Map<Integer, LongAdder> byPage = Recorder.hitsOf(pageClass);
         if (byPage != null) {
             byPage.forEach((offset, hits) -> out.merge(offset, hits.sum(), Long::sum));
         }
-        Map<Integer, LongAdder> byPath = Recorder.HITS.get(Recorder.canonical(path));
+        Map<Integer, LongAdder> byPath = Recorder.hitsOf(Recorder.canonical(path));
         if (byPath != null) {
             byPath.forEach((offset, hits) -> out.merge(offset, hits.sum(), Long::sum));
         }

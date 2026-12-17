@@ -30,6 +30,11 @@ only the first scenario (for engines that cannot compile TestBox with the log on
 
 When you change the fixtures, a line number in a check is a line of a fixture file.
 
+The recorder runs on every statement Lucee executes, so its hit path must stay cheap: `test/bench/run.sh` times a flat loop,
+a deep recursion and a closure run from another file, with no recording, the bundle or the agent. Run it on two jars one after
+the other (`test/bench/run.sh old bundle old.jar`, then the same with the new jar) when you touch `LineRecorder`,
+`Hook` or `Recorder`: a hit must not walk the stack or allocate, that is worked out once per statement.
+
 ## Release
 
 Push a tag `vX.Y.Z` on the default branch. The pipeline builds the zip with that version (it is also the bundle's OSGi
