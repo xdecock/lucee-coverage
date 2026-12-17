@@ -86,6 +86,31 @@ class HookLogTest {
     }
 
     @Test
+    void aLuceeThatTheAgentDoesNotUnderstandGetsALogThatRecordsNothing() {
+        Recorder.active = true;
+        // Lucee's interface is there, but a class the hook reflects on is not: Reflection cannot be built
+        ClassLoader partial = new ClassLoader(loader) {
+            @Override
+            protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                if (name.equals("lucee.runtime.PageSource")) {
+                    throw new ClassNotFoundException(name);
+                }
+                return super.loadClass(name, resolve);
+            }
+        };
+
+        Object log = Hook.log(new PageContext(new PageSource(path("a.cfm"), null)), partial);
+
+        assertTrue(log instanceof ExecutionLog);
+        ((ExecutionLog) log).start(5, "a");
+        ((ExecutionLog) log).end(5, "a");
+        assertEquals(0, hits(path("a.cfm"), 5));
+        assertEquals("lucee-coverage agent execution log (disabled)", log.toString());
+        assertTrue(log.equals(log));
+        assertEquals(System.identityHashCode(log), log.hashCode());
+    }
+
+    @Test
     void theLogIsAProxyOfLuceesInterface() {
         Object log = Hook.log(new PageContext(null), loader);
 
