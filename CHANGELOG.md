@@ -1,0 +1,34 @@
+# Changelog
+
+## 1.1.0 (unreleased)
+
+### Added
+- **Branch coverage** (decision level), opt-in: `new Coverage(..., level = "full")`, or `report(outputDir, withOffsets, withBranches)`. Branch figures go to
+  `cobertura.xml` (`condition-coverage`), `summary.txt` and `index.html`. It parses the sources with Lucee 7.0.0.296+; recording works on every engine.
+  `Coverage.cfc` gains `level`, `prepareBranches()`, `preparedFiles()` and `analyzeBranches()`; `write()` takes `unanalysed`.
+- `report(outputDir, true)` exports `offsets.json` (statement offsets and hits) for other tools.
+- **Agent: instrument only the folders you name**: `-javaagent:lucee-coverage-agent.jar=include=/app/src,exclude=/app/src/vendor`. Pages outside the folders
+  are compiled without the log calls. Changing the options needs an empty class cache. See [docs/agent.md](docs/agent.md).
+- Unit tests (JUnit 5) and a JaCoCo report; CI runs them. Branch coverage checks run in CI on Lucee 7.1 and, as a join, on every engine.
+- MIT license.
+
+### Changed
+- With `level = "full"`, `begin()` parses the sources in a background thread while the tests run, so the report does not wait for it. The prepared
+  parse is reused only when the file's modification time and size are unchanged.
+- Faster recording: where a statement is recorded is worked out once, not on every hit. `cobertura.xml` is built with a `StringBuilder`.
+
+### Fixed
+- A statement of a closure is credited to the file that defines it, not to the file that calls it.
+- A hit that began before `Coverage.start()` can no longer reach the counters of the next capture (a reset swaps the whole recorded state).
+- A hit is not lost, and a failure is not cached, when a page's compiled class cannot be loaded.
+- A script component that mentions `<cfcomponent>` in a comment or a string is no longer given line numbers shifted by 10 characters on Lucee 5 to 6.1.
+- `Coverage.cfc` measures `.cfm`, `.cfml`, `.cfc` and `.cfs`, not every `*.cf?` (it matched `.cfg` and missed `.cfml`).
+- A hit can no longer fail the request in bundle mode, and the agent keeps requests going on a Lucee it does not understand.
+- The agent warns on an unknown or malformed option, and when its filter fails.
+
+### Upgrade notes
+- Java 11 or later is required (the jars always were compiled for it).
+- Start from an empty compiled-class cache when you add, remove or change the agent's `include`/`exclude`.
+
+## 1.0.0
+First release: line coverage from Lucee's execution log, as an OSGi bundle or a Java agent; `Coverage.cfc`, the TestBox generator, Cobertura, summary and HTML reports.
