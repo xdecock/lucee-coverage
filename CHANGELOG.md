@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0 (unreleased)
+## 1.1.0 (2026-12-17)
 
 ### Added
 - **Branch coverage** (decision level), opt-in: `new Coverage(..., level = "full")`, or `report(outputDir, withOffsets, withBranches)`. Branch figures go to
