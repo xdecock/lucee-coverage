@@ -5,6 +5,7 @@ plugins {
     id 'java'
     id 'jacoco'
     id 'com.github.johnrengelman.shadow' version '7.1.2'
+    id 'org.cyclonedx.bom' version '1.8.2'
 }
 
 group = 'io.github.xdecock'
@@ -50,6 +51,17 @@ jacocoTestReport {
     }
 }
 
+// The SBOM of what the jars embed (only ASM: the engine's classes are provided, not shipped): build/reports/bom.json, shipped with the release.
+cyclonedxBom {
+    includeConfigs = ['runtimeClasspath']
+    projectType = 'library'
+    schemaVersion = '1.5'
+    destination = file("$buildDir/reports")
+    outputName = 'bom'
+    outputFormat = 'json'
+    includeLicenseText = false
+}
+
 jar {
     archiveFileName = 'lucee-coverage.jar'
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
@@ -86,11 +98,12 @@ task agentJar(type: com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar) 
 
 // What a project downloads: the bundle, the config that turns it on, the scripts and the CFML components.
 task dist(type: Zip) {
-    dependsOn jar, agentJar
+    dependsOn jar, agentJar, cyclonedxBom
     archiveFileName = "lucee-coverage-${version}.zip"
     destinationDirectory = file("${buildDir}/distributions")
     from(jar.archiveFile)
     from(agentJar.archiveFile)
+    from("${buildDir}/reports/bom.json") { rename { 'lucee-coverage-sbom.cdx.json' } }
     from('lucee-config.json')
     from('bin') { into 'bin' }
     from('cfml') { into 'cfml' }
