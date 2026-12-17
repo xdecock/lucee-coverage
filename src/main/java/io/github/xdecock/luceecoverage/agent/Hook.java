@@ -140,8 +140,40 @@ public final class Hook {
     /** The recorder for one request: a proxy of {@code lucee.runtime.engine.ExecutionLog}. */
     public static Object log(Object pageContext, Object classLoader) {
         ClassLoader loader = (ClassLoader) classLoader;
-        Reflection r = REFLECTION.computeIfAbsent(loader, Reflection::new);
-        return Proxy.newProxyInstance(loader, new Class<?>[] {r.executionLog}, new Log(pageContext, r));
+        try {
+            Reflection r = REFLECTION.computeIfAbsent(loader, Reflection::new);
+            return Proxy.newProxyInstance(loader, new Class<?>[] {r.executionLog}, new Log(pageContext, r));
+        } catch (RuntimeException | LinkageError e) {
+            // A Lucee that this agent does not understand: the requests must go on, only without coverage.
+            if (!LOG_FAILURE_REPORTED.getAndSet(true)) {
+                System.err.println("lucee-coverage agent: cannot record, this Lucee is not supported: " + e);
+            }
+            return noLog(loader, e);
+        }
+    }
+
+    private static final java.util.concurrent.atomic.AtomicBoolean LOG_FAILURE_REPORTED =
+        new java.util.concurrent.atomic.AtomicBoolean();
+
+    /** An execution log that records nothing; when even Lucee's interface cannot be loaded there is nothing to build it on. */
+    private static Object noLog(ClassLoader loader, Throwable cause) {
+        try {
+            Class<?> log = loader.loadClass("lucee.runtime.engine.ExecutionLog");
+            return Proxy.newProxyInstance(loader, new Class<?>[] {log}, (proxy, method, args) -> {
+                switch (method.getName()) {
+                    case "hashCode":
+                        return System.identityHashCode(proxy);
+                    case "equals":
+                        return proxy == args[0];
+                    case "toString":
+                        return "lucee-coverage agent execution log (disabled)";
+                    default:
+                        return null;
+                }
+            });
+        } catch (ReflectiveOperationException | LinkageError e) {
+            throw cause instanceof RuntimeException ? (RuntimeException) cause : new IllegalStateException(cause);
+        }
     }
 
     private static final int MAX_LOOKUPS = 3;

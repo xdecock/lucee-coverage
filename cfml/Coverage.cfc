@@ -198,7 +198,7 @@ component {
         var skipped = [];
         var seen = {};
 
-        for (var file in directoryList(variables.root & variables.source, true, "path", "*.cf?")) {
+        for (var file in directoryList(variables.root & variables.source, true, "path", function(path) { return reFindNoCase("\.(cfm|cfml|cfc|cfs)$", path) > 0; })) {
             var path = normalize(createObject("java", "java.io.File").init(file).getCanonicalPath());
             var relative = replace(path, variables.root, "");
             // The canonical path keeps a file once when the folder is also reachable through a symlink.
