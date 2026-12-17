@@ -1,4 +1,4 @@
-# build -> integration. Called by release.yml with a version; on its own it builds a 0.0.0-<sha> zip and tests it,
+# build -> integration, and the branch coverage checks. Called by release.yml with a version; on its own it builds a 0.0.0-<sha> zip and tests it,
 # so what is tested is what a release would ship.
 name: CI
 
@@ -86,3 +86,31 @@ jobs:
         with:
           name: integration-out-${{ matrix.mode }}-${{ matrix.engine }}
           path: test/out/
+
+  # Branch coverage (cfml/Decisions.cfc and Branches.cfc) on the fixtures of test/branches: the decisions the finder
+  # lists, their arm counts and the reports must be the expected files. It needs a Lucee 7.1 (the AST parse).
+  branches:
+    needs: build
+    runs-on: ubuntu-latest
+    name: branch coverage (Lucee 7.1)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: lucee-coverage-${{ needs.build.outputs.version }}
+          path: build
+      - run: bash test/branches/run.sh
+
+  # The same fixtures recorded on every engine, then analysed on Lucee 7.1: the figures must not depend on the engine
+  # that recorded them (offsets, the script-component shift, closures).
+  branches-engines:
+    needs: build
+    runs-on: ubuntu-latest
+    name: branch coverage (every engine)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: lucee-coverage-${{ needs.build.outputs.version }}
+          path: build
+      - run: bash test/branches/engines.sh
