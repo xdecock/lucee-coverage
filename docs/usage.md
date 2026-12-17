@@ -192,8 +192,9 @@ coverage.write(result.files, result.skipped, outputDir, true, false, unanalysed)
 
 ## Safety
 
-- **Test runs, not production.** Every statement calls the recorder while the bundle or the agent is installed, and every page is compiled with
-  the log calls. Nothing listens on a port or sends anything, but the cost is real.
+- **Test runs, not production.** Every statement of an instrumented page calls the recorder, and an instrumented page is compiled with the log
+  calls: with the bundle that is every page, with the agent every page the `include`/`exclude` options leave in (see [the agent](agent.md#only-instrument-your-own-code)).
+  Nothing listens on a port or sends anything, but the cost is real.
 - **`outputDir`, `root`, `source`, `include` and `exclude` are for your test harness.** `report()` creates and overwrites files in
   `outputDir`: never pass it, or `root`, a value that comes from a request (the fixtures under `test/` read `url.outputDir` because they
   run on a throwaway CI server, do not copy that).
