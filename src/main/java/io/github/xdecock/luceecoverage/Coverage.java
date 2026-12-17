@@ -140,8 +140,11 @@ public final class Coverage {
                 int end = source.indexOf("*/", i + 2);
                 i = end < 0 ? n : end + 2;
             } else if (source.startsWith("//", i)) {
-                int end = source.indexOf('\n', i);
-                i = end < 0 ? n : end + 1;
+                // a line ends at a line feed, a carriage return or both: a file with old Mac line ends is one
+                i += 2;
+                while (i < n && source.charAt(i) != '\n' && source.charAt(i) != '\r') {
+                    i++;
+                }
             } else if (source.startsWith("<!---", i)) {
                 i = endOfCfmlComment(source, i);
             } else {

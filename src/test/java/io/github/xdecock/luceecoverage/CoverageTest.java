@@ -168,6 +168,10 @@ class CoverageTest {
         assertTrue(Coverage.isScriptComponent("A.cfc", "// only a comment"));
         assertTrue(Coverage.isScriptComponent("A.cfc", "<!--- never closed <cfcomponent>"));
         assertTrue(Coverage.isScriptComponent("A.cfc", ""));
+        // a line comment ends at any kind of line end, so a tag component after it is still seen
+        assertFalse(Coverage.isScriptComponent("A.cfc", "// note\r<cfcomponent>"));
+        assertFalse(Coverage.isScriptComponent("A.cfc", "// note\r\n<cfcomponent>"));
+        assertFalse(Coverage.isScriptComponent("A.cfc", "// note\n<cfcomponent>"));
         assertFalse(Coverage.isScriptComponent("A.cfm", "component {}"));
         assertFalse(Coverage.isScriptComponent("A.cfc", "<cfinterface>"));
     }
