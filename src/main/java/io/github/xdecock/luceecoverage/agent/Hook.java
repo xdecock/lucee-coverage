@@ -170,7 +170,7 @@ public final class Hook {
             }
             String id = (String) args[1];
             Recorder.State state = Recorder.state();
-            LongAdder counter = state.site(source, id);
+            LongAdder counter = state.site(source, id, (Integer) args[0]);
             if (counter != null) {
                 counter.increment();
                 return;
@@ -203,7 +203,7 @@ public final class Hook {
                 }
                 if (current != null && current != page) {
                     LongAdder counter = state.counter(page, position);
-                    state.cache(source, id, counter);
+                    state.cache(source, id, position, counter);
                     counter.increment();
                     return;
                 }
@@ -216,7 +216,7 @@ public final class Hook {
             }
             LongAdder counter = state.counter(path, position);
             if (known) {
-                state.cache(source, id, counter);
+                state.cache(source, id, position, counter);
             }
             counter.increment();
         }

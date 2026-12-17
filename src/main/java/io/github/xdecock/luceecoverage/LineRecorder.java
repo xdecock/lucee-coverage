@@ -41,7 +41,7 @@ public class LineRecorder implements ExecutionLog {
             return;
         }
         Recorder.State state = Recorder.state();
-        LongAdder counter = state.site(source, id);
+        LongAdder counter = state.site(source, id, position);
         if (counter != null) {
             counter.increment();
             return;
@@ -74,7 +74,7 @@ public class LineRecorder implements ExecutionLog {
             }
             if (current != null && current != page) {
                 LongAdder counter = state.counter(page, position);
-                state.cache(source, id, counter);
+                state.cache(source, id, position, counter);
                 counter.increment();
                 return;
             }
@@ -82,7 +82,7 @@ public class LineRecorder implements ExecutionLog {
         }
         LongAdder counter = state.counter(PATHS.computeIfAbsent(source, s -> Recorder.canonical(s.getDisplayPath())), position);
         if (known) {
-            state.cache(source, id, counter);
+            state.cache(source, id, position, counter);
         }
         counter.increment();
     }
