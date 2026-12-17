@@ -1,7 +1,8 @@
 package io.github.xdecock.luceecoverage;
 
+import java.util.Collections;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.WeakHashMap;
 import java.util.concurrent.atomic.LongAdder;
 
 import lucee.runtime.Page;
@@ -15,9 +16,14 @@ import lucee.runtime.engine.ExecutionLog;
  */
 public class LineRecorder implements ExecutionLog {
 
-    private static final Map<PageSource, String> PATHS = new ConcurrentHashMap<>();
+    /** Weak: a page source Lucee drops (a recompiled page) must not be kept alive by what is remembered about it. */
+    private static final Map<PageSource, String> PATHS = Collections.synchronizedMap(new WeakHashMap<>());
 
-    private static final Map<PageSource, Class<?>> PAGE_CLASSES = new ConcurrentHashMap<>();
+    private static final Map<PageSource, Class<?>> PAGE_CLASSES = Collections.synchronizedMap(new WeakHashMap<>());
+
+    /** Failed lookups of a page's class; after {@link #MAX_LOOKUPS} the statement is recorded by path and remembered. */
+    private static final Map<PageSource, Integer> FAILED_LOOKUPS = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final int MAX_LOOKUPS = 3;
     private static final StackWalker PAGE_WALKER = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
 
     private PageContext pc;
@@ -69,7 +75,8 @@ public class LineRecorder implements ExecutionLog {
                         PAGE_CLASSES.put(source, current);
                     }
                 } catch (Exception e) {
-                    // Not remembered: this hit is recorded by path below and the next one tries again.
+                    // Not remembered: this hit is recorded by path below and the next one tries again, a few times.
+                    FAILED_LOOKUPS.merge(source, 1, Integer::sum);
                 }
             }
             if (current != null && current != page) {
@@ -78,7 +85,7 @@ public class LineRecorder implements ExecutionLog {
                 counter.increment();
                 return;
             }
-            known = current != null;
+            known = current != null || FAILED_LOOKUPS.getOrDefault(source, 0) >= MAX_LOOKUPS;
         }
         LongAdder counter = state.counter(PATHS.computeIfAbsent(source, s -> Recorder.canonical(s.getDisplayPath())), position);
         if (known) {

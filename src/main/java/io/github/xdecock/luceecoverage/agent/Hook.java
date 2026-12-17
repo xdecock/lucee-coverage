@@ -144,6 +144,8 @@ public final class Hook {
         return Proxy.newProxyInstance(loader, new Class<?>[] {r.executionLog}, new Log(pageContext, r));
     }
 
+    private static final int MAX_LOOKUPS = 3;
+
     private static final class Reflection {
         final Class<?> executionLog;
         final Class<?> pageBase;
@@ -151,9 +153,11 @@ public final class Hook {
         final Method displayPath;
         final Method loadPage;
         final Class<?> pageContextClass;
-        final Map<Object, String> paths = new ConcurrentHashMap<>();
+        final Map<Object, String> paths = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+        /** page source -> failed lookups of its class; after {@link #MAX_LOOKUPS} it is recorded by path and remembered */
+        final Map<Object, Integer> failedLookups = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
         /** page source -> class of its compiled page; only a class that was found is stored, a failed lookup is retried */
-        final Map<Object, Class<?>> pageClasses = new ConcurrentHashMap<>();
+        final Map<Object, Class<?>> pageClasses = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
         Reflection(ClassLoader loader) {
             try {
@@ -216,7 +220,8 @@ public final class Hook {
                             r.pageClasses.put(source, current);
                         }
                     } catch (ReflectiveOperationException | RuntimeException e) {
-                        // Not remembered: this hit is recorded by path below and the next one tries again.
+                        // Not remembered: this hit is recorded by path below and the next one tries again, a few times.
+                        r.failedLookups.merge(source, 1, Integer::sum);
                     }
                 }
                 if (current != null && current != page) {
@@ -225,7 +230,7 @@ public final class Hook {
                     counter.increment();
                     return;
                 }
-                known = current != null;
+                known = current != null || r.failedLookups.getOrDefault(source, 0) >= MAX_LOOKUPS;
             }
             String path = r.paths.get(source);
             if (path == null) {
