@@ -13,14 +13,24 @@ component {
      * @source     the folder under root that holds the templates
      * @include    folders under root to measure, with a trailing slash (default: the source folder)
      * @exclude    folders under root to leave out, with a trailing slash (vendored code, for one)
+     * @level      "line" (the default) reports line coverage; "full" adds branch coverage (the decisions whose arms ran), which
+     *             parses every source at report time and needs Lucee 7.0.0.296 or later. Recording is the same at both levels.
      */
     function init(
         required string root,
         required string mapping,
         string source = "src",
         array include = [],
-        array exclude = []
+        array exclude = [],
+        string level = "line"
     ) {
+        if (!listFindNoCase("line,full", arguments.level)) {
+            throw(type = "lucee.coverage.level", message = 'level must be "line" or "full", not "' & arguments.level & '"');
+        }
+        variables.level = lcase(arguments.level);
+        if (variables.level == "full") {
+            requireParser(); // at the start, not after a whole run has been recorded
+        }
         variables.root = normalize(createObject("java", "java.io.File").init(arguments.root).getCanonicalPath()) & "/";
         variables.source = reReplace(normalize(arguments.source), "^/|/$", "", "all");
         variables.mapping = arguments.mapping;
@@ -39,7 +49,9 @@ component {
      * Stops recording, measures every template of the included folders and writes the reports (standalone use, without TestBox).
      * @return struct: files, executable, covered, percent, skipped (templates that could not be measured)
      */
-    struct function report(required string outputDir, boolean withOffsets = false, boolean withBranches = false) {
+    struct function report(required string outputDir, boolean withOffsets = false, boolean withBranches) {
+        // Branch figures follow the level given to init(), unless this call says otherwise.
+        arguments.withBranches = arguments.withBranches ?: (variables.level == "full");
         if (arguments.withBranches) {
             requireParser(); // before stopping: a report that cannot be written must not end the recording
         }

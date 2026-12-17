@@ -29,6 +29,19 @@ if ((url.mode ?: "") == "unit") {
     writeOutput("all unanalysed, branch-rate of the root: " & reMatch('branch-rate="[^"]*" lines-covered', xml)[1] & chr(10));
     writeOutput(fileRead(out & "/summary.txt"));
     directoryDelete(out, true);
+    // the level given to init() decides whether report() writes branch figures; a call can still say otherwise
+    for (variant in [{level: "line"}, {level: "full"}, {level: "line", withBranches: true}, {level: "full", withBranches: false}]) {
+        leveled = new luceecoverage.Coverage(root = root, mapping = "/fixture", source = "src", level = variant.level);
+        out = getTempDirectory() & "branches-" & createUUID();
+        if (structKeyExists(variant, "withBranches")) { leveled.report(out, false, variant.withBranches); } else { leveled.report(out); }
+        writeOutput("level " & variant.level & (structKeyExists(variant, "withBranches") ? ", withBranches " & variant.withBranches : "") & ": branches in summary.txt " & (findNoCase("Branch coverage", fileRead(out & "/summary.txt")) > 0) & chr(10));
+        directoryDelete(out, true);
+    }
+    try {
+        new luceecoverage.Coverage(root = root, mapping = "/fixture", source = "src", level = "nope");
+    } catch (any e) {
+        writeOutput("level nope: " & e.type & ": " & e.message & chr(10));
+    }
     abort;
 }
 if (listFindNoCase("report,plain", url.mode ?: "")) {
