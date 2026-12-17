@@ -107,7 +107,7 @@ Found by running the same fixture app on every engine (see [CONTRIBUTING.md](../
   `call()` method nears the JVM's 64 KB limit stops compiling ("Method too large"). `Coverage.cfc` lists it as
   `SKIPPED` in `summary.txt` and carries on; the fix is to split the template into includes. One caveat when splitting:
   `<cfimport>` is per template, so every include that uses an imported tag prefix needs its own.
-- **Line coverage only.** No branch coverage.
+- **Line coverage by default.** Branch coverage is opt-in (`level = "full"`) and counts decisions (one `if (a && b)` is one decision), not the parts of an expression (`a && b`, `a ? b : c`); the [design](branch-coverage-design.md#limits) lists what is not a decision. It needs Lucee 7.0.0.296+ to parse the sources; recording works on every engine. See [usage](usage.md#branch-coverage).
 - **Memory.** The recording is a map in the JVM; it grows with the number of distinct statements executed, not with the
   number of requests.
 - **Overhead.** Every statement calls the recorder when recording. Use it in test runs, not in production.
