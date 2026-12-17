@@ -1,0 +1,75 @@
+package io.github.xdecock.luceecoverage;
+
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+
+/**
+ * Compiled pages for the tests: a class whose method calls {@code exeLogStart(offset, id)} before every statement, the way
+ * Lucee compiles a page while the execution log is on. The class is defined by a loader that can also give back its bytes,
+ * which is what {@link ExecutableLines} reads.
+ */
+final class PageClasses {
+
+    private PageClasses() {
+    }
+
+    static final class Loader extends ClassLoader {
+        private final String name;
+        private final byte[] bytes;
+
+        Loader(String name, byte[] bytes) {
+            super(PageClasses.class.getClassLoader());
+            this.name = name;
+            this.bytes = bytes;
+        }
+
+        Class<?> define() {
+            return defineClass(name, bytes, 0, bytes.length);
+        }
+
+        @Override
+        public InputStream getResourceAsStream(String resource) {
+            return resource.equals(name.replace('.', '/') + ".class") ? new ByteArrayInputStream(bytes) : super.getResourceAsStream(resource);
+        }
+    }
+
+    /** A page that logs these offsets, each pushed with the instruction a compiler would choose for its size. */
+    static Class<?> page(String name, int... offsets) {
+        return new Loader(name, bytes(name, offsets)).define();
+    }
+
+    static byte[] bytes(String name, int... offsets) {
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V11, Opcodes.ACC_PUBLIC, name.replace('.', '/'), null, "java/lang/Object", null);
+        MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "run", "(Llucee/runtime/PageContext;)V", null, null);
+        mv.visitCode();
+        int id = 0;
+        for (int offset : offsets) {
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            push(mv, offset);
+            mv.visitLdcInsn("id" + id++);
+            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "lucee/runtime/PageContext", "exeLogStart", "(ILjava/lang/String;)V", false);
+        }
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    static void push(MethodVisitor mv, int value) {
+        if (value >= -1 && value <= 5) {
+            mv.visitInsn(Opcodes.ICONST_0 + value);
+        } else if (value >= Byte.MIN_VALUE && value <= Byte.MAX_VALUE) {
+            mv.visitIntInsn(Opcodes.BIPUSH, value);
+        } else if (value >= Short.MIN_VALUE && value <= Short.MAX_VALUE) {
+            mv.visitIntInsn(Opcodes.SIPUSH, value);
+        } else {
+            mv.visitLdcInsn(value);
+        }
+    }
+}

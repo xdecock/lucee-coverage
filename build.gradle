@@ -3,6 +3,7 @@
 //  - lucee-coverage-agent.jar: the same recorder as a -javaagent, which needs no Lucee configuration.
 plugins {
     id 'java'
+    id 'jacoco'
     id 'com.github.johnrengelman.shadow' version '7.1.2'
 }
 
@@ -26,6 +27,7 @@ dependencies {
     compileOnly 'javax.servlet.jsp:javax.servlet.jsp-api:2.3.3'
 
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.0'
+    testImplementation 'org.ow2.asm:asm:9.7'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.0'
 }
 
@@ -36,6 +38,16 @@ java {
 
 test {
     useJUnitPlatform()
+    finalizedBy jacocoTestReport
+}
+
+// build/reports/jacoco/test/html/index.html: what the unit tests cover. LineRecorder (Lucee types) and Agent (a live JVM) are
+// covered by the integration tests on real engines instead: see test/integration.sh.
+jacocoTestReport {
+    reports {
+        xml.required = true
+        html.required = true
+    }
 }
 
 jar {
