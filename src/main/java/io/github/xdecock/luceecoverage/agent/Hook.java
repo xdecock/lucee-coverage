@@ -41,9 +41,15 @@ public final class Hook {
             Reflection r = REFLECTION.computeIfAbsent((ClassLoader) classLoader, Reflection::new);
             return FILTER.accepts(Recorder.canonical((String) r.displayPath.invoke(pageSource)));
         } catch (Throwable t) {
+            if (!FILTER_FAILURE_REPORTED.getAndSet(true)) {
+                System.err.println("lucee-coverage agent: the include/exclude filter failed, every page is instrumented: " + t);
+            }
             return Boolean.TRUE;
         }
     }
+
+    private static final java.util.concurrent.atomic.AtomicBoolean FILTER_FAILURE_REPORTED =
+        new java.util.concurrent.atomic.AtomicBoolean();
 
     /** Folders to instrument (all when none) and folders to leave out of them, as absolute paths. */
     static final class Filter {
@@ -61,21 +67,33 @@ public final class Hook {
             java.util.List<String> exclude = new java.util.ArrayList<>();
             if (args != null) {
                 for (String option : args.split(",")) {
+                    if (option.trim().isEmpty()) {
+                        continue;
+                    }
                     int eq = option.indexOf('=');
                     if (eq < 0) {
+                        warn("ignored option without '=': " + option.trim());
                         continue;
                     }
                     String key = option.substring(0, eq).trim();
+                    if (!key.equals("include") && !key.equals("exclude")) {
+                        warn("ignored unknown option '" + key + "' (expected include or exclude)");
+                        continue;
+                    }
                     for (String path : option.substring(eq + 1).split(";")) {
                         if (path.trim().isEmpty()) {
                             continue;
                         }
                         String folder = Recorder.canonical(path.trim()).replace('\\', '/');
-                        (key.equals("include") ? include : key.equals("exclude") ? exclude : new java.util.ArrayList<String>()).add(folder);
+                        (key.equals("include") ? include : exclude).add(folder);
                     }
                 }
             }
             return new Filter(include.toArray(new String[0]), exclude.toArray(new String[0]));
+        }
+
+        private static void warn(String message) {
+            System.err.println("lucee-coverage agent: " + message);
         }
 
         boolean isEmpty() {
