@@ -43,6 +43,74 @@ component {
 
     function begin() {
         variables.java.start();
+        if (variables.level == "full") {
+            startPreparation();
+        }
+    }
+
+    /**
+     * What the branch analysis can do before the run is over, in a thread of its own while the tests run: load every page and
+     * parse its source for the decisions (the slow part, about 40 ms a file on Lucee 7.1). Both depend on the sources, not on
+     * what ran; only counting the arms needs the hits, and that is quick. analyzeBranches() waits for the thread and uses
+     * what it found, and parses itself a file the thread did not reach or whose statements are not the same any more.
+     */
+    private void function startPreparation() {
+        variables.prepared = structNew("synchronized");
+        variables.preparation = "luceecoverage-" & createUUID();
+        var worker = this;
+        var into = variables.prepared;
+        var threadName = variables.preparation;
+        thread name=threadName action="run" worker=worker into=into {
+            try {
+                attributes.worker.prepareBranches(attributes.into);
+            } catch (any e) {
+                // analyzeBranches() parses what is missing and reports what it cannot parse
+            }
+        }
+    }
+
+    /**
+     * Parses the decisions of every measured file into {@code into} (path -> {statements, stamp, decisions}). begin() runs it in a
+     * thread at the "full" level; it is public for that thread and for a caller that wants to run it itself.
+     */
+    void function prepareBranches(struct into) {
+        requireParser();
+        if (isNull(arguments.into)) {
+            variables.prepared = variables.prepared ?: structNew("synchronized");
+            arguments.into = variables.prepared;
+        }
+        var finder = new Decisions();
+        for (var file in measure().files) {
+            try {
+                // The stamp is read before the parse: a file edited during it is parsed again later rather than trusted.
+                var stamp = sourceStamp(file.path);
+                arguments.into[file.path] = {"statements": structKeyList(file.offsets), "stamp": stamp, "decisions": finder.find(file.path, file.offsets)};
+            } catch (any e) {
+                // analyzeBranches() runs into the same error and reports it
+            }
+        }
+    }
+
+    /**
+     * Identifies the version of a source file that was parsed. The statement offsets alone cannot: an edit that keeps them
+     * (a changed brace, a comment traded for whitespace) leaves the decisions different.
+     */
+    private string function sourceStamp(required string path) {
+        var info = getFileInfo(arguments.path);
+        return info.lastModified.getTime() & ":" & info.size;
+    }
+
+    /** How many files the preparation has parsed so far. */
+    numeric function preparedFiles() {
+        return structKeyExists(variables, "prepared") ? structCount(variables.prepared) : 0;
+    }
+
+    private void function awaitPreparation() {
+        if (structKeyExists(variables, "preparation")) {
+            var name = variables.preparation;
+            structDelete(variables, "preparation");
+            thread action="join" name=name;
+        }
     }
 
     /**
@@ -77,6 +145,7 @@ component {
      */
     array function analyzeBranches(required array measured) {
         requireParser();
+        awaitPreparation();
         var finder = new Decisions();
         var counter = new Branches();
         var unanalysed = [];
@@ -86,7 +155,9 @@ component {
                 continue;
             }
             try {
-                var decisions = counter.count(finder.find(file.path, file.offsets), file.offsets);
+                var found = structKeyExists(variables, "prepared") ? variables.prepared[file.path] ?: "" : "";
+                var parsed = isStruct(found) && found.statements == structKeyList(file.offsets) && found.stamp == sourceStamp(file.path) ? found.decisions : finder.find(file.path, file.offsets);
+                var decisions = counter.count(parsed, file.offsets);
             } catch (any e) {
                 unanalysed.append({"file": file.file, "reason": left(e.message, 160)});
                 continue;

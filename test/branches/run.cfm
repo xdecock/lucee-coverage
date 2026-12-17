@@ -2,7 +2,8 @@
 // Runs the fixtures with the recorder on, then lists the decisions the finder sees in each of them (see run.sh).
 header name="Content-Type" value="text/plain";
 root = expandPath("/");
-coverage = new luceecoverage.Coverage(root = root, mapping = "/fixture", source = "src");
+// mode prepared: the "full" level, whose begin() parses the sources in a thread while the fixtures run.
+coverage = new luceecoverage.Coverage(root = root, mapping = "/fixture", source = "src", level = (url.mode ?: "") == "prepared" ? "full" : "line");
 coverage.begin();
 c = new fixture.Calc();  c.sign(5); c.sign(5); c.sign(-3);
 m = new fixture.Mix();   m.run("a", 2); m.run("b", 3); m.run("a", 1);
@@ -44,13 +45,15 @@ if ((url.mode ?: "") == "unit") {
     }
     abort;
 }
-if (listFindNoCase("report,plain", url.mode ?: "")) {
+if (listFindNoCase("report,plain,prepared", url.mode ?: "")) {
     // The reports with branch figures (mode report) or without (plain: they must be what they were before branches existed).
     // The timestamp and the folder of this checkout are masked.
     out = getTempDirectory() & "branches-" & createUUID();
     // The order of the classes in cobertura.xml is the order of the files: by name, not the one of the file system.
     measured.files = measured.files.sort(function(a, b) { return compare(a.file, b.file); });
-    unanalysed = url.mode == "report" ? coverage.analyzeBranches(measured.files) : [];
+    unanalysed = url.mode != "plain" ? coverage.analyzeBranches(measured.files) : [];
+    // prepared: the thread parsed every file, and the report is the one of mode report
+    if (url.mode == "prepared") writeOutput("prepared files: " & coverage.preparedFiles() & " of " & arrayLen(measured.files) & chr(10));
     coverage.write(measured.files, measured.skipped, out, true, false, unanalysed);
     for (name in ["cobertura.xml", "summary.txt", "index.html"]) {
         text = fileRead(out & "/" & name);

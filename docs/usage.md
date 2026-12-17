@@ -156,8 +156,11 @@ branch figures. Recording is the same at both, so the level only decides what `r
 coverage = new luceecoverage.Coverage(root = root, mapping = "/root", source = "src", level = "full");
 ```
 
-`full` parses every source when the report is written (about 40 ms per file on Lucee 7.1, several times the cost of the line
-report), so keep `line` where that time matters. `init()` throws `lucee.coverage.branches` on an engine older than 7.0.0.296
+`full` parses every source (about 40 ms per file on Lucee 7.1, several times the cost of the line report). `begin()` starts a
+thread that loads the pages and parses them while the tests run, and `report()` (or `analyzeBranches()`) waits for it and only counts the
+arms of each decision, which is quick: on TestBox's `system/` folder (90 files) the analysis after a 10 second run took 27 to 65 ms instead of
+3.8 s. A file the thread did not reach, or whose statements changed, is parsed at report time. Without time between `begin()` and
+`report()` there is nothing to hide the parse behind, and it costs what it did. Keep `line` where the report time matters. `init()` throws `lucee.coverage.branches` on an engine older than 7.0.0.296
 rather than letting the run record and fail afterwards. `report(outputDir, withOffsets, withBranches)` follows the level unless the call
 passes `withBranches` itself.
 
