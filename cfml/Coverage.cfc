@@ -70,7 +70,7 @@ component {
     }
 
     /**
-     * Parses the decisions of every measured file into {@code into} (path -> {statements, decisions}). begin() runs it in a
+     * Parses the decisions of every measured file into {@code into} (path -> {statements, stamp, decisions}). begin() runs it in a
      * thread at the "full" level; it is public for that thread and for a caller that wants to run it itself.
      */
     void function prepareBranches(struct into) {
@@ -82,11 +82,22 @@ component {
         var finder = new Decisions();
         for (var file in measure().files) {
             try {
-                arguments.into[file.path] = {"statements": structKeyList(file.offsets), "decisions": finder.find(file.path, file.offsets)};
+                // The stamp is read before the parse: a file edited during it is parsed again later rather than trusted.
+                var stamp = sourceStamp(file.path);
+                arguments.into[file.path] = {"statements": structKeyList(file.offsets), "stamp": stamp, "decisions": finder.find(file.path, file.offsets)};
             } catch (any e) {
                 // analyzeBranches() runs into the same error and reports it
             }
         }
+    }
+
+    /**
+     * Identifies the version of a source file that was parsed. The statement offsets alone cannot: an edit that keeps them
+     * (a changed brace, a comment traded for whitespace) leaves the decisions different.
+     */
+    private string function sourceStamp(required string path) {
+        var info = getFileInfo(arguments.path);
+        return info.lastModified.getTime() & ":" & info.size;
     }
 
     /** How many files the preparation has parsed so far. */
@@ -145,7 +156,7 @@ component {
             }
             try {
                 var found = structKeyExists(variables, "prepared") ? variables.prepared[file.path] ?: "" : "";
-                var parsed = isStruct(found) && found.statements == structKeyList(file.offsets) ? found.decisions : finder.find(file.path, file.offsets);
+                var parsed = isStruct(found) && found.statements == structKeyList(file.offsets) && found.stamp == sourceStamp(file.path) ? found.decisions : finder.find(file.path, file.offsets);
                 var decisions = counter.count(parsed, file.offsets);
             } catch (any e) {
                 unanalysed.append({"file": file.file, "reason": left(e.message, 160)});
