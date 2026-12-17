@@ -4,7 +4,7 @@
 
 ```sh
 docker run --rm --user $(id -u):$(id -g) -e GRADLE_USER_HOME=/tmp/gradle -v "$PWD":/w -w /w \
-  gradle:7.2.0-jdk11 gradle --no-daemon dist -Pversion=0.0.0-local
+  gradle:7.6.4-jdk11 gradle --no-daemon dist -Pversion=0.0.0-local
 ```
 
 gives `build/distributions/lucee-coverage-0.0.0-local.zip` (and the bundle and the agent in `build/libs/`). Java 11, no dependency to
