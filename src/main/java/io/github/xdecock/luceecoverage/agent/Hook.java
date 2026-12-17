@@ -143,7 +143,7 @@ public final class Hook {
         try {
             Reflection r = REFLECTION.computeIfAbsent(loader, Reflection::new);
             return Proxy.newProxyInstance(loader, new Class<?>[] {r.executionLog}, new Log(pageContext, r));
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | LinkageError e) {
             // A Lucee that this agent does not understand: the requests must go on, only without coverage.
             if (!LOG_FAILURE_REPORTED.getAndSet(true)) {
                 System.err.println("lucee-coverage agent: cannot record, this Lucee is not supported: " + e);
@@ -156,7 +156,7 @@ public final class Hook {
         new java.util.concurrent.atomic.AtomicBoolean();
 
     /** An execution log that records nothing; when even Lucee's interface cannot be loaded there is nothing to build it on. */
-    private static Object noLog(ClassLoader loader, RuntimeException cause) {
+    private static Object noLog(ClassLoader loader, Throwable cause) {
         try {
             Class<?> log = loader.loadClass("lucee.runtime.engine.ExecutionLog");
             return Proxy.newProxyInstance(loader, new Class<?>[] {log}, (proxy, method, args) -> {
@@ -171,8 +171,8 @@ public final class Hook {
                         return null;
                 }
             });
-        } catch (ReflectiveOperationException e) {
-            throw cause;
+        } catch (ReflectiveOperationException | LinkageError e) {
+            throw cause instanceof RuntimeException ? (RuntimeException) cause : new IllegalStateException(cause);
         }
     }
 

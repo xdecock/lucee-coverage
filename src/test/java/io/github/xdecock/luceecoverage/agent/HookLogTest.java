@@ -111,6 +111,24 @@ class HookLogTest {
     }
 
     @Test
+    void aLinkageErrorWhileReflectingOnLuceeAlsoGetsTheLogThatRecordsNothing() {
+        ClassLoader broken = new ClassLoader(loader) {
+            @Override
+            protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                if (name.equals("lucee.runtime.PageSource")) {
+                    throw new NoClassDefFoundError(name);
+                }
+                return super.loadClass(name, resolve);
+            }
+        };
+
+        Object log = Hook.log(new PageContext(null), broken);
+
+        assertTrue(log instanceof ExecutionLog);
+        ((ExecutionLog) log).start(1, "a");
+    }
+
+    @Test
     void theLogIsAProxyOfLuceesInterface() {
         Object log = Hook.log(new PageContext(null), loader);
 
