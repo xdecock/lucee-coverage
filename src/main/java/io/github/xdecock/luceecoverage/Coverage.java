@@ -7,7 +7,6 @@ import java.util.Arrays;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.LongAdder;
-import java.util.regex.Pattern;
 
 /** Entry point for the CFML side: createObject("java", "io.github.xdecock.luceecoverage.Coverage"). */
 public final class Coverage {
@@ -120,11 +119,58 @@ public final class Coverage {
         return out;
     }
 
-    private static boolean isScriptComponent(String path, String source) {
-        return path.toLowerCase().endsWith(".cfc") && !TAG_COMPONENT.matcher(source).find();
+    /**
+     * A component written in script: its first significant character is not the start of a tag. Whitespace and comments before it
+     * do not count (a docblock, a {@code <!--- --->} comment), and what the file says further down does not matter: a script
+     * component may well mention {@code <cfcomponent>} in a string or a comment.
+     */
+    static boolean isScriptComponent(String path, String source) {
+        return path.toLowerCase().endsWith(".cfc") && firstSignificant(source) != '<';
     }
 
-    private static final Pattern TAG_COMPONENT = Pattern.compile("<cf(component|interface)\\b", Pattern.CASE_INSENSITIVE);
+    /** The first character that is neither whitespace nor part of a comment, or 0 when there is none. */
+    private static char firstSignificant(String source) {
+        int i = source.startsWith("\uFEFF") ? 1 : 0;
+        int n = source.length();
+        while (i < n) {
+            char c = source.charAt(i);
+            if (Character.isWhitespace(c)) {
+                i++;
+            } else if (source.startsWith("/*", i)) {
+                int end = source.indexOf("*/", i + 2);
+                i = end < 0 ? n : end + 2;
+            } else if (source.startsWith("//", i)) {
+                int end = source.indexOf('\n', i);
+                i = end < 0 ? n : end + 1;
+            } else if (source.startsWith("<!---", i)) {
+                i = endOfCfmlComment(source, i);
+            } else {
+                return c;
+            }
+        }
+        return 0;
+    }
+
+    /** CFML comments nest: {@code <!--- a <!--- b ---> c --->} is one comment. */
+    private static int endOfCfmlComment(String source, int start) {
+        int depth = 0;
+        int i = start;
+        while (i < source.length()) {
+            if (source.startsWith("<!---", i)) {
+                depth++;
+                i += 5;
+            } else if (source.startsWith("--->", i)) {
+                depth--;
+                i += 4;
+                if (depth == 0) {
+                    return i;
+                }
+            } else {
+                i++;
+            }
+        }
+        return source.length();
+    }
 
     private static int lineOf(int[] lineStarts, int offset) {
         int index = Arrays.binarySearch(lineStarts, offset);

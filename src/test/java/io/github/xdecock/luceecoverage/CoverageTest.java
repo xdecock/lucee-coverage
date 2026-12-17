@@ -145,4 +145,30 @@ class CoverageTest {
 
         org.junit.jupiter.api.Assertions.assertThrows(Exception.class, () -> Coverage.lineHits(page, new File(dir, "none.cfm").getPath()));
     }
+
+    @Test
+    void aScriptComponentThatMentionsATagComponentIsStillAScriptComponent() throws Exception {
+        String mentions = source("M.cfc", "/** Turns <cfcomponent> files into script. */\ncomponent {\n  // was <cfcomponent> once\n  function f() { return \"<cfcomponent>\"; }\n}\n");
+        Class<?> page = PageClasses.page("pages.Mentions", 60);
+
+        assertEquals(Map.of(50, 0L), Coverage.offsetHits(page, mentions, 10));
+    }
+
+    @Test
+    void commentsAndWhitespaceBeforeTheFirstTagDoNotMakeATagComponentAScriptOne() throws Exception {
+        String tag = source("C.cfc", "\uFEFF\n  <!--- a <!--- nested ---> comment --->\n<cfsetting enablecfoutputonly=\"true\">\n<cfcomponent>\n</cfcomponent>\n");
+        Class<?> page = PageClasses.page("pages.TagWithComments", 60);
+
+        assertEquals(Map.of(60, 0L), Coverage.offsetHits(page, tag, 10));
+    }
+
+    @Test
+    void anUnclosedCommentLeavesNothingToLookAt() {
+        assertTrue(Coverage.isScriptComponent("A.cfc", "/* never closed <cfcomponent>"));
+        assertTrue(Coverage.isScriptComponent("A.cfc", "// only a comment"));
+        assertTrue(Coverage.isScriptComponent("A.cfc", "<!--- never closed <cfcomponent>"));
+        assertTrue(Coverage.isScriptComponent("A.cfc", ""));
+        assertFalse(Coverage.isScriptComponent("A.cfm", "component {}"));
+        assertFalse(Coverage.isScriptComponent("A.cfc", "<cfinterface>"));
+    }
 }
