@@ -16,7 +16,7 @@ name="lucee-coverage-branches-$$"
 trap 'docker rm -f "${name}" > /dev/null 2>&1 || true; rm -f "${config}"' EXIT
 port=$(shuf -i 20000-29999 -n 1)
 # The execution log is read at startup: the config and the bundle are in place before the first start.
-docker run -d --name "${name}" -p "${port}:8888" \
+docker run -d --name "${name}" -p "127.0.0.1:${port}:8888" \
   -v "${repo}/cfml:/cfml:ro" -v "${here}:/var/www:ro" \
   -v "${jar}:/opt/lucee/server/lucee-server/bundles/lucee-coverage.jar:ro" \
   -v "${config}:/opt/lucee/server/lucee-server/context/.CFConfig.json" \

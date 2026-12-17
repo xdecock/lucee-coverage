@@ -22,7 +22,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - id: version
         env:
           INPUT_VERSION: ${{ inputs.version }}
@@ -31,21 +31,21 @@ jobs:
           version="${INPUT_VERSION#v}"
           [ -n "${version}" ] || version="0.0.0-${GITHUB_SHA::7}"
           echo "version=${version}" >> "${GITHUB_OUTPUT}"
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: '11'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
         with:
-          gradle-version: '7.2'
+          gradle-version: '7.6.4'
       - run: gradle --no-daemon test dist -Pversion="${VERSION}"
         env:
           VERSION: ${{ steps.version.outputs.version }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: unit-test-coverage
           path: build/reports/jacoco/test/html
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: lucee-coverage-${{ steps.version.outputs.version }}
           if-no-files-found: error
@@ -74,8 +74,8 @@ jobs:
           - { engine: 'lucee@7', skip_testbox: '0' }
     name: integration (${{ matrix.mode }}, ${{ matrix.engine }})
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: lucee-coverage-${{ needs.build.outputs.version }}
           path: artifact
@@ -86,7 +86,7 @@ jobs:
           LUCEE_ENGINE: ${{ matrix.engine }}
           # TestBox's own pages are not instrumented when the agent has include folders: the compiler error on TestBox.cfc is gone.
           SKIP_TESTBOX: ${{ matrix.mode == 'agent-include' && '0' || matrix.skip_testbox }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
           name: integration-out-${{ matrix.mode }}-${{ matrix.engine }}
@@ -99,8 +99,8 @@ jobs:
     runs-on: ubuntu-latest
     name: branch coverage (Lucee 7.1)
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: lucee-coverage-${{ needs.build.outputs.version }}
           path: build
@@ -113,8 +113,8 @@ jobs:
     runs-on: ubuntu-latest
     name: branch coverage (every engine)
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: lucee-coverage-${{ needs.build.outputs.version }}
           path: build

@@ -19,7 +19,7 @@ wait_for() { for _ in $(seq 90); do curl -s -o /dev/null -m 5 "http://127.0.0.1:
 start() { # start <name> <image> <extra docker args...>: prints the port
   local name=$1 image=$2; shift 2
   local port; port=$(shuf -i 20000-29999 -n 1)
-  docker run -d --name "${name}" -p "${port}:8888" -v "${repo}/cfml:/cfml:ro" -v "${here}:/var/www:ro" "$@" "${image}" > /dev/null && echo "${port}"
+  docker run -d --name "${name}" -p "127.0.0.1:${port}:8888" -v "${repo}/cfml:/cfml:ro" -v "${here}:/var/www:ro" "$@" "${image}" > /dev/null && echo "${port}"
 }
 
 # Installs the bundle and the execution log in a started container, like bin/install-bundle.sh does for CommandBox.

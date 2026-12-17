@@ -4,7 +4,7 @@
 
 ```sh
 docker run --rm --user $(id -u):$(id -g) -e GRADLE_USER_HOME=/tmp/gradle -v "$PWD":/w -w /w \
-  gradle:7.2.0-jdk11 gradle --no-daemon dist -Pversion=0.0.0-local
+  gradle:7.6.4-jdk11 gradle --no-daemon dist -Pversion=0.0.0-local
 ```
 
 gives `build/distributions/lucee-coverage-0.0.0-local.zip` (and the bundle and the agent in `build/libs/`). Java 11, no dependency to
@@ -50,7 +50,8 @@ the other (`test/bench/run.sh old bundle old.jar`, then the same with the new ja
 ## Release
 
 Push a tag `vX.Y.Z` on the default branch. The pipeline builds the zip with that version (it is also the bundle's OSGi
-version), runs the integration matrix on it and attaches the zip and the two jars to a GitHub Release (`.github/workflows/release.yml`). Never retag: a released zip is what
+version), runs the integration matrix on it and attaches the zip, the two jars, the CycloneDX SBOM (built by `cyclonedxBom`, which `dist` also puts in the zip) and `SHA256SUMS` to a GitHub Release (`.github/workflows/release.yml`), with a signed build provenance for each file.
+Actions are pinned to commit SHAs (Dependabot proposes the updates) and the CommandBox test image to a digest. Never retag: a released zip is what
 projects download by version.
 
 ## When TestBox or Lucee changes
