@@ -1,0 +1,148 @@
+package io.github.xdecock.luceecoverage;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.File;
+import java.nio.file.Files;
+import java.util.Map;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class CoverageTest {
+
+    // line 1: "<cfscript>", 2: "a = 1;" (offset 11), 3: "b = 2;" (offset 18), 4: "if (a) {" (offset 25), 5: "  c = 3;" (offset 36)
+    private static final String SOURCE = "<cfscript>\na = 1;\nb = 2;\nif (a) {\n  c = 3;\n}\n</cfscript>\n";
+
+    @TempDir
+    File dir;
+
+    @BeforeEach
+    @AfterEach
+    void clean() {
+        Coverage.stop();
+        Recorder.reset();
+    }
+
+    private String source(String name, String text) throws Exception {
+        File file = new File(dir, name);
+        Files.writeString(file.toPath(), text);
+        return file.getPath();
+    }
+
+    @Test
+    void startClearsWhatWasRecordedAndTurnsRecordingOn() {
+        Recorder.record("/p", 1);
+
+        Coverage.start();
+
+        assertTrue(Recorder.active);
+        assertEquals(null, Recorder.hitsOf("/p"));
+    }
+
+    @Test
+    void stopTurnsRecordingOffAndKeepsWhatWasRecorded() {
+        Coverage.start();
+        Recorder.record("/p", 1);
+
+        Coverage.stop();
+
+        assertFalse(Recorder.active);
+        assertEquals(1, Recorder.hitsOf("/p").get(1).sum());
+    }
+
+    @Test
+    void everyStatementOfThePageIsListedAndTheOnesThatDidNotRunHaveNoHits() throws Exception {
+        String path = source("a.cfm", SOURCE);
+        Class<?> page = PageClasses.page("pages.Listed", 11, 18, 25);
+        Coverage.start();
+        Recorder.record(Recorder.canonical(path), 11);
+        Recorder.record(Recorder.canonical(path), 11);
+
+        Map<Integer, Long> offsets = Coverage.offsetHits(page, path, 0);
+
+        assertEquals(Map.of(11, 2L, 18, 0L, 25, 0L), offsets);
+    }
+
+    @Test
+    void hitsRecordedByPageClassAreAddedToThoseRecordedByPath() throws Exception {
+        String path = source("a.cfm", SOURCE);
+        Class<?> page = PageClasses.page("pages.Both", 11);
+        Coverage.start();
+        Recorder.record(Recorder.canonical(path), 11);
+        Recorder.record(page, 11);
+        Recorder.record(page, 11);
+
+        assertEquals(Map.of(11, 3L), Coverage.offsetHits(page, path, 0));
+    }
+
+    @Test
+    void aHitOfAnotherPageIsNotCounted() throws Exception {
+        String path = source("a.cfm", SOURCE);
+        Class<?> page = PageClasses.page("pages.Mine", 11);
+        Class<?> other = PageClasses.page("pages.Theirs", 11);
+        Coverage.start();
+        Recorder.record(other, 11);
+
+        assertEquals(Map.of(11, 0L), Coverage.offsetHits(page, path, 0));
+    }
+
+    @Test
+    void lineHitsAddUpTheStatementsOfALine() throws Exception {
+        // two statements on line 2
+        String path = source("b.cfm", "<cfscript>\na = 1; b = 2;\nc = 3;\n</cfscript>\n");
+        Class<?> page = PageClasses.page("pages.Lines", 11, 18, 25);
+        Coverage.start();
+        Recorder.record(Recorder.canonical(path), 11);
+        Recorder.record(Recorder.canonical(path), 18);
+        Recorder.record(Recorder.canonical(path), 18);
+
+        assertEquals(Map.of(2, 3L, 3, 0L), Coverage.lineHits(page, path));
+    }
+
+    @Test
+    void aScriptComponentIsShiftedBackButATagComponentIsNot() throws Exception {
+        // Lucee 6.0 and 6.1 count a script component's offsets from an internal wrapper, 10 characters early
+        String script = source("S.cfc", "component {\n  function f() {\n    return 1;\n  }\n}\n");
+        String tag = source("T.cfc", "<cfcomponent>\n<cffunction name=\"f\">\n<cfreturn 1>\n</cffunction>\n</cfcomponent>\n");
+        Class<?> scriptPage = PageClasses.page("pages.Script", 38);
+        Class<?> tagPage = PageClasses.page("pages.Tag", 38);
+        Coverage.start();
+
+        assertEquals(Map.of(28, 0L), Coverage.offsetHits(scriptPage, script, 10));
+        assertEquals(Map.of(38, 0L), Coverage.offsetHits(tagPage, tag, 10));
+    }
+
+    @Test
+    void theShiftOnlyAppliesToCfcFiles() throws Exception {
+        String path = source("c.cfm", SOURCE);
+        Class<?> page = PageClasses.page("pages.Template", 11);
+        Coverage.start();
+
+        assertEquals(Map.of(11, 0L), Coverage.offsetHits(page, path, 10));
+    }
+
+    @Test
+    void pageHitsGiveTheOffsetsAndTheLinesFromOneRead() throws Exception {
+        String path = source("a.cfm", SOURCE);
+        Class<?> page = PageClasses.page("pages.PageHits", 11, 36);
+        Coverage.start();
+        Recorder.record(Recorder.canonical(path), 36);
+
+        Coverage.PageHits hits = Coverage.pageHits(page, path, 0);
+
+        assertEquals(Map.of(11, 0L, 36, 1L), hits.getOffsets());
+        assertEquals(Map.of(2, 0L, 5, 1L), hits.getLines());
+    }
+
+    @Test
+    void aMissingSourceFileIsAnError() {
+        Class<?> page = PageClasses.page("pages.Missing", 1);
+
+        org.junit.jupiter.api.Assertions.assertThrows(Exception.class, () -> Coverage.lineHits(page, new File(dir, "none.cfm").getPath()));
+    }
+}
