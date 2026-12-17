@@ -27,7 +27,8 @@ Total coverage: 32.79%
 | `cfml/Decisions.cfc`, `cfml/Branches.cfc` | Branch analysis, used by `Coverage.cfc` at `level = "full"` (see [usage](docs/usage.md#branch-coverage)) |
 | `cfml/TestBoxCoverageGenerator.cfc` | TestBox coverage generator on top of `Coverage.cfc` |
 
-Releases are on the [GitHub Releases](../../releases) page: the zip, and the two jars on their own.
+Releases are on the [GitHub Releases](../../releases) page: the zip, the two jars on their own, a CycloneDX SBOM (`lucee-coverage-<version>.cdx.json`, also in the zip) and `SHA256SUMS`.
+Check a download with `sha256sum -c SHA256SUMS`, or against its signed build provenance: `gh attestation verify <file> --repo xdecock/lucee-coverage`.
 
 ## Quick start
 

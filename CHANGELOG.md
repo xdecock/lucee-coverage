@@ -11,6 +11,7 @@
   are compiled without the log calls. Changing the options needs an empty class cache. See [docs/agent.md](docs/agent.md).
 - Unit tests (JUnit 5) and a JaCoCo report; CI runs them. Branch coverage checks run in CI on Lucee 7.1 and, as a join, on every engine.
 - MIT license.
+- Releases ship a CycloneDX SBOM, `SHA256SUMS` and a signed build provenance (`gh attestation verify`). CI actions are pinned to commit SHAs and the test image to a digest.
 
 ### Changed
 - With `level = "full"`, `begin()` parses the sources in a background thread while the tests run, so the report does not wait for it. The prepared
