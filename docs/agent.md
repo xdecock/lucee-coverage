@@ -13,14 +13,15 @@ No bundle to install, no `.CFConfig.json` or `lucee-server.xml` to edit, no star
 ## How it works
 
 Lucee compiles an `exeLogStart` call before every statement only when `Config.getExecutionLogEnabled()` is true, and
-calls the log returned by `Config.getExecutionLogFactory()`. The agent is a `ClassFileTransformer` that replaces three
-method bodies as Lucee loads its classes (`premain`, no retransformation):
+calls the log returned by `Config.getExecutionLogFactory()`. The agent is a `ClassFileTransformer` that rewrites four
+methods as Lucee loads its classes (`premain`, no retransformation):
 
 | Class | Method | Becomes |
 |---|---|---|
 | every concrete class of `lucee.runtime.config` that declares it (`ConfigImpl`, `ConfigWebImpl`, `SingleContextConfigWeb`) | `getExecutionLogEnabled()` | `return true` |
 | the same | `getExecutionLogFactory()` | a factory built by the agent |
 | `lucee.runtime.engine.ExecutionLogFactory` | `getInstance(PageContext)` | the agent's recorder |
+| `lucee.transformer.cfml.tag.CFMLTransformer`, in the methods that take a `PageSource` | the call of `getExecutionLogEnabled()` | that answer combined with the include/exclude filter (see [below](#only-instrument-your-own-code)) |
 
 The recorder is a `java.lang.reflect.Proxy` of Lucee's own `ExecutionLog` interface, created from the class loader that
 loaded Lucee, so the agent has no compile-time dependency on Lucee and no generated class to define. The recorded state
@@ -91,11 +92,12 @@ The results of the last local run are in the CI matrix of this repository.
   empty class cache, as a fresh CI server has). One check on Lucee 6.2 with CommandBox: compile the fixture pages without the
   agent, restart with it, and the pages were still fully measured, so the cache was not reused there; the other engines were
   not checked. Unlike the bundle, there is no "config applied too late" case: the agent is active from the first compile.
-- **It rewrites Lucee's own classes.** A Lucee version that renames or restructures those three methods makes the agent
-  do nothing (the transformer matches by name and descriptor) rather than fail; the integration matrix is what tells
+- **It rewrites Lucee's own classes.** A Lucee version that renames or restructures those methods makes the agent
+  do nothing (the transformer matches by name and descriptor) rather than fail, and a change to the transformer's methods turns
+  the include/exclude filter off without a message; the integration matrix is what tells
   you. Only Lucee 5.3 to 7.1 are tested.
 - **It overrides a configured execution log**, including the debugging one, for the whole JVM.
 - **JVM flag, not a server setting.** Whoever starts the JVM must pass it (a Docker `JAVA_TOOL_OPTIONS`, CommandBox's
   `jvmArgs`, Tomcat's `CATALINA_OPTS`). The agent prints nothing when it works; a missing or non-loading jar fails the
   JVM start.
-- **Java 11 and later** (the agent is compiled for 11; Java 8 is untested).
+- **Java 11 and later** (the agent is compiled for 11 and uses Java 9+ APIs: Java 8 cannot load it).

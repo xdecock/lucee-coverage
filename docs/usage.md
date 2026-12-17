@@ -190,6 +190,15 @@ coverage.write(result.files, result.skipped, outputDir, true, false, unanalysed)
 - Only decisions are counted, not the parts of an expression (`a && b`, `a ? b : c`): see the
   [design](branch-coverage-design.md#limits).
 
+## Safety
+
+- **Test runs, not production.** Every statement of an instrumented page calls the recorder, and an instrumented page is compiled with the log
+  calls: with the bundle that is every page, with the agent every page the `include`/`exclude` options leave in (see [the agent](agent.md#only-instrument-your-own-code)).
+  Nothing listens on a port or sends anything, but the cost is real.
+- **`outputDir`, `root`, `source`, `include` and `exclude` are for your test harness.** `report()` creates and overwrites files in
+  `outputDir`: never pass it, or `root`, a value that comes from a request (the fixtures under `test/` read `url.outputDir` because they
+  run on a throwaway CI server, do not copy that).
+
 ## Troubleshooting
 
 | Symptom | Cause |
@@ -201,4 +210,6 @@ coverage.write(result.files, result.skipped, outputDir, true, false, unanalysed)
 | `java.lang.NullPointerException` from `testbox/system/TestBox.cfc` (Lucee 5, 6.0) | The engine cannot compile TestBox with the log on: use the endpoint of step 4 |
 | Executable lines are shifted, or an unrun branch is missing, in script components (`.cfc`) | An engine whose offsets need a correction `Coverage.cfc` does not know: see [how it works](how-it-works.md#engine-differences) |
 | `HTTP 000` on the report request | The server is not running any more: request the report earlier (step 4) |
-| `No matching function [HTML]` or similar from `Coverage.cfc` | An old release: update, the argument names changed in `write()` |
+| `No matching function [HTML]` or similar from `Coverage.cfc` | An old release: update, `write()` now takes `withHtml` and `unanalysed` |
+| `lucee.coverage.branches` from `init()` or `report()` | Branch coverage parses the sources with Lucee 7.0.0.296+ (`astFromPath`); use `level = "line"` on an older engine, or analyse the `offsets.json` export on a 7.x |
+| `lucee.coverage.level` from `init()` | `level` must be `line` or `full` |

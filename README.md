@@ -1,6 +1,6 @@
 # lucee-coverage
 
-Line coverage for [Lucee](https://www.lucee.org) applications, without FusionReactor.
+Line coverage, and on request branch coverage, for [Lucee](https://www.lucee.org) applications, without FusionReactor.
 
 It records which statements Lucee executes, compares them with the statements each template *can* execute,
 and writes a Cobertura report GitLab understands (covered lines in the merge request diff, a percentage
@@ -24,6 +24,7 @@ Total coverage: 32.79%
 | `bin/install-bundle.sh` | Installs the bundle in a stopped CommandBox server |
 | `bin/patch-testbox.sh` | Lets TestBox use this instead of FusionReactor (optional) |
 | `cfml/Coverage.cfc` | Starts the recording, measures, writes `cobertura.xml`, `summary.txt`, `index.html` |
+| `cfml/Decisions.cfc`, `cfml/Branches.cfc` | Branch analysis, used by `Coverage.cfc` at `level = "full"` (see [usage](docs/usage.md#branch-coverage)) |
 | `cfml/TestBoxCoverageGenerator.cfc` | TestBox coverage generator on top of `Coverage.cfc` |
 
 Releases are on the [GitHub Releases](../../releases) page: the zip, and the two jars on their own.
@@ -72,11 +73,11 @@ picks the latest patch; the versions in the last column are the ones the last fu
 Lucee 5 and 6.0/6.1 differ from 6.2 in two ways the scripts and components already handle: the config lives in
 `lucee-server.xml` on Lucee 5 (`bin/install-bundle.sh` picks the format), and the offsets of script components (`.cfc`
 without tags) are 10 characters off (compensated in `Coverage.cfc`). See [docs/how-it-works.md](docs/how-it-works.md#engine-differences).
-Other versions, and Java 8 (the bundle targets Java 11), are untested.
+Other versions are untested. Java 11 or later is required: the jars are compiled for it, and Java 8 cannot load them.
 
 ## Limits
 
-Line coverage only (no branches); a template that doesn't compile with the log on is *skipped*, not measured; hit counts
+Line coverage by default; branch coverage is opt-in (`level = "full"`, decisions only, needs Lucee 7.0.0.296+ to parse the sources, see [usage](docs/usage.md#branch-coverage)); a template that doesn't compile with the log on is *skipped*, not measured; hit counts
 are statements, not exact executions. Details in [docs/how-it-works.md](docs/how-it-works.md#limits).
 
 ## License
