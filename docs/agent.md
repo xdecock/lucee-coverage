@@ -52,6 +52,10 @@ java -javaagent:/path/to/lucee-coverage-agent.jar=include=/app/src,exclude=/app/
   Without `include`, every page is.
 - `exclude`: absolute folders left out of the included ones (or out of everything, without `include`).
 - The options are separated by a comma. Folders are compared after resolving symbolic links, so give the real path.
+- **Changing `include` or `exclude` needs an empty class cache.** Whether a page has the log calls is decided when Lucee
+  compiles it, and Lucee may reuse a class it compiled earlier. After widening the filter, pages that were left out keep
+  no calls (they report no executable line); after narrowing it, pages compiled earlier keep recording. Clear Lucee's compiled
+  classes (the `cfclasses` folders of the web and server contexts) when the options change.
 - A page outside the folders is compiled without the log calls: it costs nothing to run, less to compile, and it cannot hit
   the 64 KB method limit because of the calls. It has no statements as far as `Coverage` is concerned.
 
