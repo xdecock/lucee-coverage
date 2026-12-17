@@ -42,17 +42,21 @@ public class LineRecorder implements ExecutionLog {
         if (!Recorder.active) {
             return;
         }
-        PageSource source = pc.getCurrentTemplatePageSource();
-        if (source == null) {
-            return;
+        try {
+            PageSource source = pc.getCurrentTemplatePageSource();
+            if (source == null) {
+                return;
+            }
+            Recorder.State state = Recorder.state();
+            LongAdder counter = state.site(source, id, position);
+            if (counter != null) {
+                counter.increment();
+                return;
+            }
+            resolve(state, source, position, id);
+        } catch (Throwable t) {
+            // Losing a hit is better than failing the request being measured (the agent's log does the same).
         }
-        Recorder.State state = Recorder.state();
-        LongAdder counter = state.site(source, id, position);
-        if (counter != null) {
-            counter.increment();
-            return;
-        }
-        resolve(state, source, position, id);
     }
 
     /**
