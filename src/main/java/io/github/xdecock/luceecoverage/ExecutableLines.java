@@ -1,8 +1,11 @@
 package io.github.xdecock.luceecoverage;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -19,14 +22,21 @@ final class ExecutableLines {
     private ExecutableLines() {
     }
 
+    /** Lucee 7 gives a page recompiled while the old one is loaded a numbered name: a_cfc$cf becomes a_cfc$cf$1. */
+    private static final Pattern RENAMED = Pattern.compile("^(.+\\$cf)\\$[0-9a-z]+$");
+
     static Set<Integer> offsets(Class<?> pageClass) throws Exception {
-        String resource = pageClass.getName().replace('.', '/') + ".class";
-        byte[] bytes;
-        try (InputStream in = pageClass.getClassLoader().getResourceAsStream(resource)) {
-            if (in == null) {
-                throw new IllegalStateException("no class bytes for " + pageClass.getName());
+        byte[] bytes = read(pageClass, pageClass.getName());
+        if (bytes == null) {
+            // The renamed class is defined from bytes that are not on disk, but the compiler wrote the same page, under the
+            // original name: it has the same statements, so the same offsets (only the class name differs).
+            Matcher renamed = RENAMED.matcher(pageClass.getName());
+            if (renamed.matches()) {
+                bytes = read(pageClass, renamed.group(1));
             }
-            bytes = in.readAllBytes();
+        }
+        if (bytes == null) {
+            throw new IllegalStateException("no class bytes for " + pageClass.getName());
         }
         Set<Integer> offsets = new TreeSet<>();
         new ClassReader(bytes).accept(new ClassVisitor(Opcodes.ASM9) {
@@ -69,5 +79,11 @@ final class ExecutableLines {
             }
         }, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
         return offsets;
+    }
+
+    private static byte[] read(Class<?> pageClass, String className) throws IOException {
+        try (InputStream in = pageClass.getClassLoader().getResourceAsStream(className.replace('.', '/') + ".class")) {
+            return in == null ? null : in.readAllBytes();
+        }
     }
 }
