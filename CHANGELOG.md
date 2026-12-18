@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1 (unreleased)
+
+### Fixed
+- Lucee 7: a page recompiled while its previous version is loaded (class `a_cfc$cf$1`) no longer fails the report with "no class bytes": its statements are read from the compiler's `a_cfc$cf.class`. ([#20](https://github.com/xdecock/lucee-coverage/issues/20))
+
 ## 1.1.0 (2026-12-17)
 
 ### Added

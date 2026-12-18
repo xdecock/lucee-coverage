@@ -68,6 +68,56 @@ class ExecutableLinesTest {
         assertTrue(e.getMessage().contains("no class bytes"));
     }
 
+    @Test
+    void aRenamedPageIsReadFromTheFileOfItsOriginalName() throws Exception {
+        // Lucee 7 defines a_cfc$cf$1 from bytes that are not on disk; the compiler's a_cfc$cf.class is.
+        byte[] renamed = PageClasses.bytes("pages.Renamed$cf$1", 1);
+        byte[] original = PageClasses.bytes("pages.Renamed$cf", 7, 8);
+
+        assertEquals(Set.of(7, 8), ExecutableLines.offsets(new RenamedLoader("pages.Renamed$cf$1", renamed, "pages/Renamed$cf.class", original).define()));
+    }
+
+    @Test
+    void aRenamedPageWithoutTheOriginalFileIsAnError() {
+        Class<?> page = new RenamedLoader("pages.Gone$cf$1a", PageClasses.bytes("pages.Gone$cf$1a", 1), "pages/Other$cf.class", new byte[0]).define();
+
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> ExecutableLines.offsets(page));
+        assertTrue(e.getMessage().contains("no class bytes for pages.Gone$cf$1a"));
+    }
+
+    @Test
+    void aNameThatIsNotARenamedPageHasNoFallback() {
+        // only a page's $cf$<counter> is Lucee's rename: an inner class of a plain class does not borrow its outer class's file
+        Class<?> page = new RenamedLoader("pages.Plain$1", PageClasses.bytes("pages.Plain$1", 1), "pages/Plain.class", PageClasses.bytes("pages.Plain", 5)).define();
+
+        assertThrows(IllegalStateException.class, () -> ExecutableLines.offsets(page));
+    }
+
+    /** A page defined from bytes the loader does not serve; it serves one other file. */
+    private static final class RenamedLoader extends ClassLoader {
+        private final String name;
+        private final byte[] bytes;
+        private final String served;
+        private final byte[] servedBytes;
+
+        RenamedLoader(String name, byte[] bytes, String served, byte[] servedBytes) {
+            super(PageClasses.class.getClassLoader());
+            this.name = name;
+            this.bytes = bytes;
+            this.served = served;
+            this.servedBytes = servedBytes;
+        }
+
+        Class<?> define() {
+            return defineClass(name, bytes, 0, bytes.length);
+        }
+
+        @Override
+        public java.io.InputStream getResourceAsStream(String resource) {
+            return resource.equals(served) ? new java.io.ByteArrayInputStream(servedBytes) : null;
+        }
+    }
+
     /** Defines a page in a loader that serves no resources. */
     private static final class ResourcelessLoader extends ClassLoader {
         Class<?> define() {
