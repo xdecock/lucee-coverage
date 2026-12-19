@@ -52,6 +52,14 @@ public final class Coverage {
         return Recorder.state().spentAt();
     }
 
+    /**
+     * Hits that were recorded and left out of the reports because the loaded page lists no statement at their offset: a file edited and
+     * compiled again during the capture, or a statement shape the offset scanner does not know. Normally 0; above 0, read it as a warning.
+     */
+    public static long staleHits() {
+        return Recorder.state().staleHits();
+    }
+
     /** How many hits of this capture were lost because the budget was spent: above 0 the figures are short. */
     public static long droppedHits() {
         return Recorder.state().dropped();
@@ -150,11 +158,16 @@ public final class Coverage {
         if (byPath != null) {
             // A path outlives the compilations of its file (an edit, a mutant written over it): an offset the page does not list is a
             // statement of an earlier one. Hits keyed by the page class cannot be, so they are not filtered.
+            long[] left = {0};
             byPath.forEach((offset, hits) -> {
                 if (executable.contains(offset)) {
                     out.merge(offset, hits.sum(), Long::sum);
+                } else {
+                    left[0] += hits.sum();
                 }
             });
+            // Never silent: it is an earlier compilation, or a statement this tool does not know how to list (see staleHits()).
+            Recorder.state().stale(Recorder.canonical(path), left[0]);
         }
         return out;
     }

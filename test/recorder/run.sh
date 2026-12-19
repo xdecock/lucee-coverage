@@ -1,13 +1,13 @@
 #!/bin/bash
-# Checks the recorder (src/main/java/.../LineRecorder.java) on a real Lucee in Docker: closures and includes are kept, the offsets of an earlier
+# Checks the recorder (Recorder.java and Coverage.java under src/main/java/io/github/xdecock/luceecoverage) on a real Lucee in Docker: closures and includes are kept, the offsets of an earlier
 # compilation of a file are not reported, and the budget of recorded statements holds when thousands of variants of a file run.
-# Usage: test/recorder/run.sh [image]   (default lucee/lucee:7.1, any 6.2 or later: the config file is read as is; needs docker and the jar: gradle jar)
+# Usage: test/recorder/run.sh [image]   (default lucee/lucee:7.1, any 6.2 or later: the config file is read as is; needs docker and the jar: gradle dist)
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "${here}/../.." && pwd)
 image="${1:-lucee/lucee:7.1}"
 jar="${repo}/build/libs/lucee-coverage.jar"
-[ -f "${jar}" ] || { echo "ERROR: ${jar} not found: run gradle jar" >&2; exit 1; }
+[ -f "${jar}" ] || { echo "ERROR: ${jar} not found: run gradle dist" >&2; exit 1; }
 config=$(mktemp)
 cp "${repo}/lucee-config.json" "${config}"
 name="lucee-coverage-recorder-$$"
@@ -24,5 +24,5 @@ echo "${actual}"
 if echo "${actual}" | grep -q '^FAIL' || ! echo "${actual}" | grep -q '^PASS'; then
   echo "recorder: FAILED"; exit 1
 fi
-[ "$(echo "${actual}" | grep -c '^PASS')" = 13 ] || { echo "recorder: unexpected output (expected 13 checks)"; exit 1; }
+[ "$(echo "${actual}" | grep -c '^PASS')" = 14 ] || { echo "recorder: unexpected output (expected 14 checks)"; exit 1; }
 echo "recorder: ok"

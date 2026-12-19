@@ -110,6 +110,27 @@ public final class Recorder {
             return spentAt;
         }
 
+        /** path -> hits recorded under it at offsets the loaded page does not list, as of the last time the page was measured. */
+        private final Map<String, Long> stale = new ConcurrentHashMap<>();
+
+        /** Set by {@link Coverage} each time it measures a page: what the filter on the page's offsets left out (0 clears it). */
+        void stale(String path, long hits) {
+            if (hits > 0) {
+                stale.put(path, hits);
+            } else {
+                stale.remove(path);
+            }
+        }
+
+        /** Hits that were recorded and not reported because the loaded page has no statement at their offset. */
+        public long staleHits() {
+            long sum = 0;
+            for (long hits : stale.values()) {
+                sum += hits;
+            }
+            return sum;
+        }
+
         /** Counters held by this capture. */
         public long entries() {
             return entries.get();
@@ -171,25 +192,21 @@ public final class Recorder {
             }
         }
 
-        private void remember(Object currentTemplate, String id, Site site) {
-            Map<Object, Map<String, Site>> recent = recentDropped;
+        /**
+         * Puts a statement in the recent generation, rotating first when that one is full. One lock for both, so that a write cannot land
+         * in a generation another thread has just retired and the size always counts the generation it is in. It is taken on first hits and
+         * when an older statement moves back (once per statement per rotation), never on the hit path of a statement already in the recent one.
+         */
+        private synchronized void remember(Object currentTemplate, String id, Site site) {
             if (recentDroppedSize.get() >= droppedSitesLimit() / 2) {
-                recent = rotate(recent);
-            }
-            Site replaced = recent.computeIfAbsent(currentTemplate, t -> new ConcurrentHashMap<>()).put(id, site);
-            if (replaced == null) {
-                recentDroppedSize.incrementAndGet();
-            }
-        }
-
-        /** The recent generation is full: it becomes the older one, and the older one is forgotten. */
-        private synchronized Map<Object, Map<String, Site>> rotate(Map<Object, Map<String, Site>> full) {
-            if (recentDropped == full) { // not already rotated by another thread
-                olderDropped = full;
+                olderDropped = recentDropped; // the older generation is forgotten
                 recentDropped = new ConcurrentHashMap<>();
                 recentDroppedSize.set(0);
             }
-            return recentDropped;
+            Site replaced = recentDropped.computeIfAbsent(currentTemplate, t -> new ConcurrentHashMap<>()).put(id, site);
+            if (replaced == null) {
+                recentDroppedSize.incrementAndGet();
+            }
         }
 
         private static final class Site {
@@ -264,12 +281,12 @@ public final class Recorder {
     /** The heap does not change: worked out once, since a statement that has no room asks for the budget on every hit. */
     private static final int AUTOMATIC_MAX = (int) Math.max(250_000L, Math.min(10_000_000L, Runtime.getRuntime().maxMemory() / 10 / 100));
 
-    /** Statements remembered as dropped, at most: the budget, but never fewer than this, so that a small budget is not made slow by its own size. */
+    /** Statements remembered as dropped, at most: a quarter of the budget, but never fewer than this, so that a small budget is not made slow by its own size. */
     static final int MIN_DROPPED_SITES = 65_536;
 
-    /** How many statements a capture remembers as dropped (about 100 bytes each, on top of the counters of the budget). */
+    /** How many statements a capture remembers as dropped (about 100 bytes each, a quarter of the budget's counters at most, on top of them). */
     static int droppedSitesLimit() {
-        return Math.max(maxEntries(), MIN_DROPPED_SITES);
+        return Math.max(maxEntries() / 4, MIN_DROPPED_SITES);
     }
 
     /** Sets the budget (0 is the automatic one). It can change while recording: a lower one stops new counters, it removes none. */
@@ -278,11 +295,24 @@ public final class Recorder {
     }
 
     private static int initialMax() {
-        String value = System.getProperty("lucee.coverage.maxEntries", System.getenv("LUCEE_COVERAGE_MAX_ENTRIES"));
-        try {
-            return value == null || value.trim().isEmpty() ? 0 : Math.max(0, Integer.parseInt(value.trim()));
-        } catch (NumberFormatException e) {
+        return parseMax(System.getProperty("lucee.coverage.maxEntries", System.getenv("LUCEE_COVERAGE_MAX_ENTRIES")));
+    }
+
+    /** A budget from a setting: a whole number of 0 or more (more than an int holds is the largest int), else 0 and a line on stderr. */
+    static int parseMax(String value) {
+        if (value == null || value.trim().isEmpty()) {
             return 0;
         }
+        try {
+            long parsed = Long.parseLong(value.trim());
+            if (parsed >= 0) {
+                return (int) Math.min(parsed, Integer.MAX_VALUE);
+            }
+        } catch (NumberFormatException e) {
+            // reported below
+        }
+        System.err.println("lucee-coverage: the budget \"" + value.trim() + "\" (lucee.coverage.maxEntries or LUCEE_COVERAGE_MAX_ENTRIES) is not a whole number of statements"
+            + " (0 or more); the automatic budget is used.");
+        return 0;
     }
 }

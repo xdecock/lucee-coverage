@@ -55,6 +55,7 @@ fileWrite(root & "/src/Edited.cfc", "component {" & chr(10) & "function a() { va
 new gen.Edited().a();
 reported = gen.measure().files.filter(function(f) { return f.file == "src/Edited.cfc"; });
 check(arrayLen(reported) == 1 && structCount(reported[1].offsets) == 4 && hitCount(reported[1].offsets) == 4, "a second recompile is measured as the latest one: " & (arrayLen(reported) ? structCount(reported[1].offsets) & " statements (hit " & hitCount(reported[1].offsets) & ")" : "skipped"));
+check(j.staleHits() > 0, "what the earlier compilations recorded at offsets the page lacks is counted, not silently dropped: " & j.staleHits());
 j.stop();
 
 // 3. Thousands of variants: the budget holds, the recorder keeps working, and the capture can be reset.

@@ -216,12 +216,12 @@ class RecorderBudgetTest {
         }
         pool.shutdown();
 
-        // 800 000 statements were offered: what is held is bounded by the limit, give or take the writes that raced a rotation
+        // 800 000 statements were offered: what is held never exceeds the limit (writes and rotations share one lock)
         long held = 0;
         for (int thread = 0; thread < 8; thread++) {
             held += remembered(state, template, thread * 1_000_000, thread * 1_000_000 + 100_000);
         }
-        assertTrue(held <= Recorder.MIN_DROPPED_SITES + 1000, "held " + held);
+        assertTrue(held <= Recorder.MIN_DROPPED_SITES, "held " + held);
         assertTrue(held > 0);
     }
 
@@ -237,7 +237,8 @@ class RecorderBudgetTest {
 
     @Test
     void theLimitFollowsALargerBudget() {
-        Recorder.setMaxEntries(Recorder.MIN_DROPPED_SITES * 2);
+        // a quarter of the budget once that is more than the floor
+        Recorder.setMaxEntries(Recorder.MIN_DROPPED_SITES * 8);
         assertEquals(Recorder.MIN_DROPPED_SITES * 2, Recorder.droppedSitesLimit());
         Recorder.setMaxEntries(5);
         assertEquals(Recorder.MIN_DROPPED_SITES, Recorder.droppedSitesLimit());
@@ -363,6 +364,46 @@ class RecorderBudgetTest {
         Recorder.record(Recorder.canonical(path), 11);
 
         assertEquals(Map.of(11, 1L, 18, 0L), Coverage.offsetHits(page, path, 0));
+        // what was left out is not silent
+        assertEquals(2, Coverage.staleHits());
+    }
+
+    @Test
+    void nothingIsLeftOutWhenEveryRecordedOffsetBelongsToThePage() throws Exception {
+        File file = new File(dir, "a.cfm");
+        Files.writeString(file.toPath(), "<cfscript>\na = 1;\nb = 2;\n</cfscript>\n");
+        Class<?> page = PageClasses.page("pages.Whole", 11, 18);
+        Coverage.start();
+        Recorder.record(Recorder.canonical(file.getPath()), 11);
+        Coverage.offsetHits(page, file.getPath(), 0);
+
+        assertEquals(0, Coverage.staleHits());
+    }
+
+    @Test
+    void theStaleCountIsOfTheLastMeasureNotTheSumOfAllOfThem() throws Exception {
+        File file = new File(dir, "a.cfm");
+        Files.writeString(file.toPath(), "<cfscript>\na = 1;\n</cfscript>\n");
+        Class<?> page = PageClasses.page("pages.Measured", 11);
+        Coverage.start();
+        Recorder.record(Recorder.canonical(file.getPath()), 99);
+
+        Coverage.offsetHits(page, file.getPath(), 0);
+        Coverage.offsetHits(page, file.getPath(), 0);
+
+        assertEquals(1, Coverage.staleHits());
+    }
+
+    @Test
+    void aSettingIsAWholeNumberOfZeroOrMoreAndAnythingElseIsTheAutomaticBudget() {
+        assertEquals(0, Recorder.parseMax(null));
+        assertEquals(0, Recorder.parseMax("  "));
+        assertEquals(42, Recorder.parseMax(" 42 "));
+        assertEquals(0, Recorder.parseMax("0"));
+        assertEquals(Integer.MAX_VALUE, Recorder.parseMax("5000000000"));
+        assertEquals(0, Recorder.parseMax("5M"));
+        assertEquals(0, Recorder.parseMax("-3"));
+        assertEquals(0, Recorder.parseMax("5_000"));
     }
 
     @Test

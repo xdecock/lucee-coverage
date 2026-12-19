@@ -207,18 +207,19 @@ A capture that dropped hits is short: treat that line as a failure of the measur
 
 | | |
 |---|---|
-| `-Dlucee.coverage.maxEntries=<n>` | Sets the budget for the JVM. The `LUCEE_COVERAGE_MAX_ENTRIES` environment variable does the same; the property wins. `0` or absent: automatic. |
+| `-Dlucee.coverage.maxEntries=<n>` | Sets the budget for the JVM. The `LUCEE_COVERAGE_MAX_ENTRIES` environment variable does the same; the property wins. `0` or absent: automatic. Something that is not a whole number of 0 or more is ignored with a line on stderr (more than an int holds is the largest int). |
 | `Coverage.setMaxEntries(n)` | Sets it at runtime (`0` returns to the automatic budget). It can change while recording: a lower budget stops new counters and removes none. |
 | `Coverage.maxEntries()` | The budget in force. |
 | `Coverage.entries()` | How many counters the capture in progress holds. |
 | `Coverage.budgetSpent()` | The budget that was spent in the capture in progress (it may have been raised since), or 0 if none was: the number `summary.txt` names. |
+| `Coverage.staleHits()` | Hits recorded and left out of the figures because the loaded page lists no statement at their offset: a file edited and compiled again during the capture, or a statement shape the offset scanner does not know. Normally 0; above 0, `summary.txt` says so (`WARNING n recorded hits are not in the figures`). |
 | `Coverage.droppedHits()` | How many hits of the capture in progress were lost to the budget. Above 0, the figures are short. |
 | `Coverage.start()` | Begins a new capture with a **full budget** and no dropped hits: start one per mutant, or per group of tests, and read `droppedHits()` after each. |
 
 From CFML: `createObject("java", "io.github.xdecock.luceecoverage.Coverage").setMaxEntries(2000000)`. `report()` and `write()` return a `dropped` figure
-in the summary struct, and `summary.txt` carries the warning line only when it is above 0. Nothing else about the reports changes.
+in the summary struct (and `stale`, see `staleHits()`); `summary.txt` carries each warning line only when its figure is above 0. Nothing else about the reports changes.
 
-Over budget the run is not slower than under it: a statement with no room is remembered as such, in a bounded cache that forgets the least recently hit
+Over budget the run is not slower than under it (for the statements Lucee gives an id, see [how it works](how-it-works.md#limits)): a statement with no room is remembered as such, in a bounded cache that forgets the least recently hit
 first (see [how it works](how-it-works.md#limits)).
 
 ## Safety
