@@ -312,4 +312,72 @@ class HookLogTest {
         assertEquals(1, hits(path("one.cfm"), 10));
         assertEquals(2, hits(path("two.cfm"), 10));
     }
+
+    @Test
+    void theLogIsAClassThatImplementsTheInterfaceNotAProxy() {
+        Object log = Hook.log(new PageContext(null), loader);
+
+        assertTrue(log instanceof ExecutionLog);
+        assertTrue(!java.lang.reflect.Proxy.isProxyClass(log.getClass()), "a proxy: the class could not be defined");
+        assertEquals("lucee.runtime.engine.LuceeCoverageExecutionLog", log.getClass().getName());
+        assertEquals("lucee-coverage agent execution log", log.toString());
+        assertEquals(log.hashCode(), System.identityHashCode(log));
+    }
+
+    @Test
+    void theTemplateThatIsCurrentIsAskedOfThePageContextForEveryStatement() {
+        Recorder.active = true;
+        PageContext context = new PageContext(new PageSource(path("first.cfm"), null));
+        ExecutionLog log = (ExecutionLog) Hook.log(context, loader);
+        log.start(5, "1");
+        context.setSource(new PageSource(path("second.cfm"), null));
+        log.start(5, "1");
+
+        assertEquals(1, hits(path("first.cfm"), 5));
+        assertEquals(1, hits(path("second.cfm"), 5));
+    }
+
+    /** An interface with every kind of return type: the class is made from what the interface has. */
+    public interface Wide {
+        void start(int position, String id);
+
+        boolean a();
+
+        long b();
+
+        double c();
+
+        float d();
+
+        Object e();
+
+        int[] f();
+
+        char g(int x, long y);
+
+        void start(String id);
+    }
+
+    @Test
+    void theClassIsMadeFromTheMethodsOfTheInterfaceItGets() throws Exception {
+        java.lang.reflect.Constructor<?> constructor = LogClass.define(Wide.class, PageContext.class.getMethod("getCurrentTemplatePageSource"));
+        java.util.List<String> seen = new java.util.ArrayList<>();
+        java.util.function.ObjIntConsumer<String> sink = (id, position) -> seen.add(id + "@" + position);
+        PageSource current = new PageSource("x", null);
+
+        Object made = constructor.newInstance(sink, new PageContext(current));
+        Wide wide = (Wide) made;
+        wide.start(7, "x");
+        wide.start("ignored");
+
+        assertEquals(java.util.List.of("x@7"), seen);
+        assertSame(current, ((java.util.function.Supplier<?>) made).get());
+        assertEquals(false, wide.a());
+        assertEquals(0L, wide.b());
+        assertEquals(0.0, wide.c());
+        assertEquals(0f, wide.d());
+        assertEquals(null, wide.e());
+        assertEquals(null, wide.f());
+        assertEquals((char) 0, wide.g(1, 2L));
+    }
 }
