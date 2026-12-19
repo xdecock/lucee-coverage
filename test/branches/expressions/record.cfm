@@ -32,6 +32,10 @@ for (fn in ["r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", 
 }
 m = new fixture.Multi();
 m.m1(true, 1, 2); m.m1(false, 1, 2); m.m2(true, false); m.m2(true, true);
+sp = new fixture.Spread();
+for (args in [[1, 1], [2, 1], [3, 0], [3, 1], [0, 2]]) {
+    sp.s1(args[1], args[2]); sp.s2(args[1], args[2]); sp.s3(args[1], args[2]); sp.s4(args[1], args[2]); sp.s5(args[1], args[2]);
+}
 savecontent variable="ignored" {
     url.a = 1; url.b = 0; include "/fixture/hard.cfm";
     url.a = 0; url.b = 1; include "/fixture/hard.cfm";

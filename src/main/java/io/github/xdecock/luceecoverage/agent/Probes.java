@@ -51,6 +51,23 @@ public final class Probes {
         }
     }
 
+    /** class name -> the lines of its source that may hold an expression with a branch, kept from the compilation until the class is defined. */
+    private static final Map<String, java.util.BitSet> CANDIDATES = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final int MAX_CANDIDATES = 20000;
+
+    /** Says which lines of a page's source may hold an expression with a branch: the functions without one are not probed. */
+    static void candidates(String className, java.util.BitSet lines) {
+        if (CANDIDATES.size() >= MAX_CANDIDATES) {
+            CANDIDATES.clear(); // classes that were never defined (loaded from a cache): the pages keep all their probes
+        }
+        CANDIDATES.put(className, lines);
+    }
+
+    /** The lines given to {@link #candidates}, once: null when the page was not looked at (it is probed whole). */
+    static java.util.BitSet takeCandidates(String className) {
+        return CANDIDATES.remove(className);
+    }
+
     private static final ReferenceQueue<ClassLoader> QUEUE = new ReferenceQueue<>();
     private static final Map<ClassLoader, Owner> OWNERS = new WeakHashMap<>();
     /** id -> jump; the slot of a jump that was released is null (an id is never reused: a class that still runs may call it). */

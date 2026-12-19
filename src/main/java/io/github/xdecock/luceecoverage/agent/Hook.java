@@ -36,13 +36,19 @@ public final class Hook {
      */
     public static Object accept(Object pageSource, Object classLoader) {
         try {
-            if (FILTER.isEmpty()) {
+            boolean probes = Probes.enabled();
+            if (FILTER.isEmpty() && !probes) {
                 return Boolean.TRUE;
             }
             Reflection r = REFLECTION.computeIfAbsent((ClassLoader) classLoader, Reflection::new);
-            Boolean accepted = FILTER.accepts(Recorder.canonical((String) r.displayPath.invoke(pageSource)));
-            if (!accepted && Probes.enabled()) {
-                leftOut(r, pageSource);
+            String path = (String) r.displayPath.invoke(pageSource);
+            Boolean accepted = FILTER.isEmpty() || FILTER.accepts(Recorder.canonical(path));
+            if (probes) {
+                if (accepted) {
+                    expressionLines(r, pageSource, path);
+                } else {
+                    leftOut(r, pageSource);
+                }
             }
             return accepted;
         } catch (Throwable t) {
@@ -50,6 +56,23 @@ public final class Hook {
                 System.err.println("lucee-coverage agent: the include/exclude filter failed, every page is instrumented: " + t);
             }
             return Boolean.TRUE;
+        }
+    }
+
+    /** Reads the page's source for the lines that may hold an expression with a branch; a page that cannot be read keeps all its probes. */
+    private static void expressionLines(Reflection r, Object pageSource, String path) {
+        try {
+            if (r.className == null) {
+                return;
+            }
+            java.nio.file.Path file = java.nio.file.Paths.get(path);
+            if (!java.nio.file.Files.isRegularFile(file)) {
+                return;
+            }
+            String text = new String(java.nio.file.Files.readAllBytes(file), java.nio.charset.StandardCharsets.ISO_8859_1);
+            Probes.candidates((String) r.className.invoke(pageSource), ExpressionLines.scan(text));
+        } catch (ReflectiveOperationException | java.io.IOException | RuntimeException e) {
+            // the page keeps its probes: it costs time, not figures
         }
     }
 

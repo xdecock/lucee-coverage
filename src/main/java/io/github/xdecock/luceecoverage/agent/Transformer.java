@@ -190,18 +190,57 @@ public final class Transformer implements ClassFileTransformer {
      * Nothing else changes, so the stack map frames stay valid. A page that gets too big for the JVM's 64 KB method
      * limit with the calls in it is left as Lucee compiled it.
      */
+    /**
+     * The methods (name and descriptor) with a conditional jump on one of the lines: a function whose lines have no
+     * expression with a branch needs no probe, and one that has is probed whole, because the analysis counts the jumps of a
+     * statement and compares them with what the source says.
+     */
+    private static java.util.Set<String> functionsWith(ClassReader reader, java.util.BitSet lines) {
+        java.util.Set<String> found = new java.util.HashSet<>();
+        reader.accept(new ClassVisitor(Opcodes.ASM9) {
+            @Override
+            public MethodVisitor visitMethod(int access, String method, String desc, String sig, String[] ex) {
+                if ((access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {
+                    return null;
+                }
+                String key = method + desc;
+                return new MethodVisitor(Opcodes.ASM9) {
+                    private int line = -1;
+
+                    @Override
+                    public void visitLineNumber(int l, org.objectweb.asm.Label start) {
+                        line = l;
+                    }
+
+                    @Override
+                    public void visitJumpInsn(int op, org.objectweb.asm.Label label) {
+                        if (line >= 0 && lines.get(line) && ((op >= Opcodes.IFEQ && op <= Opcodes.IF_ACMPNE) || op == Opcodes.IFNULL || op == Opcodes.IFNONNULL)) {
+                            found.add(key);
+                        }
+                    }
+                };
+            }
+        }, ClassReader.SKIP_FRAMES);
+        return found;
+    }
+
     private static byte[] probe(ClassLoader loader, String name, byte[] bytes) {
         try {
             ClassReader reader = new ClassReader(bytes);
             ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
             String dotted = name.replace('/', '.');
+            java.util.BitSet lines = Probes.takeCandidates(dotted);
+            java.util.Set<String> wanted = lines == null ? null : functionsWith(reader, lines);
+            if (wanted != null && wanted.isEmpty()) {
+                return null; // nothing in this page that can hold a branch of an expression
+            }
             Probes.begin(loader, dotted);
             int[] jumps = {0};
             reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
                 @Override
                 public MethodVisitor visitMethod(int access, String method, String desc, String sig, String[] ex) {
                     MethodVisitor mv = super.visitMethod(access, method, desc, sig, ex);
-                    if ((access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {
+                    if ((access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0 || wanted != null && !wanted.contains(method + desc)) {
                         return mv;
                     }
                     return new MethodVisitor(Opcodes.ASM9, mv) {
