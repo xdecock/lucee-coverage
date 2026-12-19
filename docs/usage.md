@@ -194,7 +194,7 @@ coverage.write(result.files, result.skipped, outputDir, true, false, unanalysed)
 
 The recorder keeps one counter per distinct statement that ran. That is bounded by the size of your code, unless something executes an endless
 number of distinct statements: a mutation-testing run that writes a variant of a file per mutant, or a server that generates code. So a capture holds
-at most a **budget** of counters: by default a tenth of the heap at about 100 bytes a counter, between 250 000 and 10 million.
+at most a **budget** of counters: by default heap/1000 statements (about a quarter of the heap at the roughly 250 bytes a statement costs), between 250 000 and 10 million. A budget you set is held to a ceiling of the same quarter of the heap, and a larger value is the ceiling, with a line on stderr.
 
 Past the budget, the statements already recorded keep counting, a statement seen for the first time is not recorded (its hits are counted as
 *dropped*), and the run says so: once on stderr, and as a line in `summary.txt`:
@@ -210,6 +210,7 @@ A capture that dropped hits is short: treat that line as a failure of the measur
 | `-Dlucee.coverage.maxEntries=<n>` | Sets the budget for the JVM. The `LUCEE_COVERAGE_MAX_ENTRIES` environment variable does the same; the property wins. `0` or absent: automatic. Something that is not a whole number of 0 or more is ignored with a line on stderr (more than an int holds is the largest int). |
 | `Coverage.setMaxEntries(n)` | Sets it at runtime (`0` returns to the automatic budget). It can change while recording: a lower budget stops new counters and removes none. |
 | `Coverage.maxEntries()` | The budget in force. |
+| `Coverage.maxEntriesCeiling()` | The most a budget can be in this JVM (a quarter of the heap at about 250 bytes a statement, never fewer than 250 000): `setMaxEntries`, the property and the environment variable are clamped to it. |
 | `Coverage.entries()` | How many counters the capture in progress holds. |
 | `Coverage.budgetSpent()` | The budget that was spent in the capture in progress (it may have been raised since), or 0 if none was: the number `summary.txt` names. |
 | `Coverage.staleHits()` | Hits recorded and left out of the figures because the loaded page lists no statement at their offset: a file edited and compiled again during the capture, or a statement shape the offset scanner does not know. Normally 0; above 0, `summary.txt` says so (`WARNING n recorded hits are not in the figures`). |

@@ -222,8 +222,14 @@ public final class Recorder {
 
     private static volatile State state = new State();
 
-    /** Explicit budget; 0 means the automatic one (see {@link #maxEntries()}). */
-    private static volatile int configuredMax = initialMax();
+    /** What a recorded statement costs on the heap, counter, map entries and cached site together (measured: 200 to 250 bytes). */
+    static final int BYTES_PER_ENTRY = 250;
+
+    /** The most statements a configured budget can ask for in this JVM: see {@link #ceilingFor(long)}. */
+    private static final int CEILING = ceilingFor(Runtime.getRuntime().maxMemory());
+
+    /** Explicit budget, never above the ceiling; 0 means the automatic one (see {@link #maxEntries()}). */
+    private static volatile int configuredMax = clamp(initialMax());
 
     /** Off until a capture begins, so the log can stay configured without recording everything. */
     public static volatile boolean active = false;
@@ -267,8 +273,8 @@ public final class Recorder {
     /**
      * How many distinct statements a capture records. A mutation run, or a server that generates code, can execute an endless
      * number of them; this bounds what the recorder holds. The one set with {@link #setMaxEntries(int)},
-     * {@code -Dlucee.coverage.maxEntries} or {@code LUCEE_COVERAGE_MAX_ENTRIES}, or else a tenth of the heap at about
-     * 100 bytes a counter, between 250 000 and 10 million.
+     * {@code -Dlucee.coverage.maxEntries} or {@code LUCEE_COVERAGE_MAX_ENTRIES}, or else heap/1000 (a tenth of the heap at a
+     * nominal 100 bytes, a quarter at the measured cost), between 250 000 and 10 million. A setting above {@link #ceiling()} is the ceiling.
      */
     public static int maxEntries() {
         int configured = configuredMax;
@@ -279,7 +285,40 @@ public final class Recorder {
     }
 
     /** The heap does not change: worked out once, since a statement that has no room asks for the budget on every hit. */
-    private static final int AUTOMATIC_MAX = (int) Math.max(250_000L, Math.min(10_000_000L, Runtime.getRuntime().maxMemory() / 10 / 100));
+    private static final int AUTOMATIC_MAX = automaticFor(Runtime.getRuntime().maxMemory());
+
+    /** The automatic budget for a heap: a tenth of it at a nominal 100 bytes a statement, between 250 000 and 10 million. */
+    static int automaticFor(long maxMemory) {
+        return (int) Math.max(250_000L, Math.min(10_000_000L, maxMemory / 10 / 100));
+    }
+
+    /**
+     * The most statements a configured budget may ask for on a heap: a quarter of it at {@link #BYTES_PER_ENTRY} each, and never fewer than the
+     * automatic budget's own floor of 250 000. Beyond it the recorder, which runs inside the JVM of the code under test, could leave that code
+     * without memory; the automatic budget never exceeds it.
+     */
+    static int ceilingFor(long maxMemory) {
+        return (int) Math.min(Integer.MAX_VALUE, Math.max(250_000L, maxMemory / 4 / BYTES_PER_ENTRY));
+    }
+
+    /** The most statements a budget can be set to in this JVM. */
+    public static int ceiling() {
+        return CEILING;
+    }
+
+    private static int clamp(int requested) {
+        return clamp(requested, CEILING);
+    }
+
+    /** A budget that asks for more than the ceiling is the ceiling, and says so on stderr. */
+    static int clamp(int requested, int ceiling) {
+        if (requested <= ceiling) {
+            return requested;
+        }
+        System.err.println("lucee-coverage: a budget of " + requested + " recorded statements is more than a quarter of the heap can hold (about "
+            + BYTES_PER_ENTRY + " bytes each); " + ceiling + " is used. Give the JVM more heap to raise it.");
+        return ceiling;
+    }
 
     /** Statements remembered as dropped, at most: a quarter of the budget, but never fewer than this, so that a small budget is not made slow by its own size. */
     static final int MIN_DROPPED_SITES = 65_536;
@@ -289,9 +328,9 @@ public final class Recorder {
         return Math.max(maxEntries() / 4, MIN_DROPPED_SITES);
     }
 
-    /** Sets the budget (0 is the automatic one). It can change while recording: a lower one stops new counters, it removes none. */
+    /** Sets the budget (0 is the automatic one; more than {@link #ceiling()} is the ceiling, with a line on stderr). It can change while recording: a lower one stops new counters, it removes none. */
     public static void setMaxEntries(int max) {
-        configuredMax = Math.max(0, max);
+        configuredMax = clamp(Math.max(0, max));
     }
 
     private static int initialMax() {

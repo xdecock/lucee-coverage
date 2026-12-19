@@ -26,12 +26,17 @@ public final class Coverage {
     }
 
     /**
-     * Sets how many distinct statements a capture records (0 = automatic, a share of the heap). Past it, statements seen for the first time
+     * Sets how many distinct statements a capture records (0 = automatic, a share of the heap; at most {@link #maxEntriesCeiling()}). Past it, statements seen for the first time
      * are not recorded (see {@link #droppedHits()}); the ones already recorded keep counting. It can change while recording.
      * Also set by -Dlucee.coverage.maxEntries or LUCEE_COVERAGE_MAX_ENTRIES.
      */
     public static void setMaxEntries(int max) {
         Recorder.setMaxEntries(max);
+    }
+
+    /** The most {@link #setMaxEntries(int)} can be given in this JVM (a quarter of the heap): more is clamped to it, with a line on stderr. */
+    public static int maxEntriesCeiling() {
+        return Recorder.ceiling();
     }
 
     /** The budget in force, see {@link #setMaxEntries(int)}. */

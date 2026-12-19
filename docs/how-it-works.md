@@ -111,7 +111,7 @@ Found by running the same fixture app on every engine (see [CONTRIBUTING.md](../
 - **Memory.** The recording is a map in the JVM, keyed by file path (or by compiled page for a closure) and source offset, so it grows
   with the number of distinct statements executed, not with the number of requests or of times a file is compiled. A budget bounds it
   anyway, because a mutation run or a server that generates code can execute an endless number of distinct statements: by default about a
-  tenth of the heap at 100 bytes a statement, between 250 000 and 10 million. Past it, statements seen for the first time are not
+  heap/1000 statements, which is about a quarter of the heap at the roughly 250 bytes a statement costs (counter, map entries and cached site), between 250 000 and 10 million. A budget you set cannot ask for more than a quarter of the heap either: `Coverage.maxEntriesCeiling()` is that limit, and a value above it is the ceiling, with a line on stderr (give the JVM more heap to raise it). Past the budget, statements seen for the first time are not
   recorded, the ones already recorded keep counting, and the run says so on stderr and in `summary.txt`
   (`WARNING n hits were not recorded`). Set it with `-Dlucee.coverage.maxEntries=<n>`, the `LUCEE_COVERAGE_MAX_ENTRIES` environment
   variable or `Coverage.setMaxEntries(n)` (0 is the automatic budget); it can change while recording. `Coverage.entries()` and

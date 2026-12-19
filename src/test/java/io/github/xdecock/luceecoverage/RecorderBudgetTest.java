@@ -237,9 +237,9 @@ class RecorderBudgetTest {
 
     @Test
     void theLimitFollowsALargerBudget() {
-        // a quarter of the budget once that is more than the floor
-        Recorder.setMaxEntries(Recorder.MIN_DROPPED_SITES * 8);
-        assertEquals(Recorder.MIN_DROPPED_SITES * 2, Recorder.droppedSitesLimit());
+        // a quarter of the budget once that is more than the floor (the budget can be at most the ceiling of this JVM's heap)
+        Recorder.setMaxEntries(Recorder.ceiling());
+        assertEquals(Math.max(Recorder.ceiling() / 4, Recorder.MIN_DROPPED_SITES), Recorder.droppedSitesLimit());
         Recorder.setMaxEntries(5);
         assertEquals(Recorder.MIN_DROPPED_SITES, Recorder.droppedSitesLimit());
     }
@@ -392,6 +392,48 @@ class RecorderBudgetTest {
         Coverage.offsetHits(page, file.getPath(), 0);
 
         assertEquals(1, Coverage.staleHits());
+    }
+
+    @Test
+    void theCeilingIsAQuarterOfTheHeapAtTheCostOfAStatementWithAFloor() {
+        long gigabyte = 1L << 30;
+        assertEquals((int) (gigabyte / 4 / Recorder.BYTES_PER_ENTRY), Recorder.ceilingFor(gigabyte));
+        assertEquals(250_000, Recorder.ceilingFor(64L << 20)); // a small heap: never below the floor of the automatic budget
+        assertEquals(Integer.MAX_VALUE, Recorder.ceilingFor(Long.MAX_VALUE)); // an enormous one: an int is all a budget can be
+    }
+
+    @Test
+    void theAutomaticBudgetNeverExceedsTheCeiling() {
+        for (long heap : new long[] {16L << 20, 64L << 20, 512L << 20, 1L << 30, 8L << 30, 64L << 30, 1L << 40, Long.MAX_VALUE}) {
+            assertTrue(Recorder.automaticFor(heap) <= Recorder.ceilingFor(heap), "heap " + heap);
+        }
+    }
+
+    @Test
+    void aBudgetAboveTheCeilingIsTheCeilingAndOneBelowIsLeftAlone() {
+        assertEquals(500, Recorder.clamp(500, 1000));
+        assertEquals(1000, Recorder.clamp(1000, 1000));
+        assertEquals(1000, Recorder.clamp(1001, 1000));
+        assertEquals(1000, Recorder.clamp(Integer.MAX_VALUE, 1000));
+
+        Recorder.setMaxEntries(Integer.MAX_VALUE);
+        assertEquals(Recorder.ceiling(), Recorder.maxEntries());
+        assertEquals(Recorder.ceiling(), Coverage.maxEntries());
+        assertEquals(Recorder.ceiling(), Coverage.maxEntriesCeiling());
+        Recorder.setMaxEntries(Recorder.ceiling() - 1);
+        assertEquals(Recorder.ceiling() - 1, Recorder.maxEntries());
+    }
+
+    @Test
+    void aClampedBudgetIsTheOneTheWarningNames() {
+        Recorder.setMaxEntries(Integer.MAX_VALUE);
+        Coverage.start();
+        // the budget in force is what a capture is held to, and what it reports having spent
+        for (int i = 0; i < 3; i++) {
+            Recorder.record("/a", i);
+        }
+        assertEquals(3, Coverage.entries());
+        assertEquals(0, Coverage.budgetSpent());
     }
 
     @Test
