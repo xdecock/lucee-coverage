@@ -328,7 +328,9 @@ component {
             "executable": executable,
             "covered": covered,
             "percent": executable ? round(covered / executable * 10000) / 100 : 0,
-            "skipped": arguments.skipped
+            "skipped": arguments.skipped,
+            // Hits the recorder had no room for (see Coverage.setMaxEntries): above 0 the figures are short.
+            "dropped": variables.java.droppedHits()
         };
         if (analysed || arrayLen(arguments.unanalysed)) {
             summary["branches"] = {
@@ -350,6 +352,9 @@ component {
             for (var file in summary.branches.unanalysed) {
                 text &= "BRANCHES NOT ANALYSED #file.file#: #file.reason#" & chr(10);
             }
+        }
+        if (summary.dropped > 0) {
+            text &= "WARNING #summary.dropped# hits were not recorded: the budget of #variables.java.maxEntries()# statements was spent (raise it with -Dlucee.coverage.maxEntries)" & chr(10);
         }
         for (var skipped in summary.skipped) {
             text &= "SKIPPED #skipped.file#: #skipped.reason#" & chr(10);

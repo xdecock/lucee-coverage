@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.LongAdder;
 
@@ -22,6 +23,30 @@ public final class Coverage {
 
     public static void stop() {
         Recorder.active = false;
+    }
+
+    /**
+     * Sets how many distinct statements a capture records (0 = automatic, a share of the heap). Past it, statements seen for the first time
+     * are not recorded (see {@link #droppedHits()}); the ones already recorded keep counting. It can change while recording.
+     * Also set by -Dlucee.coverage.maxEntries or LUCEE_COVERAGE_MAX_ENTRIES.
+     */
+    public static void setMaxEntries(int max) {
+        Recorder.setMaxEntries(max);
+    }
+
+    /** The budget in force, see {@link #setMaxEntries(int)}. */
+    public static int maxEntries() {
+        return Recorder.maxEntries();
+    }
+
+    /** How many statements the capture in progress has recorded. */
+    public static long entries() {
+        return Recorder.state().entries();
+    }
+
+    /** How many hits of this capture were lost because the budget was spent: above 0 the figures are short. */
+    public static long droppedHits() {
+        return Recorder.state().dropped();
     }
 
     /** Same as {@link #lineHits(Class, String, int)} for an engine whose offsets need no correction. */
@@ -88,9 +113,10 @@ public final class Coverage {
 
     private static Map<Integer, Long> offsetHits(Class<?> pageClass, String path, String source, int scriptShift) throws Exception {
         int shift = isScriptComponent(path, source) ? scriptShift : 0;
-        Map<Integer, Long> recorded = recordedHits(pageClass, path);
+        Set<Integer> executable = ExecutableLines.offsets(pageClass);
+        Map<Integer, Long> recorded = recordedHits(pageClass, path, executable);
         TreeMap<Integer, Long> offsets = new TreeMap<>();
-        for (int offset : ExecutableLines.offsets(pageClass)) {
+        for (int offset : executable) {
             offsets.putIfAbsent(offset - shift, 0L);
         }
         recorded.forEach((offset, hits) -> offsets.merge(offset - shift, hits, Long::sum));
@@ -106,7 +132,7 @@ public final class Coverage {
      * of the file that holds the statement, also for a closure run on behalf of another file); the path-keyed map holds the
      * statements whose page class could not be found.
      */
-    private static Map<Integer, Long> recordedHits(Class<?> pageClass, String path) {
+    private static Map<Integer, Long> recordedHits(Class<?> pageClass, String path, Set<Integer> executable) {
         Map<Integer, Long> out = new TreeMap<>();
         Map<Integer, LongAdder> byPage = Recorder.hitsOf(pageClass);
         if (byPage != null) {
@@ -114,7 +140,13 @@ public final class Coverage {
         }
         Map<Integer, LongAdder> byPath = Recorder.hitsOf(Recorder.canonical(path));
         if (byPath != null) {
-            byPath.forEach((offset, hits) -> out.merge(offset, hits.sum(), Long::sum));
+            // A path outlives the compilations of its file (an edit, a mutant written over it): an offset the page does not list is a
+            // statement of an earlier one. Hits keyed by the page class cannot be, so they are not filtered.
+            byPath.forEach((offset, hits) -> {
+                if (executable.contains(offset)) {
+                    out.merge(offset, hits.sum(), Long::sum);
+                }
+            });
         }
         return out;
     }
