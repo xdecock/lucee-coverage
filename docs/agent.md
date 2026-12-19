@@ -82,7 +82,7 @@ statement, and that the others still have).
 
 `-javaagent:/path/to/lucee-coverage-agent.jar=expressions` also counts the branches Lucee's execution log cannot see: the
 test of a ternary (`a ? b : c`), each operand of `&&` and `||`, and the left side of `?:`. They are one statement for the
-log, so nothing else can tell their arms apart. With the argument, the agent rewrites every compiled page: before each
+log, so nothing else can tell their arms apart. With the argument, the agent rewrites the compiled pages: before each
 conditional jump of the bytecode it writes a call that gets a copy of the jump's operands and counts which way the jump
 goes. The jump itself, the stack frames and the behaviour of the page are untouched.
 
@@ -95,6 +95,10 @@ statement is left out and counted in `summary.txt` ("N lines with expression bra
 What it costs and what it does not do:
 
 - **Time.** The specs of TestBox ran about twice as long, and the report 3 times (it parses every file); use it for the coverage run only.
+- **`include` and `exclude` apply.** `=expressions,include=/app/src` puts the calls only in the pages of those folders (the filter that leaves
+  a page out of the execution log leaves it out of this too: the probes of vendor code and of the test framework would only cost time and memory).
+  As for the log calls, the filter is applied when Lucee compiles a page: clear the compiled classes after changing it.
+- **Memory.** Every jump costs about 100 bytes (not counted in the recorder's budget). They are released when a page is compiled again, and with the class loader that defined them.
 - **64 KB methods.** A page that grows past the JVM limit with the calls in it is left as Lucee compiled it (its expressions are not measured; the statements still are).
 - **Not measured:** `?.` (a runtime lookup, there is no jump), expressions in string attributes (`<cfloop condition="...">`), the
   header of a `for`. Lucee 7.0's AST is wrong for a nested ternary, so those lines are left out there.

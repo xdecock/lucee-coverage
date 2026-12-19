@@ -92,11 +92,23 @@ component {
             arguments.into = variables.prepared;
         }
         var finder = new Decisions();
+        var inside = new Expressions(); // its own: the state of a parse lives in the instance, and this runs in a thread
+        var wantsExpressions = recorder().countsJumps();
         for (var file in measure().files) {
             try {
                 // The stamp is read before the parse: a file edited during it is parsed again later rather than trusted.
                 var stamp = sourceStamp(file.path);
-                arguments.into[file.path] = {"statements": structKeyList(file.offsets), "stamp": stamp, "decisions": finder.find(file.path, file.offsets)};
+                // One parse for both: it is the slow part.
+                var ast = astFromPath(file.path);
+                var entry = {"statements": structKeyList(file.offsets), "stamp": stamp, "decisions": finder.find(file.path, file.offsets, ast)};
+                if (wantsExpressions) {
+                    try {
+                        entry["expressions"] = inside.find(file.path, ast);
+                    } catch (any e) {
+                        // analyzeBranches() runs into the same error and reports the file's expressions as not measured
+                    }
+                }
+                arguments.into[file.path] = entry;
             } catch (any e) {
                 // analyzeBranches() runs into the same error and reports it
             }
@@ -167,19 +179,33 @@ component {
                 unanalysed.append({"file": file.file, "reason": "no statement offsets (coverage collected by TestBox)"});
                 continue;
             }
+            var found = structKeyExists(variables, "prepared") ? variables.prepared[file.path] ?: "" : "";
+            var current = isStruct(found) && found.stamp == sourceStamp(file.path);
             try {
-                var found = structKeyExists(variables, "prepared") ? variables.prepared[file.path] ?: "" : "";
-                var parsed = isStruct(found) && found.statements == structKeyList(file.offsets) && found.stamp == sourceStamp(file.path) ? found.decisions : finder.find(file.path, file.offsets);
+                var parsed = current && found.statements == structKeyList(file.offsets) ? found.decisions : finder.find(file.path, file.offsets);
                 var decisions = counter.count(parsed, file.offsets);
-                if (structKeyExists(file, "jumps")) {
-                    var inside = expressions.count(expressions.find(file.path), file.jumps);
-                    decisions.append(inside.decisions, true);
-                    file.expressionLinesNotMeasured = arrayLen(inside.unmeasured);
-                    file.expressionUnmeasured = inside.unmeasured;
-                }
             } catch (any e) {
                 unanalysed.append({"file": file.file, "reason": left(e.message, 160)});
                 continue;
+            }
+            if (structKeyExists(file, "jumps")) {
+                // Its own try: a source the expression analysis does not understand keeps the branches of its statements.
+                try {
+                    var expected = current && structKeyExists(found, "expressions") ? found.expressions : expressions.find(file.path);
+                    var inside = expressions.count(expected, file.jumps);
+                    decisions.append(inside.decisions, true);
+                    file.expressionLinesNotMeasured = arrayLen(inside.unmeasured);
+                    file.expressionUnmeasured = inside.unmeasured;
+                } catch (any e) {
+                    // every line that has a jump is a line whose expression branches are not measured
+                    var jumpLines = {};
+                    for (var jump in file.jumps) {
+                        jumpLines[toString(jump["line"])] = true;
+                    }
+                    file.expressionLinesNotMeasured = structCount(jumpLines);
+                    file.expressionUnmeasured = [];
+                    file.expressionError = left(e.message, 160);
+                }
             }
             file.branches = decisions;
             file.branchCovered = 0;
@@ -248,7 +274,7 @@ component {
             for (var entry in javaOffsets.entrySet()) {
                 offsets[toString(entry.getKey())] = entry.getValue();
             }
-            var entry = {"file": relative, "path": path, "lines": lines, "offsets": offsets, "executable": structCount(lines), "covered": covered};
+            var entry = {"file": relative, "path": path, "lines": lines, "offsets": offsets, "executable": structCount(lines), "covered": covered, "crc32": pageHits.getCrc32()};
             if (javaJumps.size()) {
                 // Only when the agent runs with the "expressions" argument (see Expressions.cfc).
                 entry["jumps"] = [];
@@ -307,7 +333,7 @@ component {
             var lines = structNew("ordered");
             var covered = 0;
             var ordered = structKeyArray(export.offsets);
-            ordered.sort(function(a, b) { return val(a) - val(b); });
+            ordered.sort("numeric");
             var line = 1;
             for (var offset in ordered) {
                 offsets[offset] = export.offsets[offset];
@@ -398,7 +424,7 @@ component {
         var files = structNew("ordered");
         for (var file in arguments.measured.sort(function(a, b) { return compare(a.file, b.file); })) {
             if (structKeyExists(file, "offsets")) {
-                files[file.file] = {"path": file.path, "crc32": sourceHash(fileReadBinary(file.path)), "offsets": file.offsets};
+                files[file.file] = {"path": file.path, "crc32": file.crc32 ?: sourceHash(fileReadBinary(file.path)), "offsets": file.offsets};
                 if (structKeyExists(file, "jumps")) {
                     // the counts of the conditional jumps, when the agent ran with "expressions": see Expressions.cfc
                     files[file.file]["jumps"] = file.jumps;

@@ -24,11 +24,14 @@ component {
     variables.noise = [];
 
     /**
+     * The state of a parse lives in this component: use one instance per thread (the preparation thread of Coverage has its own).
+     *
+     * @ast the parse of the file when the caller has it already (shared with Decisions.find()); parsed here when not given
      * @return struct: events (struct "first:last line of a statement" -> array of the jumps expected in it, in code order:
      *         {role, kind, label, line, reportLine}; role is "skip" for a jump that is not a decision of the source)
      *         and ranges (array of {first, last}: the lines of every statement)
      */
-    struct function find(required string path) {
+    struct function find(required string path, any ast) {
         var events = [];
         variables.statementLine = 0;
         variables.statementKey = "";
@@ -36,7 +39,7 @@ component {
         variables.tryDepth = 0;
         variables.noise = [];
         variables.ranges = {};
-        walk(astFromPath(arguments.path), events, false);
+        walk(isNull(arguments.ast) ? astFromPath(arguments.path) : arguments.ast, events, false);
         // Statements are known by an id while walking; two with the same lines are one (a function and its statements on one line).
         var finalKey = {};
         var ranges = {};

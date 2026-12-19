@@ -120,10 +120,17 @@ public final class Coverage {
     public static final class PageHits {
         private final Map<Integer, Long> offsets;
         private final Map<Integer, Long> lines;
+        private final String crc32;
 
-        PageHits(Map<Integer, Long> offsets, Map<Integer, Long> lines) {
+        PageHits(Map<Integer, Long> offsets, Map<Integer, Long> lines, String crc32) {
             this.offsets = offsets;
             this.lines = lines;
+            this.crc32 = crc32;
+        }
+
+        /** CRC-32 (8 hex digits) of the source bytes these figures were read with: what offsets.json says the figures belong to. */
+        public String getCrc32() {
+            return crc32;
         }
 
         /** Source offset of a statement -> executions, see {@link Coverage#offsetHits}. */
@@ -139,12 +146,15 @@ public final class Coverage {
 
     /** The offsets and the lines of a page, for a caller that wants both. */
     public static PageHits pageHits(Class<?> pageClass, String path, int scriptShift) throws Exception {
-        String source = read(path);
+        byte[] bytes = Files.readAllBytes(Paths.get(path));
+        String source = new String(bytes, StandardCharsets.UTF_8);
+        java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+        crc.update(bytes);
         Map<Integer, Long> measured = measure(pageClass, path, source, scriptShift);
         int[] lineStarts = lineStarts(source);
         TreeMap<Integer, Long> lines = new TreeMap<>();
         measured.forEach((offset, hits) -> lines.merge(lineOf(lineStarts, offset), hits, Long::sum));
-        return new PageHits(measured, lines);
+        return new PageHits(measured, lines, String.format("%08x", crc.getValue()));
     }
 
     /**
