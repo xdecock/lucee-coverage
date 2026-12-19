@@ -115,7 +115,13 @@ Found by running the same fixture app on every engine (see [CONTRIBUTING.md](../
   recorded, the ones already recorded keep counting, and the run says so on stderr and in `summary.txt`
   (`WARNING n hits were not recorded`). Set it with `-Dlucee.coverage.maxEntries=<n>`, the `LUCEE_COVERAGE_MAX_ENTRIES` environment
   variable or `Coverage.setMaxEntries(n)` (0 is the automatic budget); it can change while recording. `Coverage.entries()` and
-  `Coverage.droppedHits()` read the figures, and `Coverage.start()` begins again with a full budget. Measured on Lucee 7.1, compiling 1 500
+  `Coverage.droppedHits()` read the figures, and `Coverage.start()` begins again with a full budget. A statement with no room is
+  remembered as dropped, so that over budget a hit costs what it costs under it, not a stack walk: on the bench, a flat loop takes
+  104 ms over budget and 100 ms under it (it took 2 200 ms before). What is remembered as dropped is bounded (the budget, never fewer
+  than 65 536 statements, about 100 bytes each) and kept in two generations, an approximate LRU with nothing to do per hit: new ones go
+  to the recent generation; when it holds half the limit it becomes the older one and the older one is forgotten; a statement found in
+  the older generation moves back to the recent one. What is still being hit survives, and if the hot code moves the cache follows it
+  within one rotation. Measured on Lucee 7.1, compiling 1 500
   generated components in one capture leaves the heap about as much above a run without capture as the counters weigh (1.6 MB for 7 500
   statements) once Lucee's page pool is cleared: the recorder does not keep compiled pages alive. Lucee itself does not unload the classes of
   pages it compiled, with or without a capture.

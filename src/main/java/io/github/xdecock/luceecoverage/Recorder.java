@@ -41,6 +41,17 @@ public final class Recorder {
 
         /** How many counters this capture holds: what the budget (see {@link Recorder#maxEntries()}) is checked against. */
         private final AtomicLong entries = new AtomicLong();
+        /**
+         * The statements remembered as dropped, in two generations (an approximate LRU that costs nothing per hit): new ones go to
+         * {@code recentDropped}; when it holds half the limit, it becomes {@code olderDropped} and the older generation is forgotten.
+         * A statement found in the older generation moves to the recent one, so what is still being hit survives every rotation and
+         * what is not ages out: if the hot code moves, the cache follows within one rotation.
+         */
+        private volatile Map<Object, Map<String, Site>> recentDropped = new ConcurrentHashMap<>();
+        private volatile Map<Object, Map<String, Site>> olderDropped = new ConcurrentHashMap<>();
+        private final AtomicLong recentDroppedSize = new AtomicLong();
+        /** False until a statement has been dropped: a capture that stays in its budget never looks at the generations. */
+        private volatile boolean anyDropped = false;
         private final AtomicBoolean warned = new AtomicBoolean();
         /** Where the hits of a statement go once the budget is spent: counted, kept nowhere, never cached. */
         private final LongAdder overflow = new LongAdder();
@@ -118,18 +129,71 @@ public final class Recorder {
             if (id == null) {
                 return null;
             }
-            Map<String, Site> ids = sites.get(currentTemplate);
-            Site site = ids == null ? null : ids.get(id);
-            // The offset must match too: a closure from another file can report an id that the current template also uses.
-            return site != null && site.position == position ? site.counter : null;
+            Site site = find(sites, currentTemplate, id, position);
+            if (site != null) {
+                return site.counter;
+            }
+            if (!anyDropped) {
+                return null;
+            }
+            // A statement remembered as dropped is worked out again once the budget has room: it may get a counter now.
+            if (entries.get() < maxEntries()) {
+                return null;
+            }
+            site = find(recentDropped, currentTemplate, id, position);
+            if (site == null) {
+                site = find(olderDropped, currentTemplate, id, position);
+                if (site != null) {
+                    remember(currentTemplate, id, site); // still being hit: it moves to the recent generation
+                }
+            }
+            return site == null ? null : site.counter;
         }
 
-        /** Remembers the counter of a statement (one of this state's own counters). */
+        /** The offset must match too: a closure from another file can report an id that the current template also uses. */
+        private static Site find(Map<Object, Map<String, Site>> from, Object currentTemplate, String id, int position) {
+            Map<String, Site> ids = from.get(currentTemplate);
+            Site site = ids == null ? null : ids.get(id);
+            return site != null && site.position == position ? site : null;
+        }
+
+        /**
+         * Remembers the counter of a statement (one of this state's own counters), or that it has none because the budget is spent:
+         * its hits are then counted as dropped for the price of two map reads, not of working out where they go on every hit.
+         * What is remembered as dropped is bounded (see {@link Recorder#droppedSitesLimit()}) and the least recently hit is forgotten first.
+         */
         public void cache(Object currentTemplate, String id, int position, LongAdder counter) {
-            // The overflow adder is not a statement's counter: caching it would send every later hit of the statement there for good.
-            if (id != null && counter != overflow) {
-                sites.computeIfAbsent(currentTemplate, t -> new ConcurrentHashMap<>()).put(id, new Site(position, counter));
+            if (id == null) {
+                return;
             }
+            Site site = new Site(position, counter);
+            if (counter == overflow) {
+                anyDropped = true;
+                remember(currentTemplate, id, site);
+            } else {
+                sites.computeIfAbsent(currentTemplate, t -> new ConcurrentHashMap<>()).put(id, site);
+            }
+        }
+
+        private void remember(Object currentTemplate, String id, Site site) {
+            Map<Object, Map<String, Site>> recent = recentDropped;
+            if (recentDroppedSize.get() >= droppedSitesLimit() / 2) {
+                recent = rotate(recent);
+            }
+            Site replaced = recent.computeIfAbsent(currentTemplate, t -> new ConcurrentHashMap<>()).put(id, site);
+            if (replaced == null) {
+                recentDroppedSize.incrementAndGet();
+            }
+        }
+
+        /** The recent generation is full: it becomes the older one, and the older one is forgotten. */
+        private synchronized Map<Object, Map<String, Site>> rotate(Map<Object, Map<String, Site>> full) {
+            if (recentDropped == full) { // not already rotated by another thread
+                olderDropped = full;
+                recentDropped = new ConcurrentHashMap<>();
+                recentDroppedSize.set(0);
+            }
+            return recentDropped;
         }
 
         private static final class Site {
@@ -198,8 +262,18 @@ public final class Recorder {
         if (configured > 0) {
             return configured;
         }
-        long share = Runtime.getRuntime().maxMemory() / 10 / 100;
-        return (int) Math.max(250_000L, Math.min(10_000_000L, share));
+        return AUTOMATIC_MAX;
+    }
+
+    /** The heap does not change: worked out once, since a statement that has no room asks for the budget on every hit. */
+    private static final int AUTOMATIC_MAX = (int) Math.max(250_000L, Math.min(10_000_000L, Runtime.getRuntime().maxMemory() / 10 / 100));
+
+    /** Statements remembered as dropped, at most: the budget, but never fewer than this, so that a small budget is not made slow by its own size. */
+    static final int MIN_DROPPED_SITES = 65_536;
+
+    /** How many statements a capture remembers as dropped (about 100 bytes each, on top of the counters of the budget). */
+    static int droppedSitesLimit() {
+        return Math.max(maxEntries(), MIN_DROPPED_SITES);
     }
 
     /** Sets the budget (0 is the automatic one). It can change while recording: a lower one stops new counters, it removes none. */

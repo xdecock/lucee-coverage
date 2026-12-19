@@ -63,7 +63,7 @@ class RecorderBudgetTest {
     }
 
     @Test
-    void aDroppedStatementIsNeverCachedAsIfItHadACounter() {
+    void aDroppedStatementIsRememberedAsDroppedNotAsOneWithACounter() {
         Recorder.setMaxEntries(1);
         Recorder.State state = Recorder.state();
         LongAdder first = state.counter("/a", 1);
@@ -73,14 +73,174 @@ class RecorderBudgetTest {
         state.cache(template, "2", 2, dropped);
 
         assertSame(first, state.site(template, "1", 1));
-        assertNull(state.site(template, "2", 2));
+        // Remembered: its hits go straight to the dropped count, without being worked out again.
+        assertSame(dropped, state.site(template, "2", 2));
         assertNotSame(first, dropped);
+        state.site(template, "2", 2).increment();
+        assertEquals(1, state.dropped());
+    }
 
-        // Room again: the statement gets its own counter, not the one that swallowed its hits.
+    @Test
+    void aStatementRememberedAsDroppedIsWorkedOutAgainWhenTheBudgetHasRoom() {
+        Recorder.setMaxEntries(1);
+        Recorder.State state = Recorder.state();
+        state.counter("/a", 1);
+        LongAdder dropped = state.counter("/a", 2);
+        Object template = new Object();
+        state.cache(template, "2", 2, dropped);
+        assertSame(dropped, state.site(template, "2", 2));
+
         Recorder.setMaxEntries(2);
+
+        assertNull(state.site(template, "2", 2));
         LongAdder own = state.counter("/a", 2);
         assertNotSame(dropped, own);
+        state.cache(template, "2", 2, own);
+        assertSame(own, state.site(template, "2", 2));
         assertEquals(2, state.entries());
+    }
+
+    private static int remembered(Recorder.State state, Object template, int from, int to) {
+        int n = 0;
+        for (int i = from; i < to; i++) {
+            if (state.site(template, "id" + i, i) != null) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /** A state whose budget is spent, and a counter that stands for "dropped". */
+    private Recorder.State spent(LongAdder[] dropped) {
+        Recorder.setMaxEntries(3);
+        Recorder.State state = Recorder.state();
+        for (int i = 0; i < 3; i++) {
+            state.counter("/a", i);
+        }
+        dropped[0] = state.counter("/a", 100);
+        return state;
+    }
+
+    @Test
+    void whatIsRememberedAsDroppedIsBoundedAndTheMostRecentIsKept() {
+        LongAdder[] dropped = new LongAdder[1];
+        Recorder.State state = spent(dropped);
+        Object template = new Object();
+        int tried = 3 * Recorder.MIN_DROPPED_SITES;
+        for (int i = 0; i < tried; i++) {
+            state.cache(template, "id" + i, i, dropped[0]);
+        }
+
+        // the latest half-limit are all there (the recent generation: looking does not move them), the first ones are gone
+        assertEquals(Recorder.MIN_DROPPED_SITES / 2, remembered(state, template, tried - Recorder.MIN_DROPPED_SITES / 2, tried));
+        assertEquals(0, remembered(state, template, 0, 1000));
+        // and all together never more than the limit (last: finding a statement of the older generation moves it)
+        int held = remembered(state, template, 0, tried);
+        assertTrue(held <= Recorder.MIN_DROPPED_SITES, "held " + held);
+    }
+
+    @Test
+    void aStatementStillBeingHitSurvivesEveryRotationAndAnIdleOneDoesNot() {
+        LongAdder[] dropped = new LongAdder[1];
+        Recorder.State state = spent(dropped);
+        Object template = new Object();
+        state.cache(template, "hot", -1, dropped[0]);
+        state.cache(template, "idle", -2, dropped[0]);
+        for (int i = 0; i < 4 * Recorder.MIN_DROPPED_SITES; i++) {
+            state.cache(template, "id" + i, i, dropped[0]);
+            if (i % 100 == 0) {
+                state.site(template, "hot", -1); // the hit path
+            }
+        }
+
+        assertSame(dropped[0], state.site(template, "hot", -1));
+        assertNull(state.site(template, "idle", -2));
+    }
+
+    @Test
+    void whenTheHotCodeMovesTheCacheFollowsIt() {
+        LongAdder[] dropped = new LongAdder[1];
+        Recorder.State state = spent(dropped);
+        Object template = new Object();
+        int half = Recorder.MIN_DROPPED_SITES / 2;
+        // the first hot path fills the cache ...
+        for (int i = 0; i < Recorder.MIN_DROPPED_SITES; i++) {
+            state.cache(template, "id" + i, i, dropped[0]);
+        }
+        // ... then the code moves on to other statements, which are worked out once each and remembered
+        int from = Recorder.MIN_DROPPED_SITES;
+        for (int i = from; i < from + 2 * half; i++) {
+            state.cache(template, "id" + i, i, dropped[0]);
+        }
+
+        // what the code moved to is remembered (the recent generation first: looking at the older one moves what it finds) ...
+        assertEquals(half, remembered(state, template, from + half, from + 2 * half));
+        // ... and what it left is forgotten
+        assertEquals(0, remembered(state, template, 0, Recorder.MIN_DROPPED_SITES));
+    }
+
+    @Test
+    void rememberingTheSameDroppedStatementAgainDoesNotRotateTheCache() {
+        LongAdder[] dropped = new LongAdder[1];
+        Recorder.State state = spent(dropped);
+        Object template = new Object();
+        for (int i = 0; i < 10; i++) {
+            state.cache(template, "id" + i, i, dropped[0]);
+        }
+        // The same statement worked out and remembered again and again (threads racing on its first hit).
+        for (int i = 0; i < 3 * Recorder.MIN_DROPPED_SITES; i++) {
+            state.cache(template, "id0", 0, dropped[0]);
+        }
+
+        assertEquals(10, remembered(state, template, 0, 10));
+    }
+
+    @Test
+    void threadsRememberingAndFindingDroppedStatementsAtOnceStayWithinTheLimit() throws Exception {
+        LongAdder[] dropped = new LongAdder[1];
+        Recorder.State state = spent(dropped);
+        Object template = new Object();
+        ExecutorService pool = Executors.newFixedThreadPool(8);
+        java.util.List<java.util.concurrent.Future<?>> work = new java.util.ArrayList<>();
+        for (int thread = 0; thread < 8; thread++) {
+            final int offset = thread * 1_000_000;
+            work.add(pool.submit(() -> {
+                for (int i = 0; i < 100_000; i++) {
+                    state.cache(template, "id" + (offset + i), offset + i, dropped[0]);
+                    state.site(template, "id" + (offset + i / 2), offset + i / 2);
+                }
+            }));
+        }
+        for (java.util.concurrent.Future<?> f : work) {
+            f.get(60, TimeUnit.SECONDS); // no exception from a rotation racing a lookup
+        }
+        pool.shutdown();
+
+        // 800 000 statements were offered: what is held is bounded by the limit, give or take the writes that raced a rotation
+        long held = 0;
+        for (int thread = 0; thread < 8; thread++) {
+            held += remembered(state, template, thread * 1_000_000, thread * 1_000_000 + 100_000);
+        }
+        assertTrue(held <= Recorder.MIN_DROPPED_SITES + 1000, "held " + held);
+        assertTrue(held > 0);
+    }
+
+    @Test
+    void aCaptureThatNeverOverflowsNeverLooksAtTheDroppedGenerations() {
+        Recorder.State state = Recorder.state();
+        Object template = new Object();
+        state.cache(template, "1", 1, state.counter("/a", 1));
+
+        assertSame(state.counter("/a", 1), state.site(template, "1", 1));
+        assertNull(state.site(template, "2", 2));
+    }
+
+    @Test
+    void theLimitFollowsALargerBudget() {
+        Recorder.setMaxEntries(Recorder.MIN_DROPPED_SITES * 2);
+        assertEquals(Recorder.MIN_DROPPED_SITES * 2, Recorder.droppedSitesLimit());
+        Recorder.setMaxEntries(5);
+        assertEquals(Recorder.MIN_DROPPED_SITES, Recorder.droppedSitesLimit());
     }
 
     @Test

@@ -76,6 +76,15 @@ check(j.entries() < 10 && j.droppedHits() == 0, "start() resets the entries (" &
 j.setMaxEntries(0);
 check(j.maxEntries() >= 250000, "the automatic budget is back: " & j.maxEntries());
 
+// ... a statement that has no room is counted at every hit, not only the first: 500 runs of a loop body are 500 dropped hits at least.
+fileWrite(root & "/src/Loop.cfc", "component { function run() { var t = 0; for (var i = 1; i <= 500; i++) { t += i; } return t; } }");
+j.setMaxEntries(1);
+j.start();
+new gen.Loop().run();
+j.stop();
+check(j.droppedHits() >= 500, "every hit of a statement with no room is counted: " & j.droppedHits());
+j.setMaxEntries(0);
+
 // 4. Nothing is recorded outside a capture, however many variants are compiled.
 j.stop();
 j.start();
