@@ -95,6 +95,12 @@ statement is left out and counted in `summary.txt` ("N lines with expression bra
 What it costs and what it does not do:
 
 - **Time.** The specs of TestBox ran about twice as long, and the report 3 times (it parses every file); use it for the coverage run only.
+- **Only functions that can have such a branch are probed.** When Lucee compiles a page, the agent reads its source for a `?`, `&&`, `||`, `and` or `or`
+  (a text search: it also finds them in a string or a comment, which only costs probes). A function with a conditional jump on none of those lines gets no probes,
+  one that has is probed whole (the analysis compares the jumps of a statement with the source's), and a page that cannot be read keeps all its probes. The figure above was
+  measured before this; the cost on ordinary code is now within the noise of a benchmark, but it was not measured again on the specs of TestBox.
+- **The counts of a jump are not atomic.** Two threads going through one jump at the same moment can lose a count: a way that was taken is never reported as not taken, but
+  the number can be low under concurrency. The statements' counts are exact.
 - **`include` and `exclude` apply.** `=expressions,include=/app/src` puts the calls only in the pages of those folders (the filter that leaves
   a page out of the execution log leaves it out of this too: the probes of vendor code and of the test framework would only cost time and memory).
   As for the log calls, the filter is applied when Lucee compiles a page: clear the compiled classes after changing it.
