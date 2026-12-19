@@ -223,6 +223,17 @@ in the summary struct (and `stale`, see `staleHits()`); `summary.txt` carries ea
 Over budget the run is not slower than under it (for the statements Lucee gives an id, see [how it works](how-it-works.md#limits)): a statement with no room is remembered as such, in a bounded cache that forgets the least recently hit
 first (see [how it works](how-it-works.md#limits)).
 
+## Tag islands and nested script
+
+Tags inside script (a fenced tag island in a script component) and script inside tags, at any depth (tag, script, island, script, island, script), are measured
+like any other code: each statement is reported on its own line, on Lucee 6.1, 6.2 and 7.1 (`test/recorder` checks it). Things to know when you read the figures:
+
+- **A tag counts twice.** Lucee logs a tag at its start and at its end, so a `<cfset>` that runs once reports 2 hits, in a template or in an island. A line is covered or not
+  all the same; do not read the hit count of a tag line as a number of runs.
+- **Fence and wrapper lines are executable lines.** The opening fence of an island and the `<cfscript>` and `</cfscript>` lines of a template are reported as lines, and run
+  with the code around them. On Lucee 7.1 an opening fence reports 2 hits where 6.1 and 6.2 report 1.
+- Branch coverage was not checked on islands.
+
 ## Safety
 
 - **Test runs, not production.** Every statement of an instrumented page calls the recorder, and an instrumented page is compiled with the log
