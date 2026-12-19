@@ -75,20 +75,39 @@ component {
     }
 
     // line -> the innermost statement that holds it: the one that starts last (a statement ends where the next one
-    // starts, so two neighbours share a line, and the later one owns it), then the smallest
+    // starts, so two neighbours share a line, and the later one owns it), then the smallest.
+    // One sweep over the lines with a stack of the ranges that have started: ranges are pushed by their first line (the
+    // smallest of equal starts last, so it is on top), and the top, once the ranges that ended are taken off, is the owner.
+    // That is the range that started last, whatever buried it: the cost is that of sorting the ranges plus one step a line,
+    // where giving every range its lines one by one costs the lines of every statement that holds others, so it grows with the nesting.
     private struct function ownersOf(required struct ranges) {
         var owner = {};
-        var size = {};
-        var started = {};
-        for (var key in arguments.ranges) {
-            var range = arguments.ranges[key];
-            for (var line = range.first; line <= range.last; line++) {
-                var l = toString(line);
-                if (!structKeyExists(owner, l) || range.first > started[l] || (range.first == started[l] && range.last - range.first < size[l])) {
-                    owner[l] = key;
-                    started[l] = range.first;
-                    size[l] = range.last - range.first;
-                }
+        var all = arguments.ranges;
+        var keys = structKeyArray(all);
+        if (!arrayLen(keys)) {
+            return owner;
+        }
+        keys.sort(function(a, b) {
+            var ra = all[a];
+            var rb = all[b];
+            return ra.first != rb.first ? ra.first - rb.first : (rb.last - rb.first) - (ra.last - ra.first);
+        });
+        var stack = [];
+        var next = 1;
+        var last = 0;
+        for (var key in keys) {
+            last = max(last, all[key].last);
+        }
+        for (var line = all[keys[1]].first; line <= last; line++) {
+            while (next <= arrayLen(keys) && all[keys[next]].first <= line) {
+                stack.append(keys[next]);
+                next++;
+            }
+            while (arrayLen(stack) && all[stack[arrayLen(stack)]].last < line) {
+                arrayDeleteAt(stack, arrayLen(stack));
+            }
+            if (arrayLen(stack)) {
+                owner[toString(line)] = stack[arrayLen(stack)];
             }
         }
         return owner;
