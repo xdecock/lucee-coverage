@@ -73,6 +73,10 @@
    "lines": "+-+-",
    "src": "<cfmail to=\"a@b.c\" from=\"a@b.c\" subject=\"s\" server=\"127.0.0.1\" port=\"1\">\n    body\n</cfmail>\n"
   },
+  "b_mailparam.cfm": {
+   "lines": "++-+-",
+   "src": "<cfmail to=\"a@b.c\" from=\"a@b.c\" subject=\"s\" server=\"127.0.0.1\" port=\"1\">\n    <cfmailparam name=\"X-Test\" value=\"1\">\n    body\n</cfmail>\n"
+  },
   "b_mailpart.cfm": {
    "lines": "++-++-",
    "src": "<cfmail to=\"a@b.c\" from=\"a@b.c\" subject=\"s\" server=\"127.0.0.1\" port=\"1\">\n    <cfmailpart type=\"text/plain\">\n        t\n    </cfmailpart>\n</cfmail>\n"
@@ -232,10 +236,6 @@
   "s_log.cfm": {
    "lines": "+-",
    "src": "<cflog text=\"t\" file=\"x\">\n"
-  },
-  "s_mailparam.cfm": {
-   "lines": "+-",
-   "src": "<cfset x = 1>\n"
   },
   "s_object.cfm": {
    "lines": "+-",
