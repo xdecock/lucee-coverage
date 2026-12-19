@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **A budget for what a capture records.** A mutation run, or a server that generates code, can execute an endless number of distinct statements. The recorder now stops
+  creating counters past a budget (by default a tenth of the heap at about 100 bytes a counter, between 250 000 and 10 million): the statements already recorded keep counting,
+  the others are counted as dropped, and the run says so on stderr and as a `WARNING n hits were not recorded` line in `summary.txt`. Set it with `-Dlucee.coverage.maxEntries=<n>`,
+  `LUCEE_COVERAGE_MAX_ENTRIES` or `Coverage.setMaxEntries(n)` (0 is the automatic budget); it can change while recording. `Coverage.entries()` and `Coverage.droppedHits()` read the figures.
+- `test/recorder`: closures, a file compiled again and a thousand generated files, on Lucee 6.2 and 7.1 (CI job `recorder`).
+
+### Fixed
+- The offsets recorded for a path by an earlier compilation of the file (an edit, a mutant written over it) are no longer reported as statements of the page that is loaded now.
+
 ## 1.1.1 (2026-12-18)
 
 ### Fixed

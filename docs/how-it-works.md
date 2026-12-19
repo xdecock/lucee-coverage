@@ -108,6 +108,18 @@ Found by running the same fixture app on every engine (see [CONTRIBUTING.md](../
   `SKIPPED` in `summary.txt` and carries on; the fix is to split the template into includes. One caveat when splitting:
   `<cfimport>` is per template, so every include that uses an imported tag prefix needs its own.
 - **Line coverage by default.** Branch coverage is opt-in (`level = "full"`) and counts decisions (one `if (a && b)` is one decision), not the parts of an expression (`a && b`, `a ? b : c`); the [design](branch-coverage-design.md#limits) lists what is not a decision. It needs Lucee 7.0.0.296+ to parse the sources; recording works on every engine. See [usage](usage.md#branch-coverage).
-- **Memory.** The recording is a map in the JVM; it grows with the number of distinct statements executed, not with the
-  number of requests.
+- **Memory.** The recording is a map in the JVM, keyed by file path (or by compiled page for a closure) and source offset, so it grows
+  with the number of distinct statements executed, not with the number of requests or of times a file is compiled. A budget bounds it
+  anyway, because a mutation run or a server that generates code can execute an endless number of distinct statements: by default about a
+  tenth of the heap at 100 bytes a statement, between 250 000 and 10 million. Past it, statements seen for the first time are not
+  recorded, the ones already recorded keep counting, and the run says so on stderr and in `summary.txt`
+  (`WARNING n hits were not recorded`). Set it with `-Dlucee.coverage.maxEntries=<n>`, the `LUCEE_COVERAGE_MAX_ENTRIES` environment
+  variable or `Coverage.setMaxEntries(n)` (0 is the automatic budget); it can change while recording. `Coverage.entries()` and
+  `Coverage.droppedHits()` read the figures, and `Coverage.start()` begins again with a full budget. Measured on Lucee 7.1, compiling 1 500
+  generated components in one capture leaves the heap about as much above a run without capture as the counters weigh (1.6 MB for 7 500
+  statements) once Lucee's page pool is cleared: the recorder does not keep compiled pages alive. Lucee itself does not unload the classes of
+  pages it compiled, with or without a capture.
+- **A file compiled again.** What a path recorded for an earlier compilation of its file (an edit, a mutant written over it) is not
+  reported as statements of the page loaded now: only the offsets the page lists are kept. Export the baseline (`offsets.json`) before a
+  mutation run overwrites the files, since the compiler also overwrites the class file the statements are read from.
 - **Overhead.** Every statement calls the recorder when recording. Use it in test runs, not in production.
