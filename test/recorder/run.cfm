@@ -1,0 +1,90 @@
+<cfscript>
+// Checks the recorder: what it keeps and what it drops (see run.sh). Prints PASS/FAIL lines.
+header name="Content-Type" value="text/plain";
+j = createObject("java", "io.github.xdecock.luceecoverage.Coverage");
+failed = 0;
+function check(ok, what) {
+    writeOutput((ok ? "PASS" : "FAIL") & ": " & what & chr(10));
+}
+function offsetsOf(cov, file) {
+    var m = cov.measure();
+    for (var f in m.files) { if (f.file == file) return f.offsets; }
+    throw("not measured: " & file & " skipped=" & serializeJSON(m.skipped));
+}
+function hitCount(offsets) {
+    var n = 0;
+    for (var k in offsets) { if (offsets[k] > 0) n++; }
+    return n;
+}
+root = "/tmp/recorder-root";
+directoryCreate(root & "/src", true, true);
+for (f in directoryList(root & "/src", false, "path")) fileDelete(f);
+
+// 1. Closures, lambdas and an include: every statement that ran is reported, none is lost by the filter on the page's offsets.
+cov = new luceecoverage.Coverage(root = expandPath("/"), mapping = "/fixture", source = "src");
+cov.begin();
+before = j.entries();
+new fixture.Shapes().run(1);
+after = j.entries();
+j.stop();
+shapes = offsetsOf(cov, "src/Shapes.cfc");
+part = offsetsOf(cov, "src/part.cfm");
+// The 2 statements of this page that sit between the two readings (the call and the second reading) are recorded too.
+check(after - before - 2 == hitCount(shapes) + hitCount(part), "every recorded statement of Shapes.cfc and part.cfm is in the report (" & (after - before - 2) & " recorded, " & (hitCount(shapes) + hitCount(part)) & " reported)");
+check(hitCount(shapes) > 0 && hitCount(part) > 0, "closures and the include ran");
+check(structCount(shapes) > hitCount(shapes), "never() is measurable and not run");
+
+// 2. A file edited and compiled again inside one capture: the offsets of the first compilation are not statements of the second.
+function variant(padding) {
+    fileWrite(root & "/src/Edited.cfc", "component {" & chr(10) & repeatString(" ", padding) & "function a() { var x = 1; return x; }" & chr(10) & "}");
+}
+gen = new luceecoverage.Coverage(root = root, mapping = "/gen", source = "src");
+gen.begin();
+variant(0);
+new gen.Edited().a();
+variant(40);
+new gen.Edited().a();
+m = gen.measure();
+reported = m.files.filter(function(f) { return f.file == "src/Edited.cfc"; });
+check(arrayLen(reported) == 1, "a file compiled again is measured" & (arrayLen(reported) ? "" : ": skipped, " & serializeJSON(m.skipped)));
+if (arrayLen(reported)) {
+    check(structCount(reported[1].offsets) == 2 && hitCount(reported[1].offsets) == 2, "after a recompile the page has its own 2 statements, found " & structCount(reported[1].offsets) & " (hit " & hitCount(reported[1].offsets) & ")");
+}
+// ... and again, with another number of statements: it is the latest compilation that is measured.
+fileWrite(root & "/src/Edited.cfc", "component {" & chr(10) & "function a() { var x = 1; var y = 2; var z = 3; return x + y + z; }" & chr(10) & "}");
+new gen.Edited().a();
+reported = gen.measure().files.filter(function(f) { return f.file == "src/Edited.cfc"; });
+check(arrayLen(reported) == 1 && structCount(reported[1].offsets) == 4 && hitCount(reported[1].offsets) == 4, "a second recompile is measured as the latest one: " & (arrayLen(reported) ? structCount(reported[1].offsets) & " statements (hit " & hitCount(reported[1].offsets) & ")" : "skipped"));
+j.stop();
+
+// 3. Thousands of variants: the budget holds, the recorder keeps working, and the capture can be reset.
+j.setMaxEntries(200);
+j.start();
+for (i = 1; i <= 300; i++) {
+    fileWrite(root & "/src/M#i#.cfc", "component { function a() { return #i#; } }");
+    createObject("component", "gen.M#i#").a();
+}
+j.stop();
+check(j.entries() <= 200, "entries stay under the budget: " & j.entries());
+check(j.droppedHits() > 0, "the dropped hits are counted: " & j.droppedHits());
+out = root & "/out";
+gen.write([], [], out);
+check(fileRead(out & "/summary.txt") contains "WARNING #j.droppedHits()# hits were not recorded", "summary.txt says the figures are short");
+j.start();
+// Only the statements of this page that ran since start() are in: a few, not the 200 of the capture before.
+check(j.entries() < 10 && j.droppedHits() == 0, "start() resets the entries (" & j.entries() & ") and the dropped count (" & j.droppedHits() & ")");
+j.setMaxEntries(0);
+check(j.maxEntries() >= 250000, "the automatic budget is back: " & j.maxEntries());
+
+// 4. Nothing is recorded outside a capture, however many variants are compiled.
+j.stop();
+j.start();
+j.stop();
+base = j.entries();
+for (i = 301; i <= 330; i++) {
+    fileWrite(root & "/src/M#i#.cfc", "component { function a() { return #i#; } }");
+    createObject("component", "gen.M#i#").a();
+}
+check(j.entries() == base, "no capture, no entries (" & base & " before, " & j.entries() & " after)");
+directoryDelete(root, true);
+</cfscript>
