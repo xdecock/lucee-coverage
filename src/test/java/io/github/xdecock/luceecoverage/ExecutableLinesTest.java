@@ -58,6 +58,34 @@ class ExecutableLinesTest {
     }
 
     @Test
+    void aWriteOfAnotherClassOrKindIsNotAText() throws Exception {
+        for (Object[] call : new Object[][] {
+            {Opcodes.INVOKEVIRTUAL, "some/other/Writer"},
+            {Opcodes.INVOKESTATIC, "lucee/runtime/PageContext"}}) {
+            ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            cw.visit(Opcodes.V11, Opcodes.ACC_PUBLIC, "pages/Foreign", null, "java/lang/Object", null);
+            MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "run", "(Llucee/runtime/PageContext;)V", null, null);
+            mv.visitCode();
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitIntInsn(Opcodes.BIPUSH, 30);
+            mv.visitLdcInsn("id");
+            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "lucee/runtime/PageContext", "exeLogStart", "(ILjava/lang/String;)V", false);
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitLdcInsn("\n");
+            mv.visitMethodInsn((Integer) call[0], (String) call[1], "write", "(Ljava/lang/String;)V", false);
+            mv.visitInsn(Opcodes.RETURN);
+            mv.visitMaxs(0, 0);
+            mv.visitEnd();
+            cw.visitEnd();
+
+            ExecutableLines.Statements statements = ExecutableLines.statements(new PageClasses.Loader("pages.Foreign", cw.toByteArray()).define());
+
+            assertEquals(Set.of(30), statements.offsets());
+            assertTrue(statements.texts().isEmpty(), call[1] + " " + call[0]);
+        }
+    }
+
+    @Test
     void aPageWithoutStatementsHasNoOffsets() throws Exception {
         assertTrue(ExecutableLines.offsets(PageClasses.page("pages.Empty")).isEmpty());
     }

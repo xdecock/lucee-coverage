@@ -30,7 +30,7 @@ final class ExecutableLines {
     /**
      * What a page logs: every offset, and for the statements that only write a literal text (the text between two tags, a newline, a
      * space, a line of HTML) that text, by offset. Lucee compiles such a statement as exeLogStart(offset, id), then
-     * {@code PageContext.write("the text")}, with nothing in between.
+     * {@code invokevirtual PageContext.write(String)} (Lucee 5.3 to 8.0 compile it so), with nothing in between.
      */
     static final class Statements {
         private final Set<Integer> offsets;
@@ -129,7 +129,8 @@ final class ExecutableLines {
                             pending = lastInt;
                             pendingText = null;
                         } else {
-                            if (pending != null && pendingText != null && "write".equals(name) && "(Ljava/lang/String;)V".equals(desc)) {
+                            if (pending != null && pendingText != null && opcode == Opcodes.INVOKEVIRTUAL && "lucee/runtime/PageContext".equals(owner)
+                                && "write".equals(name) && "(Ljava/lang/String;)V".equals(desc)) {
                                 texts.put(pending, pendingText);
                             }
                             pending = null;
