@@ -137,12 +137,25 @@ public final class Hook {
         });
     }
 
-    /** The recorder for one request: a proxy of {@code lucee.runtime.engine.ExecutionLog}. */
+    /**
+     * The recorder for one request: an {@code lucee.runtime.engine.ExecutionLog} that is a class written for it (see {@link LogClass}), or a
+     * proxy of the interface where such a class cannot be defined.
+     */
     public static Object log(Object pageContext, Object classLoader) {
         ClassLoader loader = (ClassLoader) classLoader;
         try {
             Reflection r = REFLECTION.computeIfAbsent(loader, Reflection::new);
-            return Proxy.newProxyInstance(loader, new Class<?>[] {r.executionLog}, new Log(pageContext, r));
+            Log log = new Log(pageContext, r);
+            if (r.generatedLog != null) {
+                try {
+                    Object generated = r.generatedLog.newInstance(log, pageContext);
+                    log.source = (java.util.function.Supplier<?>) generated;
+                    return generated;
+                } catch (ReflectiveOperationException | RuntimeException e) {
+                    // the proxy below does the same, only slower
+                }
+            }
+            return Proxy.newProxyInstance(loader, new Class<?>[] {r.executionLog}, log);
         } catch (RuntimeException | LinkageError e) {
             // A Lucee that this agent does not understand: the requests must go on, only without coverage.
             if (!LOG_FAILURE_REPORTED.getAndSet(true)) {
@@ -176,6 +189,15 @@ public final class Hook {
         }
     }
 
+    /** The class for the execution log, or null: nothing about it may stop the agent from recording (a proxy does the same). */
+    private static java.lang.reflect.Constructor<?> generatedLog(Class<?> executionLog, Method currentPageSource) {
+        try {
+            return LogClass.define(executionLog, currentPageSource);
+        } catch (Throwable t) { // also a LinkageError for the class writer itself
+            return null;
+        }
+    }
+
     private static final int MAX_LOOKUPS = 3;
 
     private static final class Reflection {
@@ -185,6 +207,8 @@ public final class Hook {
         final Method displayPath;
         final Method loadPage;
         final Class<?> pageContextClass;
+        /** The constructor of the class that implements the execution log, or null when it could not be defined */
+        final java.lang.reflect.Constructor<?> generatedLog;
         final Map<Object, String> paths = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
         /** page source -> failed lookups of its class; after {@link #MAX_LOOKUPS} it is recorded by path and remembered */
         final Map<Object, Integer> failedLookups = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
@@ -199,15 +223,18 @@ public final class Hook {
                 displayPath = loader.loadClass("lucee.runtime.PageSource").getMethod("getDisplayPath");
                 pageContextClass = loader.loadClass("lucee.runtime.PageContext");
                 loadPage = loader.loadClass("lucee.runtime.PageSource").getMethod("loadPage", pageContextClass, boolean.class);
+                generatedLog = generatedLog(executionLog, currentPageSource);
             } catch (ReflectiveOperationException e) {
                 throw new IllegalStateException(e);
             }
         }
     }
 
-    private static final class Log implements InvocationHandler {
+    private static final class Log implements InvocationHandler, java.util.function.ObjIntConsumer<String> {
         private final Object pageContext;
         private final Reflection r;
+        /** The template that is current in the page context, asked of the generated class (a call); null with a proxy, which asks by reflection */
+        java.util.function.Supplier<?> source;
 
         Log(Object pageContext, Reflection r) {
             this.pageContext = pageContext;
@@ -238,16 +265,24 @@ public final class Hook {
             }
         }
 
-        private void record(Object[] args) throws Exception {
+        /** What the generated execution log calls for every statement. */
+        @Override
+        public void accept(String id, int position) {
+            try {
+                record(id, position);
+            } catch (Throwable t) {
+                // Losing a hit is better than failing the request being measured.
+            }
+        }
+
+        private void record(String id, int position) throws Exception {
             if (!Recorder.active) {
                 return;
             }
-            Object source = r.currentPageSource.invoke(pageContext);
+            Object source = this.source != null ? this.source.get() : r.currentPageSource.invoke(pageContext);
             if (source == null) {
                 return;
             }
-            String id = (String) args[1];
-            int position = (Integer) args[0];
             Recorder.State state = Recorder.state();
             int slot = id == null ? 0 : (id.hashCode() * 31 + position) & (RECENT - 1);
             Recent known = recent[slot];
@@ -315,11 +350,7 @@ public final class Hook {
         public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
             switch (method.getName()) {
                 case "start":
-                    try {
-                        record(args);
-                    } catch (Throwable t) {
-                        // Losing a hit is better than failing the request being measured.
-                    }
+                    accept((String) args[1], (Integer) args[0]);
                     return null;
                 case "hashCode":
                     return System.identityHashCode(proxy);
