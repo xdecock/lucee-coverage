@@ -99,7 +99,7 @@ check(j.entries() == base, "no capture, no entries (" & base & " before, " & j.e
 
 // 5. Tag islands: a script component with tags in it, and tags, script and islands nested (tag > script > island > script > island > script).
 // Every statement is on its own line, whatever the nesting and the engine (6.1 shifts the offsets of a script component, the report removes it).
-// Not asserted, because it differs by engine or is a Lucee habit: the hits of a tag (a <cfset> that runs once is logged at its start and its end),
+// Not asserted, because it differs by engine or is a Lucee habit: the hits of a tag (it is two statements, one at its first character and one after its closing >, so a <cfset> that runs once has 2),
 // and the fence lines and the <cfscript> lines, which are reported as executable lines (see docs/usage.md).
 function linesOf(file) {
     var measured = islands.measure();

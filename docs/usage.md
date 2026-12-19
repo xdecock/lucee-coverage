@@ -228,10 +228,11 @@ first (see [how it works](how-it-works.md#limits)).
 Tags inside script (a fenced tag island in a script component) and script inside tags, at any depth (tag, script, island, script, island, script), are measured
 like any other code: each statement is reported on its own line, on Lucee 6.1, 6.2 and 7.1 (`test/recorder` checks it). Things to know when you read the figures:
 
-- **A tag counts twice.** Lucee logs a tag at its start and at its end, so a `<cfset>` that runs once reports 2 hits, in a template or in an island. A line is covered or not
-  all the same; do not read the hit count of a tag line as a number of runs.
-- **Fence and wrapper lines are executable lines.** The opening fence of an island and the `<cfscript>` and `</cfscript>` lines of a template are reported as lines, and run
-  with the code around them. On Lucee 7.1 an opening fence reports 2 hits where 6.1 and 6.2 report 1.
+- **A tag counts twice.** Lucee reports every tag as two statements: one at its first character and one just after its closing `>`. On a one-line tag both are on the same line
+  and their hits add up, so a `<cfset>` that runs once reports 2 hits, in a template or in an island. A line is covered or not all the same; do not read the hit count of a tag
+  line as a number of runs.
+- **Fence and wrapper lines are executable lines.** The end marker of a block tag is a statement of its own, so the `</cfscript>`, `</cfif>` and closing fence lines are reported,
+  and so is the opening fence of an island and the `<cfscript>` line of a template. They run with the code around them. On Lucee 7.1 an opening fence reports 2 hits where 6.1 and 6.2 report 1.
 - Branch coverage was not checked on islands.
 
 ## Safety
