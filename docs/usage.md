@@ -190,6 +190,36 @@ coverage.write(result.files, result.skipped, outputDir, true, false, unanalysed)
 - Only decisions are counted, not the parts of an expression (`a && b`, `a ? b : c`): see the
   [design](branch-coverage-design.md#limits).
 
+## Large runs: the budget of recorded statements
+
+The recorder keeps one counter per distinct statement that ran. That is bounded by the size of your code, unless something executes an endless
+number of distinct statements: a mutation-testing run that writes a variant of a file per mutant, or a server that generates code. So a capture holds
+at most a **budget** of counters: by default a tenth of the heap at about 100 bytes a counter, between 250 000 and 10 million.
+
+Past the budget, the statements already recorded keep counting, a statement seen for the first time is not recorded (its hits are counted as
+*dropped*), and the run says so: once on stderr, and as a line in `summary.txt`:
+
+```
+WARNING 1234 hits were not recorded: the budget of 536870 statements was spent (raise it with -Dlucee.coverage.maxEntries)
+```
+
+A capture that dropped hits is short: treat that line as a failure of the measurement, not as a coverage figure.
+
+| | |
+|---|---|
+| `-Dlucee.coverage.maxEntries=<n>` | Sets the budget for the JVM. The `LUCEE_COVERAGE_MAX_ENTRIES` environment variable does the same; the property wins. `0` or absent: automatic. |
+| `Coverage.setMaxEntries(n)` | Sets it at runtime (`0` returns to the automatic budget). It can change while recording: a lower budget stops new counters and removes none. |
+| `Coverage.maxEntries()` | The budget in force. |
+| `Coverage.entries()` | How many counters the capture in progress holds. |
+| `Coverage.droppedHits()` | How many hits of the capture in progress were lost to the budget. Above 0, the figures are short. |
+| `Coverage.start()` | Begins a new capture with a **full budget** and no dropped hits: start one per mutant, or per group of tests, and read `droppedHits()` after each. |
+
+From CFML: `createObject("java", "io.github.xdecock.luceecoverage.Coverage").setMaxEntries(2000000)`. `report()` and `write()` return a `dropped` figure
+in the summary struct, and `summary.txt` carries the warning line only when it is above 0. Nothing else about the reports changes.
+
+Over budget the run is not slower than under it: a statement with no room is remembered as such, in a bounded cache that forgets the least recently hit
+first (see [how it works](how-it-works.md#limits)).
+
 ## Safety
 
 - **Test runs, not production.** Every statement of an instrumented page calls the recorder, and an instrumented page is compiled with the log
