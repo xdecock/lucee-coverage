@@ -270,4 +270,46 @@ class HookLogTest {
 
         assertEquals(1, hits(path("a.cfm"), 5));
     }
+
+    @Test
+    void aRepeatedStatementIsCountedEveryTimeWithoutLookingItUpAgain() {
+        Recorder.active = true;
+        ExecutionLog log = logFor(new PageSource(path("loop.cfm"), null));
+
+        for (int i = 0; i < 1000; i++) {
+            log.start(10, "1");
+            log.start(20, "2");
+        }
+
+        assertEquals(1000, hits(path("loop.cfm"), 10));
+        assertEquals(1000, hits(path("loop.cfm"), 20));
+    }
+
+    @Test
+    void theHitsOfARequestGoToTheCaptureInForceNotToTheOneItRememberedStatementsOf() {
+        Recorder.active = true;
+        ExecutionLog log = logFor(new PageSource(path("capture.cfm"), null));
+        log.start(10, "1");
+        log.start(10, "1");
+        assertEquals(2, hits(path("capture.cfm"), 10));
+
+        Coverage.start(); // a new capture, while the request goes on
+        log.start(10, "1");
+
+        assertEquals(1, hits(path("capture.cfm"), 10));
+    }
+
+    @Test
+    void sameIdAndPositionInTwoFilesAreTwoStatements() {
+        Recorder.active = true;
+        PageContext context = new PageContext(new PageSource(path("one.cfm"), null));
+        ExecutionLog log = (ExecutionLog) Hook.log(context, loader);
+        log.start(10, "1");
+        context.setSource(new PageSource(path("two.cfm"), null));
+        log.start(10, "1");
+        log.start(10, "1");
+
+        assertEquals(1, hits(path("one.cfm"), 10));
+        assertEquals(2, hits(path("two.cfm"), 10));
+    }
 }

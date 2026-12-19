@@ -8,6 +8,11 @@ public class PageContext {
         this.current = current;
     }
 
+    /** What Lucee does when a request includes another template. */
+    public void setSource(PageSource current) {
+        this.current = current;
+    }
+
     public PageSource getCurrentTemplatePageSource() {
         return current;
     }
