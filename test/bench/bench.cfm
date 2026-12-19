@@ -6,6 +6,8 @@ record = ( url.record ?: "1" ) == "1";
 rec = "";
 if ( record ) {
     rec = createObject( "java", "io.github.xdecock.luceecoverage.Coverage" );
+    // ?max=1 spends the budget at once: the cost of a statement the recorder has no room for.
+    if ( structKeyExists( url, "max" ) ) { rec.setMaxEntries( val( url.max ) ); }
 }
 work = new Work();
 times = [];

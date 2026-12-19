@@ -3,7 +3,7 @@
 # with no recording and with the bundle or the agent. Compare two jars to catch a slowdown of the hit path.
 # Usage: test/bench/run.sh <label> <none|bundle|agent> [jar] [lucee/lucee image]   (needs docker; jar = lucee-coverage.jar or
 # lucee-coverage-agent.jar from `gradle dist`). Prints one JSON line per workload: times of 7 runs, in ms.
-# Timings depend on the machine: compare runs made one after the other, on an idle machine.
+# BENCH_QUERY=&max=1 forces the over-budget path (see Recorder.maxEntries). Timings depend on the machine: compare runs made one after the other, on an idle machine.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "${here}/../.." && pwd)
@@ -25,6 +25,6 @@ docker run -d --name "${name}" --cpus=2 -p "${port}:8888" "${args[@]}" "${image}
 for _ in $(seq 60); do curl -s -o /dev/null -m 5 "http://127.0.0.1:${port}/" && break; sleep 2; done
 rec=1; [ "${mode}" = none ] && rec=0
 for w in flat deep closure; do
-  curl -s -m 60 "http://127.0.0.1:${port}/bench.cfm?w=${w}&reps=1&record=${rec}" > /dev/null  # compiles the pages
-  echo "${label} $(curl -s -m 280 "http://127.0.0.1:${port}/bench.cfm?w=${w}&reps=7&record=${rec}")"
+  curl -s -m 60 "http://127.0.0.1:${port}/bench.cfm?w=${w}&reps=1&record=${rec}${BENCH_QUERY:-}" > /dev/null  # compiles the pages
+  echo "${label} $(curl -s -m 280 "http://127.0.0.1:${port}/bench.cfm?w=${w}&reps=7&record=${rec}${BENCH_QUERY:-}")"
 done

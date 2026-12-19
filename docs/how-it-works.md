@@ -108,6 +108,32 @@ Found by running the same fixture app on every engine (see [CONTRIBUTING.md](../
   `SKIPPED` in `summary.txt` and carries on; the fix is to split the template into includes. One caveat when splitting:
   `<cfimport>` is per template, so every include that uses an imported tag prefix needs its own.
 - **Line coverage by default.** Branch coverage is opt-in (`level = "full"`) and counts decisions (one `if (a && b)` is one decision), not the parts of an expression (`a && b`, `a ? b : c`); the [design](branch-coverage-design.md#limits) lists what is not a decision. It needs Lucee 7.0.0.296+ to parse the sources; recording works on every engine. See [usage](usage.md#branch-coverage).
-- **Memory.** The recording is a map in the JVM; it grows with the number of distinct statements executed, not with the
-  number of requests.
+- **Memory.** The recording is a map in the JVM, keyed by file path (or by compiled page for a closure) and source offset, so it grows
+  with the number of distinct statements executed, not with the number of requests or of times a file is compiled. A budget bounds it
+  anyway, because a mutation run or a server that generates code can execute an endless number of distinct statements: by default about a
+  heap/1000 statements, which is about a quarter of the heap at the roughly 250 bytes a statement costs (counter, map entries and cached site), between 250 000 and 10 million. A budget you set cannot ask for more than a quarter of the heap either: `Coverage.maxEntriesCeiling()` is that limit, and a value above it is the ceiling, with a line on stderr (give the JVM more heap to raise it). Past the budget, statements seen for the first time are not
+  recorded, the ones already recorded keep counting, and the run says so on stderr and in `summary.txt`
+  (`WARNING n hits were not recorded`). Set it with `-Dlucee.coverage.maxEntries=<n>`, the `LUCEE_COVERAGE_MAX_ENTRIES` environment
+  variable or `Coverage.setMaxEntries(n)` (0 is the automatic budget); it can change while recording. `Coverage.entries()` and
+  `Coverage.droppedHits()` read the figures, and `Coverage.start()` begins again with a full budget. A statement with no room is
+  remembered as dropped, so that over budget a hit costs what it costs under it, not a stack walk: on the bench, a flat loop takes
+  104 ms over budget and 100 ms under it (it took 2 200 ms before). This holds for the statements Lucee gives an id (the cache is keyed
+  by it; all of them, on the engines tested) and whose page class could be found: a statement that has neither is worked out on every hit
+  whatever the budget, as before. What is remembered as dropped is bounded (a quarter of the budget, never fewer than 65 536 statements,
+  about 100 bytes each, so the recorder holds at most about 1.25 times the budget) and kept in two generations, an approximate LRU with
+  nothing to do per hit: new ones go to the recent generation; when it holds half the limit it becomes the older one and the older one is
+  forgotten; a statement found in the older generation moves back to the recent one. What is still being hit survives, and if the hot code
+  moves the cache follows it within one rotation. Measured on Lucee 7.1, compiling 1 500 generated components in one capture leaves the
+  heap, once Lucee's page pool is cleared and the JVM has collected, 0.8 MB above a run without a capture over budget (1 000 counters, 9 120
+  dropped hits) and 1.9 MB under budget (7 500 counters): the recorder does not keep compiled pages alive. Lucee itself does not unload
+  the classes of pages it compiled, with or without a capture.
+- **A file compiled again.** Hits are recorded per path and offset, so a file's hits outlive its compilations. When a page is measured, the
+  offsets it does not list are left out of the figures: a statement that an earlier compilation had at a place the loaded page has none is not
+  reported, and the hits left out are counted (`Coverage.staleHits()`, and a `WARNING ... recorded hits are not in the figures` line in
+  `summary.txt`), so that a statement shape the offset scanner does not know is a visible loss and not a silent one.
+  An offset that both compilations list is the same *location*, and keeps what was recorded there: the recorder has no identity of the
+  compilation to tell the two apart (a recompiled page can reuse its page source and its statement ids, so nothing on the hit path
+  changes), and one file reached through several mappings legitimately has several classes. So, for a measurement of one version of a file,
+  start a capture per version (`Coverage.start()` forgets everything), and export the baseline (`offsets.json`) before a mutation run overwrites
+  the files, since the compiler also overwrites the class file the statements are read from.
 - **Overhead.** Every statement calls the recorder when recording. Use it in test runs, not in production.

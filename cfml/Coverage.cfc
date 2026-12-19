@@ -328,7 +328,11 @@ component {
             "executable": executable,
             "covered": covered,
             "percent": executable ? round(covered / executable * 10000) / 100 : 0,
-            "skipped": arguments.skipped
+            "skipped": arguments.skipped,
+            // Hits the recorder had no room for (see Coverage.setMaxEntries): above 0 the figures are short.
+            "dropped": variables.java.droppedHits(),
+            // Hits recorded where the loaded page has no statement (see Coverage.staleHits): an edit during the capture, or an unknown shape.
+            "stale": variables.java.staleHits()
         };
         if (analysed || arrayLen(arguments.unanalysed)) {
             summary["branches"] = {
@@ -350,6 +354,12 @@ component {
             for (var file in summary.branches.unanalysed) {
                 text &= "BRANCHES NOT ANALYSED #file.file#: #file.reason#" & chr(10);
             }
+        }
+        if (summary.dropped > 0) {
+            text &= "WARNING #summary.dropped# hits were not recorded: the budget of #variables.java.budgetSpent()# statements was spent (raise it with -Dlucee.coverage.maxEntries)" & chr(10);
+        }
+        if (summary.stale > 0) {
+            text &= "WARNING #summary.stale# recorded hits are not in the figures: the loaded page has no statement at their offset (a file changed during the capture, or a statement shape this tool does not list)" & chr(10);
         }
         for (var skipped in summary.skipped) {
             text &= "SKIPPED #skipped.file#: #skipped.reason#" & chr(10);

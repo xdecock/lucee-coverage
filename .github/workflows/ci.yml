@@ -106,6 +106,21 @@ jobs:
           path: build
       - run: bash test/branches/run.sh
 
+  # The recorder under load (test/recorder): closures and includes are kept, a file compiled again is measured as its latest compilation,
+  # and thousands of generated files cannot grow what is recorded past its budget.
+  recorder:
+    needs: build
+    runs-on: ubuntu-latest
+    name: recorder (Lucee 6.2 and 7.1)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lucee-coverage-${{ needs.build.outputs.version }}
+          path: build
+      - run: bash test/recorder/run.sh lucee/lucee:6.2
+      - run: bash test/recorder/run.sh lucee/lucee:7.1
+
   # The same fixtures recorded on every engine, then analysed on Lucee 7.1: the figures must not depend on the engine
   # that recorded them (offsets, the script-component shift, closures).
   branches-engines:

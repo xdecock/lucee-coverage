@@ -3,6 +3,8 @@ package io.github.xdecock.luceecoverage;
 import java.io.File;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
 
 /**
@@ -37,14 +39,106 @@ public final class Recorder {
          */
         private final Map<Object, Map<String, Site>> sites = new ConcurrentHashMap<>();
 
+        /** How many counters this capture holds: what the budget (see {@link Recorder#maxEntries()}) is checked against. */
+        private final AtomicLong entries = new AtomicLong();
+        /**
+         * The statements remembered as dropped, in two generations (an approximate LRU that costs nothing per hit): new ones go to
+         * {@code recentDropped}; when it holds half the limit, it becomes {@code olderDropped} and the older generation is forgotten.
+         * A statement found in the older generation moves to the recent one, so what is still being hit survives every rotation and
+         * what is not ages out: if the hot code moves, the cache follows within one rotation.
+         */
+        private volatile Map<Object, Map<String, Site>> recentDropped = new ConcurrentHashMap<>();
+        private volatile Map<Object, Map<String, Site>> olderDropped = new ConcurrentHashMap<>();
+        private final AtomicLong recentDroppedSize = new AtomicLong();
+        /** False until a statement has been dropped: a capture that stays in its budget never looks at the generations. */
+        private volatile boolean anyDropped = false;
+        private final AtomicBoolean warned = new AtomicBoolean();
+        private volatile int spentAt = 0;
+        /** Where the hits of a statement go once the budget is spent: counted, kept nowhere, never cached. */
+        private final LongAdder overflow = new LongAdder();
+
         public LongAdder counter(String canonicalPath, int position) {
-            return hits.computeIfAbsent(canonicalPath, p -> new ConcurrentHashMap<>())
-                .computeIfAbsent(position, p -> new LongAdder());
+            return counter(hits, canonicalPath, position);
         }
 
         public LongAdder counter(Class<?> pageClass, int position) {
-            return hitsByPage.computeIfAbsent(pageClass, p -> new ConcurrentHashMap<>())
-                .computeIfAbsent(position, p -> new LongAdder());
+            return counter(hitsByPage, pageClass, position);
+        }
+
+        private <K> LongAdder counter(Map<K, Map<Integer, LongAdder>> byKey, K key, int position) {
+            Map<Integer, LongAdder> offsets = byKey.get(key);
+            LongAdder known = offsets == null ? null : offsets.get(position);
+            if (known != null) {
+                return known;
+            }
+            // The budget is read before the map of the file, so that a thread that took the last slot (it builds the map first) is seen here.
+            boolean full = entries.get() >= maxEntries();
+            // With no room the map of a file that has none is not built (a mutation run would leave one empty map per generated file).
+            Map<Integer, LongAdder> map = full ? byKey.get(key) : byKey.computeIfAbsent(key, k -> new ConcurrentHashMap<>());
+            if (map == null) {
+                noteSpent();
+                return overflow;
+            }
+            // The room is taken inside the insert, which is atomic per statement: threads that meet the same statement for the first time
+            // share one counter and one slot, and a statement that fits is never partly counted as dropped.
+            LongAdder counter = map.computeIfAbsent(position, p -> reserve() ? new LongAdder() : null);
+            return counter != null ? counter : overflow;
+        }
+
+        /** Takes one counter's worth of the budget; false (and a warning, once) when it is spent. */
+        private boolean reserve() {
+            if (entries.incrementAndGet() <= maxEntries()) {
+                return true;
+            }
+            entries.decrementAndGet();
+            noteSpent();
+            return false;
+        }
+
+        /** The first time the budget is found spent: remembers which budget it was and says so on stderr. */
+        private void noteSpent() {
+            if (warned.compareAndSet(false, true)) {
+                int limit = maxEntries();
+                spentAt = limit;
+                System.err.println("lucee-coverage: the budget of " + limit + " recorded statements is spent; statements seen for the first time are no longer recorded."
+                    + " Raise it with -Dlucee.coverage.maxEntries=<n>, LUCEE_COVERAGE_MAX_ENTRIES or Coverage.setMaxEntries(n).");
+            }
+        }
+
+        /** The budget that was spent in this capture (it may have been raised since), or 0 when it never was. */
+        public int spentAt() {
+            return spentAt;
+        }
+
+        /** path -> hits recorded under it at offsets the loaded page does not list, as of the last time the page was measured. */
+        private final Map<String, Long> stale = new ConcurrentHashMap<>();
+
+        /** Set by {@link Coverage} each time it measures a page: what the filter on the page's offsets left out (0 clears it). */
+        void stale(String path, long hits) {
+            if (hits > 0) {
+                stale.put(path, hits);
+            } else {
+                stale.remove(path);
+            }
+        }
+
+        /** Hits that were recorded and not reported because the loaded page has no statement at their offset. */
+        public long staleHits() {
+            long sum = 0;
+            for (long hits : stale.values()) {
+                sum += hits;
+            }
+            return sum;
+        }
+
+        /** Counters held by this capture. */
+        public long entries() {
+            return entries.get();
+        }
+
+        /** Hits that found no counter and no room for one: above 0 the figures of this capture are short. */
+        public long dropped() {
+            return overflow.sum();
         }
 
         /** The counter already worked out for a statement, or null the first time it is seen (or when Lucee gave no id). */
@@ -52,16 +146,66 @@ public final class Recorder {
             if (id == null) {
                 return null;
             }
-            Map<String, Site> ids = sites.get(currentTemplate);
-            Site site = ids == null ? null : ids.get(id);
-            // The offset must match too: a closure from another file can report an id that the current template also uses.
-            return site != null && site.position == position ? site.counter : null;
+            Site site = find(sites, currentTemplate, id, position);
+            if (site != null) {
+                return site.counter;
+            }
+            if (!anyDropped) {
+                return null;
+            }
+            // A statement remembered as dropped is worked out again once the budget has room: it may get a counter now.
+            if (entries.get() < maxEntries()) {
+                return null;
+            }
+            site = find(recentDropped, currentTemplate, id, position);
+            if (site == null) {
+                site = find(olderDropped, currentTemplate, id, position);
+                if (site != null) {
+                    remember(currentTemplate, id, site); // still being hit: it moves to the recent generation
+                }
+            }
+            return site == null ? null : site.counter;
         }
 
-        /** Remembers the counter of a statement (one of this state's own counters). */
+        /** The offset must match too: a closure from another file can report an id that the current template also uses. */
+        private static Site find(Map<Object, Map<String, Site>> from, Object currentTemplate, String id, int position) {
+            Map<String, Site> ids = from.get(currentTemplate);
+            Site site = ids == null ? null : ids.get(id);
+            return site != null && site.position == position ? site : null;
+        }
+
+        /**
+         * Remembers the counter of a statement (one of this state's own counters), or that it has none because the budget is spent:
+         * its hits are then counted as dropped for the price of two map reads, not of working out where they go on every hit.
+         * What is remembered as dropped is bounded (see {@link Recorder#droppedSitesLimit()}) and the least recently hit is forgotten first.
+         */
         public void cache(Object currentTemplate, String id, int position, LongAdder counter) {
-            if (id != null) {
-                sites.computeIfAbsent(currentTemplate, t -> new ConcurrentHashMap<>()).put(id, new Site(position, counter));
+            if (id == null) {
+                return;
+            }
+            Site site = new Site(position, counter);
+            if (counter == overflow) {
+                anyDropped = true;
+                remember(currentTemplate, id, site);
+            } else {
+                sites.computeIfAbsent(currentTemplate, t -> new ConcurrentHashMap<>()).put(id, site);
+            }
+        }
+
+        /**
+         * Puts a statement in the recent generation, rotating first when that one is full. One lock for both, so that a write cannot land
+         * in a generation another thread has just retired and the size always counts the generation it is in. It is taken on first hits and
+         * when an older statement moves back (once per statement per rotation), never on the hit path of a statement already in the recent one.
+         */
+        private synchronized void remember(Object currentTemplate, String id, Site site) {
+            if (recentDroppedSize.get() >= droppedSitesLimit() / 2) {
+                olderDropped = recentDropped; // the older generation is forgotten
+                recentDropped = new ConcurrentHashMap<>();
+                recentDroppedSize.set(0);
+            }
+            Site replaced = recentDropped.computeIfAbsent(currentTemplate, t -> new ConcurrentHashMap<>()).put(id, site);
+            if (replaced == null) {
+                recentDroppedSize.incrementAndGet();
             }
         }
 
@@ -77,6 +221,15 @@ public final class Recorder {
     }
 
     private static volatile State state = new State();
+
+    /** What a recorded statement costs on the heap, counter, map entries and cached site together (measured: 200 to 250 bytes). */
+    static final int BYTES_PER_ENTRY = 250;
+
+    /** The most statements a configured budget can ask for in this JVM: see {@link #ceilingFor(long)}. */
+    private static final int CEILING = ceilingFor(Runtime.getRuntime().maxMemory());
+
+    /** Explicit budget, never above the ceiling; 0 means the automatic one (see {@link #maxEntries()}). */
+    private static volatile int configuredMax = clamp(initialMax());
 
     /** Off until a capture begins, so the log can stay configured without recording everything. */
     public static volatile boolean active = false;
@@ -115,5 +268,90 @@ public final class Recorder {
 
     static void reset() {
         state = new State();
+    }
+
+    /**
+     * How many distinct statements a capture records. A mutation run, or a server that generates code, can execute an endless
+     * number of them; this bounds what the recorder holds. The one set with {@link #setMaxEntries(int)},
+     * {@code -Dlucee.coverage.maxEntries} or {@code LUCEE_COVERAGE_MAX_ENTRIES}, or else heap/1000 (a tenth of the heap at a
+     * nominal 100 bytes, a quarter at the measured cost), between 250 000 and 10 million. A setting above {@link #ceiling()} is the ceiling.
+     */
+    public static int maxEntries() {
+        int configured = configuredMax;
+        if (configured > 0) {
+            return configured;
+        }
+        return AUTOMATIC_MAX;
+    }
+
+    /** The heap does not change: worked out once, since a statement that has no room asks for the budget on every hit. */
+    private static final int AUTOMATIC_MAX = automaticFor(Runtime.getRuntime().maxMemory());
+
+    /** The automatic budget for a heap: a tenth of it at a nominal 100 bytes a statement, between 250 000 and 10 million. */
+    static int automaticFor(long maxMemory) {
+        return (int) Math.max(250_000L, Math.min(10_000_000L, maxMemory / 10 / 100));
+    }
+
+    /**
+     * The most statements a configured budget may ask for on a heap: a quarter of it at {@link #BYTES_PER_ENTRY} each, and never fewer than the
+     * automatic budget's own floor of 250 000. Beyond it the recorder, which runs inside the JVM of the code under test, could leave that code
+     * without memory; the automatic budget never exceeds it.
+     */
+    static int ceilingFor(long maxMemory) {
+        return (int) Math.min(Integer.MAX_VALUE, Math.max(250_000L, maxMemory / 4 / BYTES_PER_ENTRY));
+    }
+
+    /** The most statements a budget can be set to in this JVM. */
+    public static int ceiling() {
+        return CEILING;
+    }
+
+    private static int clamp(int requested) {
+        return clamp(requested, CEILING);
+    }
+
+    /** A budget that asks for more than the ceiling is the ceiling, and says so on stderr. */
+    static int clamp(int requested, int ceiling) {
+        if (requested <= ceiling) {
+            return requested;
+        }
+        System.err.println("lucee-coverage: a budget of " + requested + " recorded statements is more than a quarter of the heap can hold (about "
+            + BYTES_PER_ENTRY + " bytes each); " + ceiling + " is used. Give the JVM more heap to raise it.");
+        return ceiling;
+    }
+
+    /** Statements remembered as dropped, at most: a quarter of the budget, but never fewer than this, so that a small budget is not made slow by its own size. */
+    static final int MIN_DROPPED_SITES = 65_536;
+
+    /** How many statements a capture remembers as dropped (about 100 bytes each, a quarter of the budget's counters at most, on top of them). */
+    static int droppedSitesLimit() {
+        return Math.max(maxEntries() / 4, MIN_DROPPED_SITES);
+    }
+
+    /** Sets the budget (0 is the automatic one; more than {@link #ceiling()} is the ceiling, with a line on stderr). It can change while recording: a lower one stops new counters, it removes none. */
+    public static void setMaxEntries(int max) {
+        configuredMax = clamp(Math.max(0, max));
+    }
+
+    private static int initialMax() {
+        return parseMax(System.getProperty("lucee.coverage.maxEntries", System.getenv("LUCEE_COVERAGE_MAX_ENTRIES")));
+    }
+
+    /** A budget from a setting: a whole number of 0 or more (more than an int holds is the largest int), else 0 and a line on stderr. */
+    static int parseMax(String value) {
+        if (value == null || value.trim().isEmpty()) {
+            return 0;
+        }
+        try {
+            long parsed = Long.parseLong(value.trim());
+            if (parsed >= 0) {
+                return (int) Math.min(parsed, Integer.MAX_VALUE);
+            }
+        } catch (NumberFormatException e) {
+            // reported below
+        }
+        System.err.println("lucee-coverage: the budget \"" + value.trim() + "\" (lucee.coverage.maxEntries or LUCEE_COVERAGE_MAX_ENTRIES) is not a whole number of statements"
+            + " (0 or more); the automatic budget is used.");
+        return 0;
     }
 }

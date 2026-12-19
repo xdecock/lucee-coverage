@@ -37,6 +37,8 @@ only the first scenario (for engines that cannot compile TestBox with the log on
 `integration` matrix in `.github/workflows/ci.yml`. The checks are in
 `test/check.sh` and `test/check-testbox.sh`, bash and awk only (the CommandBox image has no python).
 
+The recorder under load (closures, a file compiled again, a budget of recorded statements) has its own check: `test/recorder/run.sh [image]` (docker and the jar from `gradle dist`, Lucee 6.2 or later).
+
 The decision finder and branch figures have their own check: `test/branches/run.sh` (docker and the jar from `gradle dist`; `UPDATE=1` rewrites the expected files,
 read the diff) on Lucee 7.1, and `test/branches/engines.sh` (docker and python3) records the fixtures on every engine and joins them with a 7.1 parse.
 
