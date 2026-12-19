@@ -68,10 +68,11 @@ Configuring it before the first page compiles is deterministic, and costs one re
 ## What the numbers mean
 
 - A line is *executable* when Lucee emitted at least one statement for it. Lines Lucee does not instrument (a
-  pseudo-constructor assignment, a closing tag, a comment) are not counted.
-- *Hits* count executed statements on the line, not executions of the line: a tag such as `<cfset>` is logged as two
-  statements, so a line of a tag template can show twice the iterations. Read "hits > 0" as covered, and do not compare
-  hit counts across template styles.
+  pseudo-constructor assignment, a closing tag, a comment) are not counted. The text between two tags is a statement for Lucee;
+  whitespace-only text is left out, and a line of HTML is counted where its first visible character is (see
+  [what a line report contains](usage.md#what-a-line-report-contains-tags-islands-script)).
+- *Hits* count executed statements on the line, not executions of the line: two statements on a line count twice.
+  Read "hits > 0" as covered.
 - `percent` is covered lines over executable lines, over the measured files only.
 
 ## Paths

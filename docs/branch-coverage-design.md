@@ -92,7 +92,8 @@ Lucee 7.0.0.296 (`astFromPath()`, `astFromString()`), so branch analysis cannot 
 - **A throw ends an arm early**: only the arm's *first* statement is used, so later throws do not matter.
 - **Tags log two statements per tag** (`ExpressionStatement` and `CFMLTag` offsets in the probe); the first
   executable offset in the arm range is what counts, hit counts across template styles are not comparable (already
-  stated in `how-it-works.md`).
+  stated in `how-it-works.md`). The whitespace between two tags, which Lucee also logs as a statement, is left out
+  of the offsets, so the first offset of an arm is its first tag, not the newline before it.
 
 ## Engines
 

@@ -22,6 +22,42 @@ class ExecutableLinesTest {
     }
 
     @Test
+    void aStatementThatWritesALiteralKeepsItsText() throws Exception {
+        Class<?> page = PageClasses.pageWithTexts("pages.Texts", 0, null, 13, "\n", 14, null, 27, "\n<p>a</p>\n");
+
+        ExecutableLines.Statements statements = ExecutableLines.statements(page);
+
+        assertEquals(Set.of(0, 13, 14, 27), statements.offsets());
+        assertEquals(java.util.Map.of(13, "\n", 27, "\n<p>a</p>\n"), statements.texts());
+    }
+
+    @Test
+    void aWriteOfSomethingComputedIsNotAText() throws Exception {
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V11, Opcodes.ACC_PUBLIC, "pages/Computed", null, "java/lang/Object", null);
+        MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "run", "(Llucee/runtime/PageContext;)V", null, null);
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitIntInsn(Opcodes.BIPUSH, 20);
+        mv.visitLdcInsn("id");
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "lucee/runtime/PageContext", "exeLogStart", "(ILjava/lang/String;)V", false);
+        // <cfoutput>#x#</cfoutput>: the value is computed, then written
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitMethodInsn(Opcodes.INVOKESTATIC, "lucee/runtime/type/LiteralValue", "l1", "(Llucee/runtime/PageContext;)Ljava/lang/Number;", false);
+        mv.visitLdcInsn("1");
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "lucee/runtime/PageContext", "write", "(Ljava/lang/String;)V", false);
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+
+        ExecutableLines.Statements statements = ExecutableLines.statements(new PageClasses.Loader("pages.Computed", cw.toByteArray()).define());
+
+        assertEquals(Set.of(20), statements.offsets());
+        assertTrue(statements.texts().isEmpty());
+    }
+
+    @Test
     void aPageWithoutStatementsHasNoOffsets() throws Exception {
         assertTrue(ExecutableLines.offsets(PageClasses.page("pages.Empty")).isEmpty());
     }

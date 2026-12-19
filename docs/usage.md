@@ -226,20 +226,16 @@ first (see [how it works](how-it-works.md#limits)).
 ## What a line report contains: tags, islands, script
 
 Lucee reports statements, at the offset where they start, and the line report puts each on the line of that offset. `test/recorder` checks what follows on Lucee 6.1,
-6.2 and 7.1 (75 tag and script snippets, three components, tag islands, and tag, script, island, script, island, script nested). The three agree, but for the points marked.
+6.2 and 7.1 (76 tag and script snippets, three components, tag islands, and tag, script, island, script, island, script nested). The three agree, but for the points marked.
 
-**The text between two tags is a statement of its own.** A newline or a space written between `</cfif>` and the next tag is output, and Lucee logs it at its first character,
-which is right after the `>` of the tag before it: on that tag's line. Everything below follows from it:
+**The text between two tags is a statement for Lucee, and the report treats it as text, not as code.** A newline or a space between `</cfif>` and the next tag is output, and Lucee logs
+it at its first character, right after the `>` of the tag before it. So:
 
-- A tag followed by text counts twice: `<cfset a = 1>` at the end of a line reports 2 hits for one run (the tag, then the newline). Two tags with nothing between them
-  (`<cfset a = 1><cfset b = 2>`) and the last tag of a file with no newline after it count once. Read the hit count of a tag line as "was it reached", not as a number of runs.
-- The closing line of a block tag is a reported line when text follows it: `</cfif>`, `</cfloop>`, `</cfscript>`, `</cftry>`, `</cfoutput>`, `</cfsavecontent>`, `</cflock>`,
-  `</cffunction>`, `</cfmodule>`, `</cftransaction>`, `</cfthread>` and the others in `test/recorder/tags.json`. It reports the hits of the text, so 0 when the tag was left before its end
-  (a `<cfreturn>` inside a `<cfif>` leaves `</cfif>` at 0).
-- `</cfcase>`, `</cfdefaultcase>` and the other lines between two cases are not reported: a switch drops the text between its cases, so nothing is logged. A `<cfcase>` line
-  is reported all the same, with the first statement of its body (the text after its opening tag). `</cfcatch>` and `</cffinally>` are reported by Lucee 7 and not by 6.1 and 6.2.
-- A line of HTML, or of any text, is never a reported line itself: its text is logged at its start, which is the end of the line before. A block of HTML that a `<cfif>` skips shows
-  as a 0 on the line of the tag before it, and that line adds it to the hit of the tag, so **a skipped block of plain HTML leaves no uncovered line**. Only the tags in it do.
+- Whitespace-only text is left out: a `<cfset a = 1>` followed by a newline reports 1 hit for one run, and a closing `</cfif>`, `</cfloop>` or `</cfscript>` is **not** a line of the report
+  (nothing on it runs). The same goes for `<cfelse>`, `<cfcase>` and the like: a line is reported when something on it is code.
+- Text with something to read (a line of HTML) is counted on the line of its first visible character, so **a block of HTML skipped by a `<cfif>` is an uncovered
+  line**. The expression text of `<cfoutput>#x#</cfoutput>` is a statement of its own and is reported where it is.
+- In `offsets.json`, whitespace-only text is not a statement, and a text statement is at the offset of its first visible character.
 
 **Script.** A statement is on the line where it starts: a statement over several lines, or a string over several lines, is one line. Not reported: the lines of `else if`,
 `else`, `case`, `default`, `catch` and `finally`, a closing brace, a continuation line, and `do {` on Lucee 7 (6.1 and 6.2 report it). A script `<cfscript>` block, a `lock`,
@@ -252,7 +248,7 @@ which is right after the `>` of the tag before it: on that tag's line. Everythin
 1 on 6.1 and 6.2), the closing fence is not.
 
 **Not checked.** The tags that need an extension or a service the stock image has not (`cfchart`, `cfform`, `cfftp`, `cfcachecontent` are not defined in it; `cfstoredproc`, `cfpdf` need
-a datasource or a file), and the tags that end or rewrite the response (`cfabort`, `cflocation`, `cfcontent`, `cfhtmlhead`). Branch coverage was not checked on any of this.
+a datasource or a file), and the tags that end or rewrite the response (`cfabort`, `cflocation`, `cfcontent`, `cfhtmlhead`). Branch coverage was not checked on islands.
 
 ## Safety
 

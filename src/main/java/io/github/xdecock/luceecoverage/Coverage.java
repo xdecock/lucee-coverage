@@ -4,6 +4,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -112,35 +114,59 @@ public final class Coverage {
     /** The offsets and the lines of a page, for a caller that wants both. */
     public static PageHits pageHits(Class<?> pageClass, String path, int scriptShift) throws Exception {
         String source = read(path);
-        Map<Integer, Long> offsets = offsetHits(pageClass, path, source, scriptShift);
+        Map<Integer, Long> measured = measure(pageClass, path, source, scriptShift);
         int[] lineStarts = lineStarts(source);
         TreeMap<Integer, Long> lines = new TreeMap<>();
-        offsets.forEach((offset, hits) -> lines.merge(lineOf(lineStarts, offset), hits, Long::sum));
-        return new PageHits(offsets, lines);
+        measured.forEach((offset, hits) -> lines.merge(lineOf(lineStarts, offset), hits, Long::sum));
+        return new PageHits(measured, lines);
     }
 
     /**
      * Source offset -> number of executions, for every statement Lucee can report for a page: 0 for a statement that never ran.
      * The offsets are the ones of the source file: the script-component shift is already removed, so they can be
-     * compared with the offsets of a parse of the same file (a statement's position in the AST).
+     * compared with the offsets of a parse of the same file (a statement's position in the AST). The text between two tags
+     * that is only whitespace (a newline, a space) is a statement for Lucee, not one of the page's code: it is left out. A text with
+     * something to read (a line of HTML) is at the offset of its first visible character.
      *
      * @param pageClass   the compiled page, compiled while the execution log was on
      * @param path        the source file the page was compiled from
      * @param scriptShift see {@link #lineHits(Class, String, int)}
      */
     public static Map<Integer, Long> offsetHits(Class<?> pageClass, String path, int scriptShift) throws Exception {
-        return offsetHits(pageClass, path, read(path), scriptShift);
+        return measure(pageClass, path, read(path), scriptShift);
     }
 
-    private static Map<Integer, Long> offsetHits(Class<?> pageClass, String path, String source, int scriptShift) throws Exception {
+    private static Map<Integer, Long> measure(Class<?> pageClass, String path, String source, int scriptShift) throws Exception {
         int shift = isScriptComponent(path, source) ? scriptShift : 0;
-        Set<Integer> executable = ExecutableLines.offsets(pageClass);
+        ExecutableLines.Statements statements = ExecutableLines.statements(pageClass);
+        Set<Integer> executable = statements.offsets();
+        // A literal text starts where the tag before it ends: its first character is usually a newline, on the line of that tag.
+        // Only whitespace: not code, left out. Otherwise (a line of HTML) it is reported where its first visible character is.
+        Set<Integer> blank = new HashSet<>();
+        Map<Integer, Integer> visibleAt = new HashMap<>();
+        statements.texts().forEach((offset, text) -> {
+            int visible = 0;
+            while (visible < text.length() && Character.isWhitespace(text.charAt(visible))) {
+                visible++;
+            }
+            if (visible == text.length()) {
+                blank.add(offset);
+            } else if (visible > 0 && offset - shift + visible < source.length() && source.charAt(offset - shift + visible) == text.charAt(visible)) {
+                visibleAt.put(offset, offset + visible);
+            }
+        });
         Map<Integer, Long> recorded = recordedHits(pageClass, path, executable);
         TreeMap<Integer, Long> offsets = new TreeMap<>();
         for (int offset : executable) {
-            offsets.putIfAbsent(offset - shift, 0L);
+            if (!blank.contains(offset)) {
+                offsets.putIfAbsent(visibleAt.getOrDefault(offset, offset) - shift, 0L);
+            }
         }
-        recorded.forEach((offset, hits) -> offsets.merge(offset - shift, hits, Long::sum));
+        recorded.forEach((offset, hits) -> {
+            if (!blank.contains(offset)) {
+                offsets.merge(visibleAt.getOrDefault(offset, offset) - shift, hits, Long::sum);
+            }
+        });
         return offsets;
     }
 

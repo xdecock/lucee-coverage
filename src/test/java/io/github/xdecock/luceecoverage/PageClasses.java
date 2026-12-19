@@ -61,6 +61,34 @@ final class PageClasses {
         return cw.toByteArray();
     }
 
+    /**
+     * A page whose statements are given as {@code offset, text} pairs: a text is a statement that writes a literal, the way Lucee compiles
+     * the text between two tags (exeLogStart, then {@code PageContext.write("...")}); a null text is a statement of another kind.
+     */
+    static Class<?> pageWithTexts(String name, Object... offsetsAndTexts) {
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V11, Opcodes.ACC_PUBLIC, name.replace('.', '/'), null, "java/lang/Object", null);
+        MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "run", "(Llucee/runtime/PageContext;)V", null, null);
+        mv.visitCode();
+        for (int i = 0; i < offsetsAndTexts.length; i += 2) {
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            push(mv, (Integer) offsetsAndTexts[i]);
+            mv.visitLdcInsn("id" + i);
+            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "lucee/runtime/PageContext", "exeLogStart", "(ILjava/lang/String;)V", false);
+            String text = (String) offsetsAndTexts[i + 1];
+            if (text != null) {
+                mv.visitVarInsn(Opcodes.ALOAD, 0);
+                mv.visitLdcInsn(text);
+                mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "lucee/runtime/PageContext", "write", "(Ljava/lang/String;)V", false);
+            }
+        }
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+        return new Loader(name, cw.toByteArray()).define();
+    }
+
     static void push(MethodVisitor mv, int value) {
         if (value >= -1 && value <= 5) {
             mv.visitInsn(Opcodes.ICONST_0 + value);
