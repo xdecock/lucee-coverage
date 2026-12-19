@@ -141,6 +141,11 @@ public final class Recorder {
             return overflow.sum();
         }
 
+        /** Whether a counter is the one that takes the hits nobody has room for: such a statement is looked at again later, so it is not kept by a caller. */
+        public boolean isOverflow(LongAdder counter) {
+            return counter == overflow;
+        }
+
         /** The counter already worked out for a statement, or null the first time it is seen (or when Lucee gave no id). */
         public LongAdder site(Object currentTemplate, String id, int position) {
             if (id == null) {

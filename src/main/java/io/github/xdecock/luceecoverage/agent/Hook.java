@@ -214,6 +214,30 @@ public final class Hook {
             this.r = r;
         }
 
+        /**
+         * The counters this request found recently, by statement: a loop runs the same few statements again and again, and each of
+         * them would otherwise cost two map reads in the capture's state. One request is one thread's work (a page context is not shared),
+         * so there is nothing to lock. An entry belongs to the capture (state) it was found in: a new capture makes it a miss.
+         */
+        private static final int RECENT = 128;
+        private final Recent[] recent = new Recent[RECENT];
+
+        private static final class Recent {
+            final Recorder.State state;
+            final Object source;
+            final String id;
+            final int position;
+            final LongAdder counter;
+
+            Recent(Recorder.State state, Object source, String id, int position, LongAdder counter) {
+                this.state = state;
+                this.source = source;
+                this.id = id;
+                this.position = position;
+                this.counter = counter;
+            }
+        }
+
         private void record(Object[] args) throws Exception {
             if (!Recorder.active) {
                 return;
@@ -223,13 +247,24 @@ public final class Hook {
                 return;
             }
             String id = (String) args[1];
+            int position = (Integer) args[0];
             Recorder.State state = Recorder.state();
-            LongAdder counter = state.site(source, id, (Integer) args[0]);
+            int slot = id == null ? 0 : (id.hashCode() * 31 + position) & (RECENT - 1);
+            Recent known = recent[slot];
+            if (known != null && known.state == state && known.position == position && known.source == source
+                && (known.id == id || (id != null && id.equals(known.id)))) {
+                known.counter.increment();
+                return;
+            }
+            LongAdder counter = state.site(source, id, position);
             if (counter != null) {
+                if (id != null && !state.isOverflow(counter)) {
+                    recent[slot] = new Recent(state, source, id, position, counter);
+                }
                 counter.increment();
                 return;
             }
-            resolve(state, source, (Integer) args[0], id);
+            resolve(state, source, position, id);
         }
 
         /**
