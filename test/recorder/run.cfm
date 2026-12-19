@@ -106,12 +106,13 @@ function linesOf(file) {
     for (var f in measured.files) { if (f.file == file) return f.lines; }
     throw("not measured: " & file & " skipped=" & serializeJSON(measured.skipped));
 }
-function checkLines(file, ran, never) {
+function checkLines(file, ran, never, absent = []) {
     var lines = linesOf("src/" & file);
     var wrong = [];
     for (var l in ran) { if (!structKeyExists(lines, l) || lines[l] < 1) wrong.append("#l# should have run"); }
     for (var l in never) { if (!structKeyExists(lines, l) || lines[l] != 0) wrong.append("#l# should be reported and not run"); }
-    check(!arrayLen(wrong), file & ": " & (arrayLen(wrong) ? arrayToList(wrong, ", ") : arrayLen(ran) & " lines ran, " & arrayLen(never) & " did not"));
+    for (var l in absent) { if (structKeyExists(lines, l)) wrong.append("#l# should not be reported"); }
+    check(!arrayLen(wrong), file & ": " & (arrayLen(wrong) ? arrayToList(wrong, ", ") : arrayLen(ran) & " lines ran, " & arrayLen(never) & " did not, " & arrayLen(absent) & " are not reported"));
 }
 islands = new luceecoverage.Coverage(root = expandPath("/"), mapping = "/fixture", source = "src");
 islands.begin();
@@ -119,12 +120,17 @@ savecontent variable="local.ignored" {
     new fixture.Island().run();
     include "/fixture/TagScript.cfm";
     include "/fixture/Nested.cfm";
+    include "/fixture/Blocks.cfm";
     new fixture.Nested().run();
 }
 j.stop();
 checkLines("Island.cfc", [3, 5, 6, 7, 10, 11], [14, 16, 18]);
 checkLines("TagScript.cfm", [1, 3, 4, 5, 7, 11], [8]);
 checkLines("Nested.cfm", [1, 3, 5, 7, 9, 11, 12, 16, 18, 20, 22, 24], [13]);
+// Block tags: the closing line of a loop, an if, a switch, a try, an output, a savecontent, a lock, a function and a script block is a reported line that ran;
+// the closing lines of a cfcase and of a cfdefaultcase are not reported at all. </cfcatch> and </cffinally> are reported by Lucee 7 and not by 6.1: not asserted.
+checkLines("Blocks.cfm", [1, 2, 3, 4, 6, 7, 10, 11, 15, 16, 21, 22, 23, 27, 28, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 44, 45, 46, 47, 48, 49],
+    [5, 9, 13, 19, 25, 42], [14, 17, 20, 41, 43, 50]);
 checkLines("Nested.cfc", [3, 5, 7, 9, 11, 12, 16, 18, 20, 22, 23], [13]);
 directoryDelete(root, true);
 </cfscript>

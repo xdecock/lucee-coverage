@@ -233,11 +233,13 @@ like any other code: each statement is reported on its own line, on Lucee 6.1, 6
   line as a number of runs.
 - **Marker lines are executable lines.** Besides its body, a block tag adds statements for its two ends, so these lines are reported with the code around them, and a line
   that only holds one of them is not a statement of your code:
-  - the closing line of a block tag: `</cfif>` and `</cfscript>` (the end marker, after the closing `>`; other block tags were not checked);
-  - the opening line of a block tag: `<cfscript>`, and the opening fence of an island;
-  - **not** the closing fence of an island: it is not reported.
+  - the opening line of a block tag (`<cfscript>`, `<cfloop>`, `<cfif>`, and the `<cfelseif>`, `<cfelse>`, `<cfcase>`, `<cfdefaultcase>`, `<cfcatch>`, `<cffinally>` branches, which
+    report 0 hits when they are not entered), and the opening fence of an island;
+  - the closing line of a `cfloop`, `cfif`, `cfswitch`, `cftry`, `cfoutput`, `cfsavecontent`, `cflock`, `cffunction` and `cfscript` (the end marker, after the closing `>`);
+  - **not** the closing line of a `cfcase` or a `cfdefaultcase`, and **not** the closing fence of an island: they are not reported;
+  - `</cfcatch>` and `</cffinally>` are reported by Lucee 7 and not by 6.1.
 
-  On Lucee 7.1 an opening fence reports 2 hits where 6.1 and 6.2 report 1.
+  On Lucee 7.1 an opening fence reports 2 hits where 6.1 and 6.2 report 1. The tags above are the ones `test/recorder` checks; others were not.
 - Branch coverage was not checked on islands.
 
 ## Safety
