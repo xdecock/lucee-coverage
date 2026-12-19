@@ -78,6 +78,52 @@ of every page that was compiled with the calls: there is no moment where the bun
 Lucee 5.3 to 7.1 (the integration matrix has an `agent-include` mode that checks that a component outside the folders has no
 statement, and that the others still have).
 
+## Branches inside expressions
+
+`-javaagent:/path/to/lucee-coverage-agent.jar=expressions` also counts the branches Lucee's execution log cannot see: the
+test of a ternary (`a ? b : c`), each operand of `&&` and `||`, and the left side of `?:`. They are one statement for the
+log, so nothing else can tell their arms apart. With the argument, the agent rewrites the compiled pages: before each
+conditional jump of the bytecode it writes a call that gets a copy of the jump's operands and counts which way the jump
+goes. The jump itself, the stack frames and the behaviour of the page are untouched.
+
+With `report(..., withBranches = true)` (see [usage](usage.md#branch-coverage)) these branches are added to the figures of
+their file, one decision per ternary and per operand, with the two outcomes as arms. Which jump is which comes from the
+parse of the source: `Expressions.cfc` compiles the AST in the head the way Lucee does and compares the number of jumps it
+expects in each statement with the jumps of the class. When they differ (a construct whose compilation it does not know), the
+statement is left out and counted in `summary.txt` ("N lines with expression branches could not be measured").
+
+What it costs and what it does not do:
+
+- **Time.** The specs of TestBox ran about twice as long, and the report 3 times (it parses every file); use it for the coverage run only.
+- **`include` and `exclude` apply.** `=expressions,include=/app/src` puts the calls only in the pages of those folders (the filter that leaves
+  a page out of the execution log leaves it out of this too: the probes of vendor code and of the test framework would only cost time and memory).
+  As for the log calls, the filter is applied when Lucee compiles a page: clear the compiled classes after changing it.
+- **Memory.** Every jump costs about 100 bytes (not counted in the recorder's budget). They are released when a page is compiled again, and with the class loader that defined them.
+- **64 KB methods.** A page that grows past the JVM limit with the calls in it is left as Lucee compiled it (its expressions are not measured; the statements still are).
+- **Not measured:** `?.` (a runtime lookup, there is no jump), expressions in string attributes (`<cfloop condition="...">`), the
+  header of a `for`. Lucee 7.0's AST is wrong for a nested ternary, so those lines are left out there.
+- **Try and catch.** Lucee adds jumps of its own around a `try`: one after the body, one per typed `catch`, two after the last
+  `catch`, and one before each `return` for every `try` it is in. The ones after the body and the last `catch` are on the line where
+  the last statement ends, which is the line of the next token when it has no semicolon. `Expressions.cfc` knows these, so a
+  ternary, `&&`, `||` or `?:` in a try body or a catch is measured (`test/branches/expressions/src/Try.cfc`, `Rest.cfc`). A
+  `finally` is not: its body is compiled once per way out of the `try` (and more with a `return`, so the counts of the copies do not
+  add up to the executions), so a decision inside a `finally` has several jumps and is left out (`Fin.cfc` pins this). The tag
+  `<cftry>` was not checked either: a statement that carries the jumps of a try does not match and is left out.
+- **Tag loops.** `<cfloop array=...>`, `collection=` and `list=` add jumps before and after their body, which are known
+  (`loops.cfm`). The numeric loop (`from=` / `to=`), `condition=` and `query=` add more, and are not modelled: a decision on the
+  line of such a tag is left out.
+- **Dead code.** Lucee compiles nothing for what follows a `return` in the same block, so those statements have no jumps.
+- **Left out because the count of jumps is not the one of the model** (counted in `summary.txt`): the forms above, and a shape not
+  seen yet. A statement is only reported when its jumps are the ones the model expects, so the cost of a shape that is not known
+  is that statement, not a wrong figure. On TestBox's own `system` folder, no statement is left out.
+- **`null`.** A `null` literal is a jump with full null support and a variable without: a statement matches in either case.
+- **Engines.** The agent counts the jumps on Lucee 5.3 to 8.0, and `test/branches/expressions-engines.sh` has a 7.1 analyse what each
+  engine exported (`offsets.json` carries the `jumps` of a file when the agent counted them). On 7.1 and 8.0 the listing is exactly the expected
+  one. On 5.3 to 7.0 the compiled code has jumps the model does not know in some shapes (a `try` has one more, and 7.0's AST is wrong
+  for a nested ternary): 105 of the 128 decisions of the fixtures are measured, and the others are left out, never given another figure.
+  The analysis itself needs the parser of Lucee 7.0.0.296+.
+- **Bundle mode** does not count them: it needs the agent.
+
 ## What was verified
 
 The integration test (`MODE=agent`, see [CONTRIBUTING.md](../CONTRIBUTING.md)) runs the fixture app through the agent

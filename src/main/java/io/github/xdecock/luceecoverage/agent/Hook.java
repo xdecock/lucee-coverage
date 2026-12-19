@@ -5,6 +5,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.LongAdder;
 
@@ -39,13 +40,35 @@ public final class Hook {
                 return Boolean.TRUE;
             }
             Reflection r = REFLECTION.computeIfAbsent((ClassLoader) classLoader, Reflection::new);
-            return FILTER.accepts(Recorder.canonical((String) r.displayPath.invoke(pageSource)));
+            Boolean accepted = FILTER.accepts(Recorder.canonical((String) r.displayPath.invoke(pageSource)));
+            if (!accepted && Probes.enabled()) {
+                leftOut(r, pageSource);
+            }
+            return accepted;
         } catch (Throwable t) {
             if (!FILTER_FAILURE_REPORTED.getAndSet(true)) {
                 System.err.println("lucee-coverage agent: the include/exclude filter failed, every page is instrumented: " + t);
             }
             return Boolean.TRUE;
         }
+    }
+
+    /** The classes of the pages the filter left out: the agent started with "expressions" does not put probes in them either (see {@link Probes}). */
+    private static final Set<String> LEFT_OUT = ConcurrentHashMap.newKeySet();
+
+    private static void leftOut(Reflection r, Object pageSource) {
+        try {
+            if (r.className != null) {
+                LEFT_OUT.add((String) r.className.invoke(pageSource));
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            // the page keeps its probes: it costs time, not figures
+        }
+    }
+
+    /** Whether the page class (its dotted name) belongs to a page that the include and exclude folders left out. */
+    static boolean isLeftOut(String className) {
+        return !LEFT_OUT.isEmpty() && LEFT_OUT.contains(className);
     }
 
     private static final java.util.concurrent.atomic.AtomicBoolean FILTER_FAILURE_REPORTED =
@@ -69,6 +92,9 @@ public final class Hook {
                 for (String option : args.split(",")) {
                     if (option.trim().isEmpty()) {
                         continue;
+                    }
+                    if (option.trim().equals("expressions")) {
+                        continue; // read by the Agent, see Probes
                     }
                     int eq = option.indexOf('=');
                     if (eq < 0) {
@@ -183,6 +209,8 @@ public final class Hook {
         final Class<?> pageBase;
         final Method currentPageSource;
         final Method displayPath;
+        /** PageSource.getClassName(), or null where an engine has no such method */
+        final Method className;
         final Method loadPage;
         final Class<?> pageContextClass;
         final Map<Object, String> paths = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
@@ -197,6 +225,13 @@ public final class Hook {
                 pageBase = loader.loadClass("lucee.runtime.Page");
                 currentPageSource = loader.loadClass("lucee.runtime.PageContext").getMethod("getCurrentTemplatePageSource");
                 displayPath = loader.loadClass("lucee.runtime.PageSource").getMethod("getDisplayPath");
+                Method named = null;
+                try {
+                    named = loader.loadClass("lucee.runtime.PageSource").getMethod("getClassName");
+                } catch (NoSuchMethodException e) {
+                    // the pages of that engine keep their probes
+                }
+                className = named;
                 pageContextClass = loader.loadClass("lucee.runtime.PageContext");
                 loadPage = loader.loadClass("lucee.runtime.PageSource").getMethod("loadPage", pageContextClass, boolean.class);
             } catch (ReflectiveOperationException e) {

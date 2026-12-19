@@ -21,12 +21,13 @@ component {
      * @path    the source file
      * @offsets struct whose keys are the statement offsets Lucee can log for the file (offsets.json, "offsets"); an arm
      *          starts at the first of its statements that is in there
+     * @ast     the parse of the file when the caller has it already (it is shared with Expressions.find()); parsed here when not given
      * @return array of decisions, an else if after the decision it belongs to
      */
-    array function find(required string path, required struct offsets) {
+    array function find(required string path, required struct offsets, any ast) {
         variables.logged = arguments.offsets;
         variables.decisions = [];
-        walk(astFromPath(arguments.path));
+        walk(isNull(arguments.ast) ? astFromPath(arguments.path) : arguments.ast);
         return variables.decisions;
     }
 

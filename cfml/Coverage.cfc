@@ -36,13 +36,25 @@ component {
         variables.mapping = arguments.mapping;
         variables.include = arrayLen(arguments.include) ? arguments.include : [variables.source & "/"];
         variables.exclude = arguments.exclude;
-        variables.java = createObject("java", "io.github.xdecock.luceecoverage.Coverage");
+        try {
+            variables.java = createObject("java", "io.github.xdecock.luceecoverage.Coverage");
+        } catch (any e) {
+            // Without the recorder (neither the bundle nor the agent) only what works from data is available: see reportFromOffsets()
+            variables.java = "";
+        }
         variables.scriptShift = scriptOffsetShift();
         return this;
     }
 
+    private any function recorder() {
+        if (!isObject(variables.java)) {
+            throw(type = "lucee.coverage.recorder", message = "The recorder is not loaded: start Lucee with the bundle's execution log or the agent (docs/usage.md)");
+        }
+        return variables.java;
+    }
+
     function begin() {
-        variables.java.start();
+        recorder().start();
         if (variables.level == "full") {
             startPreparation();
         }
@@ -80,11 +92,23 @@ component {
             arguments.into = variables.prepared;
         }
         var finder = new Decisions();
+        var inside = new Expressions(); // its own: the state of a parse lives in the instance, and this runs in a thread
+        var wantsExpressions = recorder().countsJumps();
         for (var file in measure().files) {
             try {
                 // The stamp is read before the parse: a file edited during it is parsed again later rather than trusted.
                 var stamp = sourceStamp(file.path);
-                arguments.into[file.path] = {"statements": structKeyList(file.offsets), "stamp": stamp, "decisions": finder.find(file.path, file.offsets)};
+                // One parse for both: it is the slow part.
+                var ast = astFromPath(file.path);
+                var entry = {"statements": structKeyList(file.offsets), "stamp": stamp, "decisions": finder.find(file.path, file.offsets, ast)};
+                if (wantsExpressions) {
+                    try {
+                        entry["expressions"] = inside.find(file.path, ast);
+                    } catch (any e) {
+                        // analyzeBranches() runs into the same error and reports the file's expressions as not measured
+                    }
+                }
+                arguments.into[file.path] = entry;
             } catch (any e) {
                 // analyzeBranches() runs into the same error and reports it
             }
@@ -123,7 +147,7 @@ component {
         if (arguments.withBranches) {
             requireParser(); // before stopping: a report that cannot be written must not end the recording
         }
-        variables.java.stop();
+        recorder().stop();
         var result = measure();
         var unanalysed = arguments.withBranches ? analyzeBranches(result.files) : [];
         return write(result.files, result.skipped, arguments.outputDir, true, arguments.withOffsets, unanalysed);
@@ -148,19 +172,40 @@ component {
         awaitPreparation();
         var finder = new Decisions();
         var counter = new Branches();
+        var expressions = new Expressions();
         var unanalysed = [];
         for (var file in arguments.measured) {
             if (!structKeyExists(file, "offsets")) {
                 unanalysed.append({"file": file.file, "reason": "no statement offsets (coverage collected by TestBox)"});
                 continue;
             }
+            var found = structKeyExists(variables, "prepared") ? variables.prepared[file.path] ?: "" : "";
+            var current = isStruct(found) && found.stamp == sourceStamp(file.path);
             try {
-                var found = structKeyExists(variables, "prepared") ? variables.prepared[file.path] ?: "" : "";
-                var parsed = isStruct(found) && found.statements == structKeyList(file.offsets) && found.stamp == sourceStamp(file.path) ? found.decisions : finder.find(file.path, file.offsets);
+                var parsed = current && found.statements == structKeyList(file.offsets) ? found.decisions : finder.find(file.path, file.offsets);
                 var decisions = counter.count(parsed, file.offsets);
             } catch (any e) {
                 unanalysed.append({"file": file.file, "reason": left(e.message, 160)});
                 continue;
+            }
+            if (structKeyExists(file, "jumps")) {
+                // Its own try: a source the expression analysis does not understand keeps the branches of its statements.
+                try {
+                    var expected = current && structKeyExists(found, "expressions") ? found.expressions : expressions.find(file.path);
+                    var inside = expressions.count(expected, file.jumps);
+                    decisions.append(inside.decisions, true);
+                    file.expressionLinesNotMeasured = arrayLen(inside.unmeasured);
+                    file.expressionUnmeasured = inside.unmeasured;
+                } catch (any e) {
+                    // every line that has a jump is a line whose expression branches are not measured
+                    var jumpLines = {};
+                    for (var jump in file.jumps) {
+                        jumpLines[toString(jump["line"])] = true;
+                    }
+                    file.expressionLinesNotMeasured = structCount(jumpLines);
+                    file.expressionUnmeasured = [];
+                    file.expressionError = left(e.message, 160);
+                }
             }
             file.branches = decisions;
             file.branchCovered = 0;
@@ -208,9 +253,10 @@ component {
             seen[path] = true;
             try {
                 var page = psi.best(pc.getPageSources(variables.mapping & "/" & mid(relative, len(variables.source) + 2))).loadPage(pc, false);
-                var pageHits = variables.java.pageHits(page.getClass(), path, variables.scriptShift);
+                var pageHits = recorder().pageHits(page.getClass(), path, variables.scriptShift);
                 var javaOffsets = pageHits.getOffsets();
                 var javaLines = pageHits.getLines();
+                var javaJumps = recorder().jumps(page.getClass());
             } catch (any e) {
                 // e.g. "Method too large": the instrumented page exceeds the JVM's 64 KB method limit.
                 skipped.append({"file": relative, "reason": left(e.message, 160)});
@@ -228,9 +274,107 @@ component {
             for (var entry in javaOffsets.entrySet()) {
                 offsets[toString(entry.getKey())] = entry.getValue();
             }
-            measured.append({"file": relative, "path": path, "lines": lines, "offsets": offsets, "executable": structCount(lines), "covered": covered});
+            var entry = {"file": relative, "path": path, "lines": lines, "offsets": offsets, "executable": structCount(lines), "covered": covered, "crc32": pageHits.getCrc32()};
+            if (javaJumps.size()) {
+                // Only when the agent runs with the "expressions" argument (see Expressions.cfc).
+                entry["jumps"] = [];
+                for (var jump in javaJumps) {
+                    entry.jumps.append(jump);
+                }
+            }
+            measured.append(entry);
         }
         return {"files": measured, "skipped": skipped};
+    }
+
+    /**
+     * The files of an offsets.json (written by report(..., withOffsets = true), possibly by another engine or another machine)
+     * in the shape write() takes: the statements are folded into lines with the source read at the "path" of the export.
+     * Nothing is recorded or loaded here, so it works on any Lucee, with or without the recorder.
+     *
+     * @exportPath path of offsets.json
+     * @return     array of files (file, path, lines, offsets, jumps when the export has them, executable, covered)
+     */
+    array function filesFromOffsets(required string exportPath) {
+        return readExport(arguments.exportPath).files;
+    }
+
+    /**
+     * Same as filesFromOffsets(), with the files that were left out: a source that is not there, or that is not the one that was
+     * recorded (its CRC-32 is not the one of the export: its offsets would point at other statements).
+     *
+     * @return struct: files, skipped (array of {file, reason}, the shape write() takes)
+     */
+    struct function readExport(required string exportPath) {
+        var data = deserializeJSON(fileRead(arguments.exportPath, "utf-8"));
+        var files = [];
+        var skipped = [];
+        for (var name in structKeyArray(data.files).sort("text")) {
+            var export = data.files[name];
+            if (!fileExists(export.path)) {
+                skipped.append({"file": name, "reason": "the source is not at " & export.path});
+                continue;
+            }
+            var binary = fileReadBinary(export.path);
+            if (structKeyExists(export, "crc32") && sourceHash(binary) != export.crc32) {
+                skipped.append({"file": name, "reason": "the source is not the one that was recorded (CRC-32 " & sourceHash(binary) & ", the export has " & export.crc32 & ")"});
+                continue;
+            }
+            // decoded the way the recorder read it (a byte order mark is a character, and counts)
+            var source = charsetEncode(binary, "utf-8");
+            // where each line starts (the offsets count characters of the file, a line ends at a line feed)
+            var starts = [0];
+            var at = source.indexOf(chr(10));
+            while (at >= 0) {
+                starts.append(at + 1);
+                at = source.indexOf(chr(10), at + 1);
+            }
+            var offsets = structNew("ordered");
+            var lines = structNew("ordered");
+            var covered = 0;
+            var ordered = structKeyArray(export.offsets);
+            ordered.sort("numeric");
+            var line = 1;
+            for (var offset in ordered) {
+                offsets[offset] = export.offsets[offset];
+                while (line < arrayLen(starts) && starts[line + 1] <= val(offset)) {
+                    line++;
+                }
+                lines[line] = (lines[line] ?: 0) + export.offsets[offset];
+            }
+            var byLine = {};
+            for (var number in lines) {
+                byLine[toString(number)] = lines[number];
+                if (lines[number] > 0) covered++;
+            }
+            var entry = {"file": name, "path": export.path, "lines": byLine, "offsets": offsets, "executable": structCount(byLine), "covered": covered};
+            if (structKeyExists(export, "jumps")) {
+                entry["jumps"] = export.jumps;
+            }
+            files.append(entry);
+        }
+        return {"files": files, "skipped": skipped};
+    }
+
+    // A quick checksum, to tell that a source is not the one that was recorded (not a protection against anyone).
+    private string function sourceHash(required binary content) {
+        var crc = createObject("java", "java.util.zip.CRC32").init();
+        crc.update(arguments.content);
+        return right("00000000" & createObject("java", "java.lang.Long").toHexString(crc.getValue()), 8);
+    }
+
+    /**
+     * The reports (cobertura.xml, summary.txt, index.html) of an offsets.json, the way report() writes them for a run: for
+     * a recording made where the execution log could not be used (see docs/usage.md). With branches the analysis needs Lucee 7.0.0.296+.
+     * The paths of the report are relative to the root given to init(); the sources must be at the "path" of the export.
+     */
+    struct function reportFromOffsets(required string exportPath, required string outputDir, boolean withBranches = false) {
+        if (arguments.withBranches) {
+            requireParser();
+        }
+        var read = readExport(arguments.exportPath);
+        var unanalysed = arguments.withBranches ? analyzeBranches(read.files) : [];
+        return write(read.files, read.skipped, arguments.outputDir, true, false, unanalysed);
     }
 
     /**
@@ -280,7 +424,11 @@ component {
         var files = structNew("ordered");
         for (var file in arguments.measured.sort(function(a, b) { return compare(a.file, b.file); })) {
             if (structKeyExists(file, "offsets")) {
-                files[file.file] = {"path": file.path, "offsets": file.offsets};
+                files[file.file] = {"path": file.path, "crc32": file.crc32 ?: sourceHash(fileReadBinary(file.path)), "offsets": file.offsets};
+                if (structKeyExists(file, "jumps")) {
+                    // the counts of the conditional jumps, when the agent ran with "expressions": see Expressions.cfc
+                    files[file.file]["jumps"] = file.jumps;
+                }
             }
         }
         return serializeJSON({"version": 1, "lucee": server.lucee.version, "root": reReplace(variables.root, "/$", ""), "files": files});
@@ -314,9 +462,15 @@ component {
         var branchCovered = 0;
         var branchTotal = 0;
         var analysed = false;
+        var expressionsCounted = false;
+        var expressionLines = 0;
         for (var file in arguments.measured) {
             executable += file.executable;
             covered += file.covered;
+            if (structKeyExists(file, "expressionLinesNotMeasured")) {
+                expressionsCounted = true;
+                expressionLines += file.expressionLinesNotMeasured;
+            }
             if (structKeyExists(file, "branches")) {
                 analysed = true;
                 branchCovered += file.branchCovered;
@@ -341,6 +495,10 @@ component {
                 "percent": branchTotal ? round(branchCovered / branchTotal * 10000) / 100 : 0,
                 "unanalysed": arguments.unanalysed
             };
+            if (expressionsCounted) {
+                // lines with a ternary, && or ||, whose jumps could not be matched with the source (see Expressions.cfc)
+                summary.branches["expressionLinesNotMeasured"] = expressionLines;
+            }
         }
         return summary;
     }
@@ -351,6 +509,9 @@ component {
         if (structKeyExists(summary, "branches")) {
             text &= "Branch coverage: #numberFormat(summary.branches.percent, '0.00')#%" & chr(10)
                 & "#summary.branches.covered# of #summary.branches.total# branches" & chr(10);
+            if (structKeyExists(summary.branches, "expressionLinesNotMeasured")) {
+                text &= "#summary.branches.expressionLinesNotMeasured# lines with expression branches could not be measured" & chr(10);
+            }
             for (var file in summary.branches.unanalysed) {
                 text &= "BRANCHES NOT ANALYSED #file.file#: #file.reason#" & chr(10);
             }
