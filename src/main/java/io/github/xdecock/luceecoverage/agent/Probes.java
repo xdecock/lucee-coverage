@@ -9,7 +9,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
-import java.util.concurrent.atomic.LongAdder;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
 
 import io.github.xdecock.luceecoverage.Recorder;
 
@@ -28,8 +29,6 @@ public final class Probes {
         public final int line;
         public final int opcode;
         final int id;
-        final LongAdder fall = new LongAdder();
-        final LongAdder taken = new LongAdder();
 
         Site(int id, String method, int line, int opcode) {
             this.id = id;
@@ -75,6 +74,17 @@ public final class Probes {
     private static int count;
     private static volatile boolean enabled;
 
+    /**
+     * The counters: two a jump (fall through, taken) in chunks of {@link #CHUNK} jumps, so that growing never copies a chunk
+     * that a page is writing to. A count is a plain read and write of a cell (opaque, so that it is seen eventually, without a
+     * fence): two threads on one jump can lose a hit. What it never loses is whether a way was taken at all, which is what the
+     * branch figures are made of, and the cost is a store where an atomic add (a LongAdder) was.
+     */
+    private static volatile long[][] chunks = new long[8][];
+    private static final int CHUNK_BITS = 11;
+    private static final int CHUNK = 1 << CHUNK_BITS;
+    private static final VarHandle CELL = MethodHandles.arrayElementVarHandle(long[].class);
+
     private Probes() {
     }
 
@@ -103,6 +113,15 @@ public final class Probes {
             sites = java.util.Arrays.copyOf(sites, count * 2);
         }
         sites[count] = site;
+        int chunk = count >>> CHUNK_BITS;
+        long[][] all = chunks;
+        if (chunk >= all.length) {
+            all = java.util.Arrays.copyOf(all, Math.max(chunk + 1, all.length * 2));
+        }
+        if (all[chunk] == null) {
+            all[chunk] = new long[CHUNK * 2];
+            chunks = all;
+        }
         return count++;
     }
 
@@ -147,8 +166,8 @@ public final class Probes {
             m.put("line", s.line);
             m.put("method", s.method);
             m.put("opcode", s.opcode);
-            m.put("fall", s.fall.sum());
-            m.put("taken", s.taken.sum());
+            m.put("fall", counter(s.id, false));
+            m.put("taken", counter(s.id, true));
             out.add(m);
         }
         return out;
@@ -157,14 +176,22 @@ public final class Probes {
     /** Forgets the counts (a new capture), not the jumps. */
     public static synchronized void reset() {
         purge();
-        Site[] all = sites;
-        for (int i = 0; i < count; i++) {
-            Site s = all[i];
-            if (s != null) {
-                s.fall.reset();
-                s.taken.reset();
+        for (long[] chunk : chunks) {
+            if (chunk != null) {
+                for (int i = 0; i < chunk.length; i++) {
+                    CELL.setOpaque(chunk, i, 0L);
+                }
             }
         }
+    }
+
+    private static long counter(int id, boolean taken) {
+        return (long) CELL.getOpaque(chunks[id >>> CHUNK_BITS], ((id & (CHUNK - 1)) << 1) | (taken ? 1 : 0));
+    }
+
+    /** For the tests: how often the jump went the way (fall through, or taken). */
+    static long hits(int id, boolean taken) {
+        return counter(id, taken);
     }
 
     /** For the tests: the jump behind an id. */
@@ -174,11 +201,15 @@ public final class Probes {
 
     private static void count(int id, boolean taken) {
         if (Recorder.active) {
-            // Never throws into the page: a jump that was released (its class was replaced) is not counted.
-            Site[] all = sites;
-            Site s = id < all.length ? all[id] : null;
-            if (s != null) {
-                (taken ? s.taken : s.fall).increment();
+            // Never throws into the page: an id that is not here (a table that grew meanwhile) is not counted.
+            long[][] all = chunks;
+            int chunk = id >>> CHUNK_BITS;
+            if (chunk < all.length) {
+                long[] cells = all[chunk];
+                if (cells != null) {
+                    int cell = ((id & (CHUNK - 1)) << 1) | (taken ? 1 : 0);
+                    CELL.setOpaque(cells, cell, (long) CELL.getOpaque(cells, cell) + 1L);
+                }
             }
         }
     }

@@ -63,9 +63,27 @@ class ProbesTest {
         Probes.i1(0, id, 153); // IFEQ with 0: taken
         Probes.i1(1, id, 153); // not taken
         Probes.i1(1, id, 153);
-        Probes.Site site = Probes.siteOf(id);
-        assertEquals(1, site.taken.sum());
-        assertEquals(2, site.fall.sum());
+        assertEquals(1, Probes.hits(id, true));
+        assertEquals(2, Probes.hits(id, false));
+    }
+
+    @Test
+    void theCountsSurviveTheTableGrowing() throws Exception {
+        ClassLoader loader = loader();
+        int first = register(loader, "grow$cf", 1);
+        Probes.reset();
+        Probes.i1(0, first, 153);
+        int last = first;
+        for (int i = 0; i < 5000; i++) { // past two chunks of counters
+            last = register(loader, "grow$cf", 1 + i % 7);
+            Probes.i1(1, last, 153);
+        }
+        Probes.i1(0, first, 153);
+        assertEquals(2, Probes.hits(first, true));
+        assertEquals(1, Probes.hits(last, false));
+        Probes.reset();
+        assertEquals(0, Probes.hits(first, true));
+        assertEquals(0, Probes.hits(last, false));
     }
 
     @Test
