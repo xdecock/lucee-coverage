@@ -231,8 +231,13 @@ like any other code: each statement is reported on its own line, on Lucee 6.1, 6
 - **A tag counts twice.** Lucee reports every tag as two statements: one at its first character and one just after its closing `>`. On a one-line tag both are on the same line
   and their hits add up, so a `<cfset>` that runs once reports 2 hits, in a template or in an island. A line is covered or not all the same; do not read the hit count of a tag
   line as a number of runs.
-- **Fence and wrapper lines are executable lines.** The end marker of a block tag is a statement of its own, so the `</cfscript>`, `</cfif>` and closing fence lines are reported,
-  and so is the opening fence of an island and the `<cfscript>` line of a template. They run with the code around them. On Lucee 7.1 an opening fence reports 2 hits where 6.1 and 6.2 report 1.
+- **Marker lines are executable lines.** Besides its body, a block tag adds statements for its two ends, so these lines are reported with the code around them, and a line
+  that only holds one of them is not a statement of your code:
+  - the closing line of a block tag: `</cfif>` and `</cfscript>` (the end marker, after the closing `>`; other block tags were not checked);
+  - the opening line of a block tag: `<cfscript>`, and the opening fence of an island;
+  - **not** the closing fence of an island: it is not reported.
+
+  On Lucee 7.1 an opening fence reports 2 hits where 6.1 and 6.2 report 1.
 - Branch coverage was not checked on islands.
 
 ## Safety
