@@ -188,8 +188,11 @@ public final class Hook {
         final Map<Object, String> paths = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
         /** page source -> failed lookups of its class; after {@link #MAX_LOOKUPS} it is recorded by path and remembered */
         final Map<Object, Integer> failedLookups = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
-        /** page source -> class of its compiled page; only a class that was found is stored, a failed lookup is retried */
-        final Map<Object, Class<?>> pageClasses = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+        /**
+         * page source -> class of its compiled page; only a class that was found is stored, a failed lookup is retried. The class
+         * is held weakly: a page class reaches its page source, and a strong value would keep the key of this weak map alive.
+         */
+        final Map<Object, java.lang.ref.WeakReference<Class<?>>> pageClasses = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
         Reflection(ClassLoader loader) {
             try {
@@ -243,13 +246,14 @@ public final class Hook {
                 .filter(r.pageBase::isAssignableFrom).findFirst()).orElse(null);
             boolean known = true;
             if (page != null) {
-                Class<?> current = r.pageClasses.get(source);
+                java.lang.ref.WeakReference<Class<?>> cached = r.pageClasses.get(source);
+                Class<?> current = cached == null ? null : cached.get();
                 if (current == null) {
                     try {
                         Object loaded = r.loadPage.invoke(source, pageContext, false);
                         if (loaded != null) {
                             current = loaded.getClass();
-                            r.pageClasses.put(source, current);
+                            r.pageClasses.put(source, new java.lang.ref.WeakReference<>(current));
                         }
                     } catch (ReflectiveOperationException | RuntimeException e) {
                         // Not remembered: this hit is recorded by path below and the next one tries again, a few times.
