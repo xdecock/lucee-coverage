@@ -104,6 +104,7 @@ component {
                 if (wantsExpressions) {
                     try {
                         entry["expressions"] = inside.find(file.path, ast);
+                        entry["stringExpressions"] = new StringExpressions().lines(ast);
                     } catch (any e) {
                         // analyzeBranches() runs into the same error and reports the file's expressions as not measured
                     }
@@ -159,6 +160,21 @@ component {
         }
     }
 
+    // The string expressions (cfloop condition="a and b") have no jump to count: they are listed as not measured, with their reason.
+    private void function addStringExpressions(required struct file, required array lines) {
+        if (arrayIsEmpty(arguments.lines)) {
+            return;
+        }
+        if (!structKeyExists(arguments.file, "expressionUnmeasured")) {
+            arguments.file.expressionUnmeasured = [];
+        }
+        for (var line in arguments.lines) {
+            arguments.file.expressionUnmeasured.append({"line": line, "expected": 0, "actual": 0, "reason": "string-expression"});
+        }
+        // a line counted by the jumps and listed here is still counted once per entry
+        arguments.file.expressionLinesNotMeasured = (arguments.file.expressionLinesNotMeasured ?: 0) + arrayLen(arguments.lines);
+    }
+
     /**
      * Adds the branch figures to measured files: for every decision (if, else if, switch, loop, catch) which of its arms ran
      * (see docs/branch-coverage-design.md). Needs Lucee 7.0.0.296 or later, which can parse a source file (astFromPath()).
@@ -205,6 +221,13 @@ component {
                     file.expressionLinesNotMeasured = structCount(jumpLines);
                     file.expressionUnmeasured = [];
                     file.expressionError = left(e.message, 160);
+                }
+            }
+            if (recorder().countsJumps()) {
+                try {
+                    addStringExpressions(file, current && structKeyExists(found, "stringExpressions") ? found.stringExpressions : new StringExpressions().lines(astFromPath(file.path)));
+                } catch (any e) {
+                    // the file keeps the figures of the jumps
                 }
             }
             file.branches = decisions;

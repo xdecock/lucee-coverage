@@ -122,6 +122,9 @@ ternary line 32 reached=5 then=3 else=2
 or line 37 reached=5 left true=1 left false=4
 or line 37 reached=4 right true=2 right false=2
 statements not measured: 0
+== src/Str.cfc
+statements not measured: 1
+  line 4: 0 jumps expected, 0 found (string-expression)
 == src/Try.cfc
 ternary line 5 reached=2 then=1 else=1
 ternary line 12 reached=4 then=2 else=2
@@ -153,7 +156,8 @@ and line 10 reached=1 right true=0 right false=1
 elvis line 11 reached=2 left=2 right=0
 ternary line 12 reached=2 then=1 else=1
 ternary line 12 reached=1 then=0 else=1
-statements not measured: 0
+statements not measured: 1
+  line 13: 0 jumps expected, 0 found (string-expression)
 == src/loops.cfm
 ternary line 3 reached=2 then=1 else=1
 ternary line 5 reached=2 then=1 else=1
@@ -162,3 +166,11 @@ ternary line 9 reached=2 then=1 else=1
 ternary line 10 reached=2 then=1 else=1
 statements not measured: 1
   line 7: 2 jumps expected, 9 found
+== src/str.cfm
+and line 9 reached=1 left true=1 left false=0
+and line 9 reached=1 right true=1 right false=0
+statements not measured: 4
+  line 2: 0 jumps expected, 0 found (string-expression)
+  line 3: 0 jumps expected, 0 found (string-expression)
+  line 6: 0 jumps expected, 0 found (string-expression)
+  line 8: 0 jumps expected, 0 found (string-expression)
