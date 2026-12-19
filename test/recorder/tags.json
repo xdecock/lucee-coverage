@@ -1,16 +1,16 @@
 {
  "components": {
-  "Impl.cfc": "--++---",
+  "Impl.cfc": "---+---",
   "Script.cfc": "---++-+-++-++-?+-++-+-++-00-0-++-0-+-+++-++++0-0-+-++-++-++-++-+++-++-++-++-+---+0-+--00---",
-  "Tags.cfc": "---++++00-000----"
+  "Tags.cfc": "----+++-0--00----"
  },
  "tags": {
   "b_cache.cfm": {
-   "lines": "+++-",
+   "lines": "++--",
    "src": "<cfcache action=\"cache\" timespan=\"#createTimeSpan(0,0,0,1)#\">\n    <cfset x = 1>\n</cfcache>\n"
   },
   "b_document.cfm": {
-   "lines": "+-+-",
+   "lines": "++--",
    "src": "<cfdocument format=\"pdf\" name=\"pdf\">\n    hello\n</cfdocument>\n"
   },
   "b_dump_body.cfm": {
@@ -18,135 +18,139 @@
    "src": "<cfdump var=\"#1#\" />\n"
   },
   "b_execute.cfm": {
-   "lines": "+-+-",
+   "lines": "++--",
    "src": "<cfexecute name=\"true\" timeout=\"2\">\n    x\n</cfexecute>\n"
   },
   "b_http.cfm": {
-   "lines": "+++-",
+   "lines": "++--",
    "src": "<cfhttp url=\"http://127.0.0.1:1/\" timeout=\"1\" throwonerror=\"false\">\n    <cfhttpparam type=\"url\" name=\"a\" value=\"1\">\n</cfhttp>\n"
   },
   "b_invoke.cfm": {
-   "lines": "+++-",
+   "lines": "++--",
    "src": "<cfinvoke component=\"fixture.Calc\" method=\"sign\">\n    <cfinvokeargument name=\"n\" value=\"1\">\n</cfinvoke>\n"
   },
   "b_lock.cfm": {
-   "lines": "+++-",
+   "lines": "++--",
    "src": "<cflock name=\"n\" timeout=\"5\">\n    <cfset x = 1>\n</cflock>\n"
   },
   "b_login.cfm": {
-   "lines": "+++-",
+   "lines": "++--",
    "src": "<cflogin>\n    <cfloginuser name=\"u\" password=\"p\" roles=\"r\">\n</cflogin>\n"
   },
   "b_loop_array.cfm": {
-   "lines": "+++-",
+   "lines": "++--",
    "src": "<cfloop array=\"#[1,2]#\" item=\"i\">\n    <cfset x = 1>\n</cfloop>\n"
   },
   "b_loop_collection.cfm": {
-   "lines": "+++-",
+   "lines": "++--",
    "src": "<cfloop collection=\"#{a:1}#\" item=\"k\">\n    <cfset x = 1>\n</cfloop>\n"
   },
   "b_loop_condition.cfm": {
-   "lines": "++++-",
+   "lines": "+++--",
    "src": "<cfset n = 0>\n<cfloop condition=\"n lt 2\">\n    <cfset n++>\n</cfloop>\n"
   },
   "b_loop_file.cfm": {
-   "lines": "+++-",
+   "lines": "++--",
    "src": "<cfloop file=\"/tagsgen/b_silent.cfm\" index=\"ln\">\n    <cfset x = 1>\n</cfloop>\n"
   },
   "b_loop_index.cfm": {
-   "lines": "+++-",
+   "lines": "++--",
    "src": "<cfloop from=\"1\" to=\"2\" index=\"i\">\n    <cfset x = 1>\n</cfloop>\n"
   },
   "b_loop_list.cfm": {
-   "lines": "+++-",
+   "lines": "++--",
    "src": "<cfloop list=\"a,b\" item=\"i\">\n    <cfset x = 1>\n</cfloop>\n"
   },
   "b_loop_query.cfm": {
-   "lines": "++++-",
+   "lines": "+++--",
    "src": "<cfset q0 = queryNew(\"a\",\"varchar\",[[\"x\"],[\"y\"]])>\n<cfloop query=\"q0\">\n    <cfset x = 1>\n</cfloop>\n"
   },
   "b_loop_times.cfm": {
-   "lines": "+++-",
+   "lines": "++--",
    "src": "<cfloop times=\"2\">\n    <cfset x = 1>\n</cfloop>\n"
   },
   "b_mail.cfm": {
-   "lines": "+-+-",
+   "lines": "++--",
    "src": "<cfmail to=\"a@b.c\" from=\"a@b.c\" subject=\"s\" server=\"127.0.0.1\" port=\"1\">\n    body\n</cfmail>\n"
   },
   "b_mailparam.cfm": {
-   "lines": "++-+-",
+   "lines": "+++--",
    "src": "<cfmail to=\"a@b.c\" from=\"a@b.c\" subject=\"s\" server=\"127.0.0.1\" port=\"1\">\n    <cfmailparam name=\"X-Test\" value=\"1\">\n    body\n</cfmail>\n"
   },
   "b_mailpart.cfm": {
-   "lines": "++-++-",
+   "lines": "+++---",
    "src": "<cfmail to=\"a@b.c\" from=\"a@b.c\" subject=\"s\" server=\"127.0.0.1\" port=\"1\">\n    <cfmailpart type=\"text/plain\">\n        t\n    </cfmailpart>\n</cfmail>\n"
   },
   "b_module.cfm": {
-   "lines": "+++-",
+   "lines": "++--",
    "src": "<cfmodule template=\"/fixture/mod.cfm\">\n    <cfset x = 1>\n</cfmodule>\n"
   },
   "b_output.cfm": {
-   "lines": "+++-",
+   "lines": "++--",
    "src": "<cfoutput>\n    <cfset x = 1>\n</cfoutput>\n"
   },
   "b_output_query.cfm": {
-   "lines": "++++-",
+   "lines": "+++--",
    "src": "<cfset q0 = queryNew(\"a\",\"varchar\",[[\"x\"]])>\n<cfoutput query=\"q0\">\n    <cfset x = 1>\n</cfoutput>\n"
   },
   "b_processingdirective.cfm": {
-   "lines": "+++-",
+   "lines": "++--",
    "src": "<cfprocessingdirective suppresswhitespace=\"true\">\n    <cfset x = 1>\n</cfprocessingdirective>\n"
   },
   "b_query_qoq.cfm": {
-   "lines": "++-+-",
+   "lines": "+++--",
    "src": "<cfset q0 = queryNew(\"a\")>\n<cfquery name=\"q\" dbtype=\"query\">\n    select 1 as a from q0\n</cfquery>\n"
   },
   "b_query_qoq_if.cfm": {
-   "lines": "++++-",
+   "lines": "+++--",
    "src": "<cfset q0 = queryNew(\"a\")>\n<cfquery name=\"q\" dbtype=\"query\">\n    select 1 as a from q0 <cfif true>where 1=1</cfif>\n</cfquery>\n"
   },
   "b_savecontent.cfm": {
-   "lines": "+++-",
+   "lines": "++--",
    "src": "<cfsavecontent variable=\"v\">\n    <cfset x = 1>\n</cfsavecontent>\n"
   },
   "b_saveoutput.cfm": {
-   "lines": "+++-",
+   "lines": "++--",
    "src": "<cfsavecontent variable=\"v\">\n    <cfoutput>#1#</cfoutput>\n</cfsavecontent>\n"
   },
   "b_silent.cfm": {
-   "lines": "+++-",
+   "lines": "++--",
    "src": "<cfsilent>\n    <cfset x = 1>\n</cfsilent>\n"
   },
   "b_thread.cfm": {
-   "lines": "++++-",
+   "lines": "++-+-",
    "src": "<cfthread name=\"t1\" action=\"run\">\n    <cfset x = 1>\n</cfthread>\n<cfthread action=\"join\" name=\"t1\" />\n"
   },
   "b_timer.cfm": {
-   "lines": "+++-",
+   "lines": "++--",
    "src": "<cftimer label=\"t\" type=\"inline\">\n    <cfset x = 1>\n</cftimer>\n"
   },
   "b_transaction.cfm": {
-   "lines": "+++-",
+   "lines": "++--",
    "src": "<cftransaction>\n    <cfset x = 1>\n</cftransaction>\n"
   },
   "b_xml.cfm": {
-   "lines": "+-+-",
+   "lines": "++--",
    "src": "<cfxml variable=\"xv\">\n    <a><b/></a>\n</cfxml>\n"
   },
   "b_zip.cfm": {
-   "lines": "+++-",
+   "lines": "++--",
    "src": "<cfzip action=\"zip\" file=\"/tmp/z.zip\">\n    <cfzipparam source=\"/tagsgen/b_silent.cfm\">\n</cfzip>\n"
   },
+  "c_blocks.cfm": {
+   "lines": "++-+0-+-0-+-0--+--0--++-0--+--++-++-++-+-0---++-+-",
+   "src": "<cfloop from=\"1\" to=\"2\" index=\"i\">\n    <cfset a = i>\n</cfloop>\n<cfif a eq 1>\n    <cfset b1 = 1>\n<cfelseif a eq 2>\n    <cfset b2 = 1>\n<cfelse>\n    <cfset b3 = 1>\n</cfif>\n<cfswitch expression=\"#a#\">\n    <cfcase value=\"1\">\n        <cfset c1 = 1>\n    </cfcase>\n    <cfcase value=\"2\">\n        <cfset c2 = 1>\n    </cfcase>\n    <cfdefaultcase>\n        <cfset c3 = 1>\n    </cfdefaultcase>\n</cfswitch>\n<cftry>\n    <cfset d1 = 1>\n    <cfcatch type=\"any\">\n        <cfset d2 = 1>\n    </cfcatch>\n    <cffinally>\n        <cfset d3 = 1>\n    </cffinally>\n</cftry>\n<cfoutput>\n    <cfset e1 = 1>\n</cfoutput>\n<cfsavecontent variable=\"f\">\n    <cfset f1 = 1>\n</cfsavecontent>\n<cflock name=\"x\" timeout=\"5\">\n    <cfset g1 = 1>\n</cflock>\n<cfscript>\n    function h() {\n        return 1;\n    }\n</cfscript>\n<cffunction name=\"k\">\n    <cfset k1 = 1>\n    <cfreturn 1>\n</cffunction>\n<cfset k()>\n"
+  },
   "c_comment.cfm": {
-   "lines": "++---",
+   "lines": "-+---",
    "src": "<!--- a comment --->\n<cfset x = 1>\n<!--- a\n multi-line comment --->\n"
   },
   "c_function_args.cfm": {
-   "lines": "-++++-",
+   "lines": "--+-+-",
    "src": "<cffunction name=\"f\" returntype=\"numeric\">\n    <cfargument name=\"a\" default=\"1\">\n    <cfreturn a>\n</cffunction>\n<cfset f()>\n"
   },
   "c_if_nested.cfm": {
-   "lines": "+++++-",
+   "lines": "+++---",
    "src": "<cfif true>\n    <cfif true>\n        <cfset x = 1>\n    </cfif>\n</cfif>\n"
   },
   "c_if_oneline.cfm": {
@@ -154,11 +158,11 @@
    "src": "<cfif true><cfset x = 1></cfif>\n"
   },
   "c_loop_break.cfm": {
-   "lines": "+++-",
+   "lines": "++--",
    "src": "<cfloop from=\"1\" to=\"3\" index=\"i\">\n    <cfbreak>\n</cfloop>\n"
   },
   "c_loop_continue.cfm": {
-   "lines": "++-+-",
+   "lines": "++---",
    "src": "<cfloop from=\"1\" to=\"3\" index=\"i\">\n    <cfcontinue>\n    <cfset x = 1>\n</cfloop>\n"
   },
   "c_loop_oneline.cfm": {
@@ -170,7 +174,7 @@
    "src": "<cfoutput>#1 + 1#</cfoutput>\n"
   },
   "c_script_empty.cfm": {
-   "lines": "++-",
+   "lines": "+--",
    "src": "<cfscript>\n</cfscript>\n"
   },
   "c_script_oneline.cfm": {
@@ -178,27 +182,27 @@
    "src": "<cfscript>x = 1;</cfscript>\n"
   },
   "c_switch_delim.cfm": {
-   "lines": "+++-+-",
+   "lines": "+-+---",
    "src": "<cfswitch expression=\"a\">\n    <cfcase value=\"a,b\" delimiters=\",\">\n        <cfset x = 1>\n    </cfcase>\n</cfswitch>\n"
   },
   "c_switch_nodefault.cfm": {
-   "lines": "+++-+-",
+   "lines": "+-+---",
    "src": "<cfswitch expression=\"1\">\n    <cfcase value=\"1\">\n        <cfset x = 1>\n    </cfcase>\n</cfswitch>\n"
   },
   "c_try_nocatch.cfm": {
-   "lines": "++++?+-",
+   "lines": "++-+---",
    "src": "<cftry>\n    <cfset x = 1>\n<cffinally>\n    <cfset y = 1>\n</cffinally>\n</cftry>\n"
   },
   "c_try_rethrow.cfm": {
-   "lines": "+++++?0++?+-",
+   "lines": "+++-+---+---",
    "src": "<cftry>\n    <cftry>\n        <cfthrow message=\"m\">\n        <cfcatch>\n            <cfrethrow>\n        </cfcatch>\n    </cftry>\n    <cfcatch>\n        <cfset y = 1>\n    </cfcatch>\n</cftry>\n"
   },
   "c_try_throw.cfm": {
-   "lines": "++++?+-",
+   "lines": "++-+---",
    "src": "<cftry>\n    <cfthrow message=\"m\">\n    <cfcatch>\n        <cfset y = 1>\n    </cfcatch>\n</cftry>\n"
   },
   "s_component_inline_fn.cfm": {
-   "lines": "++++00++-",
+   "lines": "-+++-0-+-",
    "src": "<cffunction name=\"f\">\n    <cfset var a = 1>\n    <cfif a eq 1>\n        <cfreturn a>\n    </cfif>\n    <cfreturn 0>\n</cffunction>\n<cfset f()>\n"
   },
   "s_cookie.cfm": {
@@ -290,14 +294,14 @@
    "src": "<cfset x = 1>\n<cfexit>\n<cfset y = 2>\n"
   },
   "z_html.cfm": {
-   "lines": "+-+-+-+",
+   "lines": "+++0-++",
    "offsets": [
     0,
     13,
-    26,
+    27,
     38,
-    50,
-    69,
+    51,
+    70,
     83
    ],
    "src": "<cfset a = 1><cfset b = 2>\n<p>one</p>\n<cfif false>\n<p>two</p>\n</cfif>\n<p>three</p>\n<cfset c = 3>"
@@ -306,9 +310,7 @@
    "lines": "+",
    "offsets": [
     0,
-    13,
     16,
-    29,
     32
    ],
    "src": "<cfset a = 1>   <cfset b = 2>   <cfset c = 3>"
@@ -317,16 +319,10 @@
    "lines": "++--+-",
    "offsets": [
     0,
-    11,
     14,
-    27,
-    37,
     40,
-    53,
     54,
-    67,
-    70,
-    83
+    70
    ],
    "src": "<cfif true>   <cfset a = 1>   </cfif>   <cfset c = 3>\n<cfset d = 4>\n\n\n<cfset e = 5>\n"
   },

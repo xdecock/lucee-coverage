@@ -14,8 +14,7 @@ hits() {
     inside && /<\/class>/ { inside = 0 }
     END { if (!found) print "none" }' "${xml}"
 }
-# expect <file> <line> <hits|ran> <why>; "ran" means at least one hit: Lucee logs a tag such as <cfset> as
-# two statements, so a line of a tag template can count more than once.
+# expect <file> <line> <hits|ran> <why>; "ran" means at least one hit: a line of a template can hold several statements.
 expect() {
   actual=$(hits "$1" "$2")
   if [ "$3" = ran ]; then ok=$([ "${actual}" != none ] && [ "${actual}" -gt 0 ] && echo y || echo n); else ok=$([ "${actual}" = "$3" ] && echo y || echo n); fi

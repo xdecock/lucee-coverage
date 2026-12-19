@@ -1,7 +1,7 @@
 unlogged decision: reached=-1 then=2 else measurable=false covered 1/1
 all unanalysed, branch-rate of the root: branch-rate="0" lines-covered
-Total coverage: 72.46%
-50 of 69 executable lines in 7 files
+Total coverage: 72.58%
+45 of 62 executable lines in 7 files
 Branch coverage: 0.00%
 0 of 0 branches
 BRANCHES NOT ANALYSED a.cfc: boom

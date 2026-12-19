@@ -8,7 +8,14 @@
   the others are counted as dropped, and the run says so on stderr and as a `WARNING n hits were not recorded` line in `summary.txt`. Set it with `-Dlucee.coverage.maxEntries=<n>`,
   `LUCEE_COVERAGE_MAX_ENTRIES` or `Coverage.setMaxEntries(n)` (0 is the automatic budget); it can change while recording. `Coverage.entries()` and `Coverage.droppedHits()` read the figures. A statement with no room is remembered as dropped (at most a quarter of the budget, never fewer than 65 536), in a cache that forgets the least recently hit first, so over budget a hit costs what it costs under it and the cache follows the code when it moves.
 - `test/recorder`: closures, a file compiled again and a thousand generated files, on Lucee 6.2 and 7.1 (CI job `recorder`).
-- `test/recorder` also checks what a line report contains for tag islands, nested tag and script, 75 tag and script snippets and three components, on Lucee 6.1, 6.2 and 7.1. The rules (text between tags is a statement, so a tag reports 2 hits and a closing `</cfif>` is a reported line; the statements of a component outside its functions are not reported) are in [docs/usage.md](docs/usage.md#what-a-line-report-contains-tags-islands-script).
+- `test/recorder` also checks what a line report contains for tag islands, nested tag and script, 76 tag and script snippets and three components, on Lucee 6.1, 6.2 and 7.1. The rules (the text between tags, and what a line report leaves out: the statements of a component outside its functions, `else`, `case`, `catch`) are in [docs/usage.md](docs/usage.md#what-a-line-report-contains-tags-islands-script).
+
+### Changed
+- **The text between two tags is no longer a statement of the line report.** Lucee logs it (a newline, a space, a line of HTML) at its first character, which is on the line of the tag before it.
+  A `<cfset>` followed by a newline reported 2 hits for one run, a closing `</cfif>`, `</cfloop>` or `</cfscript>` was an executable line, and a block of HTML that a `<cfif>` skipped was
+  never an uncovered line. Now whitespace-only text is left out of the lines and of `offsets.json`, and a line of HTML is reported on the line of its first visible character, with the hits
+  of the text. **The figures of template-heavy code move**: fewer executable lines (the closing tags and the lines between tags), tag lines count once, and skipped HTML is uncovered. Script code is
+  unchanged; a tag component follows the template rules. The branch figures are the same; a branch arm that began with a newline now begins at its first tag (`then@52` is `then@57` in `test/branches/expected.txt`).
 
 ### Fixed
 - Offsets that an earlier compilation of a file recorded, and that the page loaded now does not list (an edit, a mutant written over the same path), are no longer reported as its statements, and the hits left out are counted (`Coverage.staleHits()`, a `WARNING` line in `summary.txt`) so that nothing is lost silently. An offset both compilations list keeps its hits (same location): start a capture per version.

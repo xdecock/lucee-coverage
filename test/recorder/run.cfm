@@ -29,8 +29,9 @@ after = j.entries();
 j.stop();
 shapes = offsetsOf(cov, "src/Shapes.cfc");
 part = offsetsOf(cov, "src/part.cfm");
-// The 2 statements of this page that sit between the two readings (the call and the second reading) are recorded too.
-check(after - before - 2 == hitCount(shapes) + hitCount(part), "every recorded statement of Shapes.cfc and part.cfm is in the report (" & (after - before - 2) & " recorded, " & (hitCount(shapes) + hitCount(part)) & " reported)");
+// The 2 statements of this page that sit between the two readings (the call and the second reading) are recorded too, and the 4 newlines
+// between the tags of part.cfm: text Lucee logs as statements, which the report leaves out.
+check(after - before - 2 - 4 == hitCount(shapes) + hitCount(part), "every recorded statement of Shapes.cfc and part.cfm is in the report (" & (after - before - 2 - 4) & " recorded, " & (hitCount(shapes) + hitCount(part)) & " reported)");
 check(hitCount(shapes) > 0 && hitCount(part) > 0, "closures and the include ran");
 check(structCount(shapes) > hitCount(shapes), "never() is measurable and not run");
 
@@ -99,7 +100,7 @@ check(j.entries() == base, "no capture, no entries (" & base & " before, " & j.e
 
 // 5. Tag islands: a script component with tags in it, and tags, script and islands nested (tag > script > island > script > island > script).
 // Every statement is on its own line, whatever the nesting and the engine (6.1 shifts the offsets of a script component, the report removes it).
-// Not asserted here (section 6 does, line by line): the hits of a tag, which include the text after it, and the lines of the fences and of <cfscript>.
+// The lines of the fences and of <cfscript>, and the hits of a tag, are not asserted here: section 6 does, line by line.
 function linesOf(file) {
     var measured = islands.measure();
     for (var f in measured.files) { if (f.file == file) return f.lines; }
@@ -122,23 +123,18 @@ savecontent variable="local.ignored" {
     new fixture.Island().run();
     include "/fixture/TagScript.cfm";
     include "/fixture/Nested.cfm";
-    include "/fixture/Blocks.cfm";
     new fixture.Nested().run();
 }
 j.stop();
 checkLines("Island.cfc", [3, 5, 6, 7, 10, 11], [14, 16, 18]);
 checkLines("TagScript.cfm", [1, 3, 4, 5, 7, 11], [8]);
 checkLines("Nested.cfm", [1, 3, 5, 7, 9, 11, 12, 16, 18, 20, 22, 24], [13]);
-// Block tags: the closing line of a loop, an if, a switch, a try, an output, a savecontent, a lock, a function and a script block is a reported line that ran;
-// the closing lines of a cfcase and of a cfdefaultcase are not reported at all. </cfcatch> and </cffinally> are reported by Lucee 7 and not by 6.1: not asserted.
-checkLines("Blocks.cfm", [1, 2, 3, 4, 6, 7, 10, 11, 15, 16, 21, 22, 23, 27, 28, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 44, 45, 46, 47, 48, 49],
-    [5, 9, 13, 19, 25, 42], [14, 17, 20, 41, 43, 50]);
 checkLines("Nested.cfc", [3, 5, 7, 9, 11, 12, 16, 18, 20, 22, 23], [13]);
 
-// 6. What every tag and every statement reports, line by line (tags.json, written by hand from what Lucee 6.1, 6.2 and 7.1 report, the three agree).
+// 6. What every tag and every statement reports, line by line (tags.json, written from what Lucee 6.1, 6.2 and 7.1 report: the three agree).
 // One character a source line: + the line is reported and ran, 0 it is reported and did not run, - it is not reported, ? it differs by engine.
-// The recorder reports the literal text between two tags (a newline, a space) as a statement of its own, at its first character: that is the line
-// of the tag before it, which is why a closing tag, </cfif> or </cfscript>, is a reported line and a closing </cfcase> is not (see docs/usage.md).
+// Lucee logs the literal text between two tags (a newline, a space, a line of HTML) as a statement. Whitespace is not code and is left out of
+// the report; a line of HTML is counted on the line of its first visible character, so an HTML block that is skipped is an uncovered line.
 function patternOf(file, lines) {
     var count = arrayLen(fileRead(file).listToArray(chr(10), true));
     var p = "";

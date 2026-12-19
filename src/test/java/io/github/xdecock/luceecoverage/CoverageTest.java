@@ -105,6 +105,50 @@ class CoverageTest {
     }
 
     @Test
+    void theWhitespaceBetweenTwoTagsIsNotAStatementOfThePage() throws Exception {
+        // <cfset a = 1> (0), the newline after it (13), <cfset b = 2> (14), the newline after it (27)
+        String path = source("t.cfm", "<cfset a = 1>\n<cfset b = 2>\n");
+        Class<?> page = PageClasses.pageWithTexts("pages.Blank", 0, null, 13, "\n", 14, null, 27, "\n");
+        Coverage.start();
+        Recorder.record(Recorder.canonical(path), 0);
+        Recorder.record(Recorder.canonical(path), 13);
+        Recorder.record(Recorder.canonical(path), 14);
+        Recorder.record(Recorder.canonical(path), 27);
+
+        Coverage.PageHits hits = Coverage.pageHits(page, path, 0);
+
+        assertEquals(Map.of(0, 1L, 14, 1L), hits.getOffsets());
+        // one hit a line, not two: the newline that follows a tag is not counted with it
+        assertEquals(Map.of(1, 1L, 2, 1L), hits.getLines());
+    }
+
+    @Test
+    void aLineOfHtmlIsCountedOnTheLineOfItsFirstVisibleCharacter() throws Exception {
+        // <cfif x> (0), the text after it (8): a newline, <p>a</p>, a newline; </cfif> (the text after it is only a newline: 27)
+        String path = source("h.cfm", "<cfif x>\n<p>a</p>\n</cfif>\n");
+        Class<?> page = PageClasses.pageWithTexts("pages.Html", 0, null, 8, "\n<p>a</p>\n", 27, "\n");
+        Coverage.start();
+        Recorder.record(Recorder.canonical(path), 0);
+
+        Coverage.PageHits hits = Coverage.pageHits(page, path, 0);
+
+        // the skipped HTML is line 2, not covered; before, its 0 was added to the line of the <cfif>
+        assertEquals(Map.of(1, 1L, 2, 0L), hits.getLines());
+        assertEquals(Map.of(0, 1L, 9, 0L), hits.getOffsets());
+    }
+
+    @Test
+    void aTextOfAScriptComponentIsFoundAtItsShiftedOffset() throws Exception {
+        // a tag island in a script component, on Lucee 6.1: the text "\n<p>a</p>\n" starts at 11 in the file, 10 characters later for the engine
+        String path = source("I.cfc", "component {\n<p>a</p>\n}\n");
+        Class<?> page = PageClasses.pageWithTexts("pages.ShiftedText", 21, "\n<p>a</p>\n");
+        Coverage.start();
+
+        // reported at its first visible character (12), not at the whitespace before it (11)
+        assertEquals(Map.of(12, 0L), Coverage.offsetHits(page, path, 10));
+    }
+
+    @Test
     void aScriptComponentIsShiftedBackButATagComponentIsNot() throws Exception {
         // Lucee 6.0 and 6.1 count a script component's offsets from an internal wrapper, 10 characters early
         String script = source("S.cfc", "component {\n  function f() {\n    return 1;\n  }\n}\n");
