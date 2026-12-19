@@ -18,6 +18,7 @@
   unchanged; a tag component follows the template rules. The branch figures are the same; a branch arm that began with a newline now begins at its first tag (`then@52` is `then@57` in `test/branches/expected.txt`).
 
 ### Fixed
+- TestBox 7.3: `bin/patch-testbox.sh` finds the place to patch (7.3 picks the generator in `loadCoverageGenerator()`), and `TestBoxCoverageGenerator` returns the `compileError` column that 7.3's `CoverageStats` selects. With 7.3.0 the generator works; the code browser still fails on Lucee until TestBox fixes `char()` (Ortus-Solutions/TestBox#246).
 - Offsets that an earlier compilation of a file recorded, and that the page loaded now does not list (an edit, a mutant written over the same path), are no longer reported as its statements, and the hits left out are counted (`Coverage.staleHits()`, a `WARNING` line in `summary.txt`) so that nothing is lost silently. An offset both compilations list keeps its hits (same location): start a capture per version.
 
 ## 1.1.1 (2026-12-18)

@@ -53,8 +53,8 @@ component extends="testbox.system.coverage.data.CoverageGenerator" {
         request.coverageSkipped = measured.skipped;
 
         var data = queryNew(
-            "filePath,relativeFilePath,filePathHash,numLines,numCoveredLines,numExecutableLines,percCoverage,lineData",
-            "varchar,varchar,varchar,integer,integer,integer,decimal,object"
+            "filePath,relativeFilePath,filePathHash,numLines,numCoveredLines,numExecutableLines,percCoverage,lineData,compileError",
+            "varchar,varchar,varchar,integer,integer,integer,decimal,object,varchar"
         );
         for (var file in measured.files) {
             var lineData = createObject("java", "java.util.LinkedHashMap").init();
@@ -69,7 +69,9 @@ component extends="testbox.system.coverage.data.CoverageGenerator" {
                 numLines: listToArray(fileRead(file.path), chr(10), true).len(),
                 numCoveredLines: file.covered,
                 numExecutableLines: file.executable,
-                percCoverage: file.executable ? file.covered / file.executable : 1
+                percCoverage: file.executable ? file.covered / file.executable : 1,
+                // TestBox 7.3 reads this column (a page that does not compile is in request.coverageSkipped instead)
+                compileError: ""
             });
             data["lineData"][data.recordCount] = lineData;
         }
