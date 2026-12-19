@@ -260,6 +260,64 @@ class RecorderBudgetTest {
     }
 
     @Test
+    void threadsMeetingTheSameStatementForTheFirstTimeShareItsCounterAndItsSlot() throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(8);
+        try {
+            for (int round = 0; round < 300; round++) {
+                Recorder.reset();
+                Recorder.setMaxEntries(1); // exactly one slot, and one statement that fits in it
+                Recorder.State state = Recorder.state();
+                java.util.concurrent.CyclicBarrier start = new java.util.concurrent.CyclicBarrier(8);
+                java.util.List<java.util.concurrent.Future<?>> work = new java.util.ArrayList<>();
+                for (int thread = 0; thread < 8; thread++) {
+                    work.add(pool.submit(() -> {
+                        start.await();
+                        state.counter("/a", 1).increment();
+                        return null;
+                    }));
+                }
+                for (java.util.concurrent.Future<?> f : work) {
+                    f.get(30, TimeUnit.SECONDS);
+                }
+
+                assertEquals(0, state.dropped(), "round " + round);
+                assertEquals(8, state.counter("/a", 1).sum(), "round " + round);
+                assertEquals(1, state.entries(), "round " + round);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void theWarningNamesTheBudgetThatWasSpentNotTheOneInForceNow() {
+        Recorder.setMaxEntries(2);
+        Coverage.start();
+        Recorder.record("/a", 1);
+        Recorder.record("/a", 2);
+        assertEquals(0, Coverage.budgetSpent());
+        Recorder.record("/a", 3); // refused at 2
+
+        Recorder.setMaxEntries(200);
+
+        assertEquals(2, Coverage.budgetSpent());
+        assertEquals(200, Coverage.maxEntries());
+        Coverage.start();
+        assertEquals(0, Coverage.budgetSpent());
+    }
+
+    @Test
+    void noMapIsLeftBehindForAFileThatHadNoRoom() {
+        Recorder.setMaxEntries(1);
+        Recorder.record("/a", 1);
+        for (int i = 0; i < 100; i++) {
+            Recorder.record("/generated" + i, 1);
+        }
+
+        assertEquals(1, Recorder.state().hits.size());
+    }
+
+    @Test
     void theBudgetHoldsWhenThreadsRecordTheSameStatementsAtOnce() throws Exception {
         Recorder.setMaxEntries(500);
         ExecutorService pool = Executors.newFixedThreadPool(8);

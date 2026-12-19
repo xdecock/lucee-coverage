@@ -211,6 +211,7 @@ A capture that dropped hits is short: treat that line as a failure of the measur
 | `Coverage.setMaxEntries(n)` | Sets it at runtime (`0` returns to the automatic budget). It can change while recording: a lower budget stops new counters and removes none. |
 | `Coverage.maxEntries()` | The budget in force. |
 | `Coverage.entries()` | How many counters the capture in progress holds. |
+| `Coverage.budgetSpent()` | The budget that was spent in the capture in progress (it may have been raised since), or 0 if none was: the number `summary.txt` names. |
 | `Coverage.droppedHits()` | How many hits of the capture in progress were lost to the budget. Above 0, the figures are short. |
 | `Coverage.start()` | Begins a new capture with a **full budget** and no dropped hits: start one per mutant, or per group of tests, and read `droppedHits()` after each. |
 

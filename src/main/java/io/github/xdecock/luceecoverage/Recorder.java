@@ -53,45 +53,36 @@ public final class Recorder {
         /** False until a statement has been dropped: a capture that stays in its budget never looks at the generations. */
         private volatile boolean anyDropped = false;
         private final AtomicBoolean warned = new AtomicBoolean();
+        private volatile int spentAt = 0;
         /** Where the hits of a statement go once the budget is spent: counted, kept nowhere, never cached. */
         private final LongAdder overflow = new LongAdder();
 
         public LongAdder counter(String canonicalPath, int position) {
-            Map<Integer, LongAdder> offsets = hits.get(canonicalPath);
-            LongAdder known = offsets == null ? null : offsets.get(position);
-            if (known != null) {
-                return known;
-            }
-            if (!reserve()) {
-                return overflow;
-            }
-            boolean[] created = {false};
-            LongAdder counter = hits.computeIfAbsent(canonicalPath, p -> new ConcurrentHashMap<>())
-                .computeIfAbsent(position, p -> {
-                    created[0] = true;
-                    return new LongAdder();
-                });
-            release(created[0]);
-            return counter;
+            return counter(hits, canonicalPath, position);
         }
 
         public LongAdder counter(Class<?> pageClass, int position) {
-            Map<Integer, LongAdder> offsets = hitsByPage.get(pageClass);
+            return counter(hitsByPage, pageClass, position);
+        }
+
+        private <K> LongAdder counter(Map<K, Map<Integer, LongAdder>> byKey, K key, int position) {
+            Map<Integer, LongAdder> offsets = byKey.get(key);
             LongAdder known = offsets == null ? null : offsets.get(position);
             if (known != null) {
                 return known;
             }
-            if (!reserve()) {
+            // The budget is read before the map of the file, so that a thread that took the last slot (it builds the map first) is seen here.
+            boolean full = entries.get() >= maxEntries();
+            // With no room the map of a file that has none is not built (a mutation run would leave one empty map per generated file).
+            Map<Integer, LongAdder> map = full ? byKey.get(key) : byKey.computeIfAbsent(key, k -> new ConcurrentHashMap<>());
+            if (map == null) {
+                noteSpent();
                 return overflow;
             }
-            boolean[] created = {false};
-            LongAdder counter = hitsByPage.computeIfAbsent(pageClass, p -> new ConcurrentHashMap<>())
-                .computeIfAbsent(position, p -> {
-                    created[0] = true;
-                    return new LongAdder();
-                });
-            release(created[0]);
-            return counter;
+            // The room is taken inside the insert, which is atomic per statement: threads that meet the same statement for the first time
+            // share one counter and one slot, and a statement that fits is never partly counted as dropped.
+            LongAdder counter = map.computeIfAbsent(position, p -> reserve() ? new LongAdder() : null);
+            return counter != null ? counter : overflow;
         }
 
         /** Takes one counter's worth of the budget; false (and a warning, once) when it is spent. */
@@ -100,18 +91,23 @@ public final class Recorder {
                 return true;
             }
             entries.decrementAndGet();
-            if (warned.compareAndSet(false, true)) {
-                System.err.println("lucee-coverage: the budget of " + maxEntries() + " recorded statements is spent; statements seen for the first time are no longer recorded."
-                    + " Raise it with -Dlucee.coverage.maxEntries=<n>, LUCEE_COVERAGE_MAX_ENTRIES or Coverage.setMaxEntries(n).");
-            }
+            noteSpent();
             return false;
         }
 
-        /** Gives the budget back when another thread created the counter first. */
-        private void release(boolean created) {
-            if (!created) {
-                entries.decrementAndGet();
+        /** The first time the budget is found spent: remembers which budget it was and says so on stderr. */
+        private void noteSpent() {
+            if (warned.compareAndSet(false, true)) {
+                int limit = maxEntries();
+                spentAt = limit;
+                System.err.println("lucee-coverage: the budget of " + limit + " recorded statements is spent; statements seen for the first time are no longer recorded."
+                    + " Raise it with -Dlucee.coverage.maxEntries=<n>, LUCEE_COVERAGE_MAX_ENTRIES or Coverage.setMaxEntries(n).");
             }
+        }
+
+        /** The budget that was spent in this capture (it may have been raised since), or 0 when it never was. */
+        public int spentAt() {
+            return spentAt;
         }
 
         /** Counters held by this capture. */

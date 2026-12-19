@@ -10,7 +10,7 @@
 - `test/recorder`: closures, a file compiled again and a thousand generated files, on Lucee 6.2 and 7.1 (CI job `recorder`).
 
 ### Fixed
-- The offsets recorded for a path by an earlier compilation of the file (an edit, a mutant written over it) are no longer reported as statements of the page that is loaded now.
+- Offsets that an earlier compilation of a file recorded, and that the page loaded now does not list (an edit, a mutant written over the same path), are no longer reported as its statements. An offset both compilations list keeps its hits (same location): start a capture per version.
 
 ## 1.1.1 (2026-12-18)
 

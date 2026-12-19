@@ -125,7 +125,11 @@ Found by running the same fixture app on every engine (see [CONTRIBUTING.md](../
   generated components in one capture leaves the heap about as much above a run without capture as the counters weigh (1.6 MB for 7 500
   statements) once Lucee's page pool is cleared: the recorder does not keep compiled pages alive. Lucee itself does not unload the classes of
   pages it compiled, with or without a capture.
-- **A file compiled again.** What a path recorded for an earlier compilation of its file (an edit, a mutant written over it) is not
-  reported as statements of the page loaded now: only the offsets the page lists are kept. Export the baseline (`offsets.json`) before a
-  mutation run overwrites the files, since the compiler also overwrites the class file the statements are read from.
+- **A file compiled again.** Hits are recorded per path and offset, so a file's hits outlive its compilations. When a page is measured, the
+  offsets it does not list are dropped: a statement that an earlier compilation had at a place the loaded page has none is not reported.
+  An offset that both compilations list is the same *location*, and keeps what was recorded there: the recorder has no identity of the
+  compilation to tell the two apart (a recompiled page can reuse its page source and its statement ids, so nothing on the hit path
+  changes), and one file reached through several mappings legitimately has several classes. So, for a measurement of one version of a file,
+  start a capture per version (`Coverage.start()` forgets everything), and export the baseline (`offsets.json`) before a mutation run overwrites
+  the files, since the compiler also overwrites the class file the statements are read from.
 - **Overhead.** Every statement calls the recorder when recording. Use it in test runs, not in production.

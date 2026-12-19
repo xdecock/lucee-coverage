@@ -354,7 +354,7 @@ component {
             }
         }
         if (summary.dropped > 0) {
-            text &= "WARNING #summary.dropped# hits were not recorded: the budget of #variables.java.maxEntries()# statements was spent (raise it with -Dlucee.coverage.maxEntries)" & chr(10);
+            text &= "WARNING #summary.dropped# hits were not recorded: the budget of #variables.java.budgetSpent()# statements was spent (raise it with -Dlucee.coverage.maxEntries)" & chr(10);
         }
         for (var skipped in summary.skipped) {
             text &= "SKIPPED #skipped.file#: #skipped.reason#" & chr(10);

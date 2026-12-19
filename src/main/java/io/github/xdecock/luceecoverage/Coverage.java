@@ -44,6 +44,14 @@ public final class Coverage {
         return Recorder.state().entries();
     }
 
+    /**
+     * The budget that was spent in the capture in progress, or 0 if none was: {@link #maxEntries()} may have been raised since, and the
+     * warning must name the limit the statements were refused at.
+     */
+    public static int budgetSpent() {
+        return Recorder.state().spentAt();
+    }
+
     /** How many hits of this capture were lost because the budget was spent: above 0 the figures are short. */
     public static long droppedHits() {
         return Recorder.state().dropped();
