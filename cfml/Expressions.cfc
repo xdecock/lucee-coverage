@@ -413,7 +413,8 @@ component {
                     if (child == "test") {
                         // An else if has no position, but its test has: the jumps of the test are on the line of the else if,
                         // not in the lines of the statement it is nested in.
-                        var chained = type == "IfStatement" && !has(arguments.node, "start");
+                        // The same for a do-while, which has no position at all: its test is on its own line, not on the one of the function.
+                        var chained = (type == "IfStatement" || type == "DoWhileStatement") && !has(arguments.node, "start");
                         var state = chained ? enter(arguments.node.test, true) : {};
                         test(arguments.node.test, arguments.events, "skip", "test", "", arguments.skip || inFor);
                         if (chained) {

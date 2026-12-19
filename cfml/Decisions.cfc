@@ -52,6 +52,9 @@ component {
             case "ForStatement": case "ForOfStatement": case "ForInStatement": case "WhileStatement":
                 add("loop", arguments.node, [arm("body", statements(arguments.node, "body"))]);
                 break;
+            case "DoWhileStatement":
+                scriptDoWhile(arguments.node);
+                break;
             case "TryStatement":
                 scriptTry(arguments.node);
                 break;
@@ -175,6 +178,19 @@ component {
         if (arrayLen(arms)) {
             add("catch", arguments.node, arms);
         }
+    }
+
+    /**
+     * do { ... } while (c): the node has no position, so Lucee logs nothing for the loop itself and how often it was reached is
+     * unknown (n/a). Its body arm is the first statement of the body, whose hits are the iterations: covered when the loop ran.
+     * The decision is put on the line of that statement (the line of the while is not a statement, so it would add a line
+     * that is not executable).
+     */
+    private void function scriptDoWhile(required struct node) {
+        var arms = [arm("body", statements(arguments.node, "body"))];
+        var first = statements(arguments.node, "body");
+        var position = arrayLen(first) && has(first[1], "start") ? first[1].start : arguments.node.test.start;
+        variables.decisions.append({"kind": "loop", "line": position.line, "parent": 0, "arms": arms});
     }
 
     /** Appends a decision and returns its index. A decision with a parent is an else if: it has no offset of its own. */

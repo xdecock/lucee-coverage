@@ -30,6 +30,7 @@ for (fn in ["r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", 
         try { invoke(rest, fn, {a: args[1], boom: args[2]}); } catch (any ignored) { }
     }
 }
+dw = new fixture.DoWhile(); dw.d1(true); dw.d1(false); dw.w1(true); dw.w1(false);
 m = new fixture.Multi();
 m.m1(true, 1, 2); m.m1(false, 1, 2); m.m2(true, false); m.m2(true, true);
 sp = new fixture.Spread();

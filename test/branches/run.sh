@@ -53,7 +53,7 @@ diff <(echo "${imported}") "${here}/expected-report.txt" || { echo "FAIL: the re
 diff <(echo "${changed}") "${here}/expected-changed.txt" || { echo "FAIL: an export of another source is not left out as expected (< actual, > expected-changed.txt)"; failed=1; }
 diff <(echo "${nsc}") "${here}/expected.txt" || { echo "FAIL: with full null support the decisions differ from expected.txt (< actual, > expected)"; failed=1; }
 diff <(echo "${nscReport}") "${here}/expected-report.txt" || { echo "FAIL: with full null support the reports differ from expected-report.txt (< actual, > expected)"; failed=1; }
-diff <(echo "${prepared}" | head -n 1) <(echo "prepared files: 7 of 7") || { echo "FAIL: the thread started by begin() did not parse every file"; failed=1; }
+diff <(echo "${prepared}" | head -n 1) <(echo "prepared files: 8 of 8") || { echo "FAIL: the thread started by begin() did not parse every file"; failed=1; }
 diff <(echo "${prepared}" | tail -n +2) "${here}/expected-report.txt" || { echo "FAIL: with the sources parsed in the background the reports differ from expected-report.txt (< actual, > expected)"; failed=1; }
 diff <(echo "${unit}") "${here}/expected-unit.txt" || { echo "FAIL: the edge cases differ from test/branches/expected-unit.txt (< actual, > expected)"; failed=1; }
 [ "${failed}" = 0 ] && echo "branches: the decisions and the reports are the expected ones"

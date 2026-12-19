@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- Branches: a `do { } while (c)` loop is a decision with a `body` arm (the iterations; the loop's own reach count is `n/a`, Lucee logs no position for it), and the `&&`/`||` of its condition are counted on the line of the condition, not on the line of the enclosing function.
 - **A budget for what a capture records.** A mutation run, or a server that generates code, can execute an endless number of distinct statements. The recorder now stops
   creating counters past a budget (by default heap/1000 statements, about a quarter of the heap at the roughly 250 bytes a statement costs, between 250 000 and 10 million; a budget you set is clamped to the same quarter of the heap, `Coverage.maxEntriesCeiling()`, with a line on stderr): the statements already recorded keep counting,
   the others are counted as dropped, and the run says so on stderr and as a `WARNING n hits were not recorded` line in `summary.txt`. Set it with `-Dlucee.coverage.maxEntries=<n>`,

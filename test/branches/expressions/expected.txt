@@ -1,3 +1,9 @@
+== src/DoWhile.cfc
+and line 7 reached=4 left true=3 left false=1
+and line 7 reached=3 right true=2 right false=1
+and line 12 reached=5 left true=4 left false=1
+and line 12 reached=4 right true=3 right false=1
+statements not measured: 0
 == src/Fin.cfc
 ternary line 20 reached=4 then=2 else=2
 ternary line 30 reached=4 then=2 else=2
