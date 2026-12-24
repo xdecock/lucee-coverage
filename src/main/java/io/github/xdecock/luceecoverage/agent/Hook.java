@@ -10,6 +10,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.LongAdder;
 
 import io.github.xdecock.luceecoverage.Recorder;
+import io.github.xdecock.luceecoverage.Requests;
 
 /**
  * What the code {@link Transformer} writes into Lucee calls. It is loaded by the bootstrap class loader, which cannot
@@ -276,9 +277,27 @@ public final class Hook {
         }
     }
 
-    private static final class Log implements InvocationHandler {
+    private static final class Log implements InvocationHandler, Requests.Holder {
         private final Object pageContext;
         private final Reflection r;
+        /** The counters of this log's request (per-request coverage), or null: the log records globally. Only the thread running the page context touches it. */
+        private Requests.Part part;
+        private boolean attachTried;
+
+        @Override
+        public Requests.Part requestPart() {
+            return part;
+        }
+
+        @Override
+        public void requestPart(Requests.Part p) {
+            part = p;
+        }
+
+        @Override
+        public Requests.Holder parentHolder() {
+            return Requests.holderOf(Requests.parentOf(pageContext));
+        }
 
         Log(Object pageContext, Reflection r) {
             this.pageContext = pageContext;
@@ -294,13 +313,31 @@ public final class Hook {
                 return;
             }
             String id = (String) args[1];
+            Requests.Part request = part;
+            if (request == null && Requests.on && !attachTried) {
+                attachTried = true;
+                request = Requests.attach(this);
+            }
+            if (request != null && request.abandoned()) {
+                request = null; // this thread started a new capture since: the statement is the new capture's, as its jumps are
+            }
+            if (request != null) {
+                request.touch();
+                Requests.Cell cell = request.site(source, id, (Integer) args[0]);
+                if (cell != null) {
+                    cell.inc();
+                    return;
+                }
+                resolve(null, request, source, (Integer) args[0], id);
+                return;
+            }
             Recorder.State state = Recorder.state();
             LongAdder counter = state.site(source, id, (Integer) args[0]);
             if (counter != null) {
                 counter.increment();
                 return;
             }
-            resolve(state, source, (Integer) args[0], id);
+            resolve(state, null, source, (Integer) args[0], id);
         }
 
         /**
@@ -309,7 +346,7 @@ public final class Hook {
          * current template's page when a closure runs on behalf of another file: only then is the statement recorded by
          * class (the path would be the caller's). Everything else stays recorded by path, as before.
          */
-        private void resolve(Recorder.State state, Object source, int position, String id) throws Exception {
+        private void resolve(Recorder.State state, Requests.Part request, Object source, int position, String id) throws Exception {
             Class<?> page = PAGE_WALKER.walk(frames -> frames.map(StackWalker.StackFrame::getDeclaringClass)
                 .filter(r.pageBase::isAssignableFrom).findFirst()).orElse(null);
             boolean known = true;
@@ -328,6 +365,12 @@ public final class Hook {
                     }
                 }
                 if (current != null && current != page) {
+                    if (request != null) {
+                        Requests.Cell cell = request.cell(page, position);
+                        request.cache(source, id, position, cell);
+                        cell.inc();
+                        return;
+                    }
                     LongAdder counter = state.counter(page, position);
                     state.cache(source, id, position, counter);
                     counter.increment();
@@ -339,6 +382,14 @@ public final class Hook {
             if (path == null) {
                 path = Recorder.canonical((String) r.displayPath.invoke(source));
                 r.paths.put(source, path);
+            }
+            if (request != null) {
+                Requests.Cell cell = request.cell(path, position);
+                if (known) {
+                    request.cache(source, id, position, cell);
+                }
+                cell.inc();
+                return;
             }
             LongAdder counter = state.counter(path, position);
             if (known) {
@@ -363,8 +414,12 @@ public final class Hook {
                     return proxy == args[0];
                 case "toString":
                     return "lucee-coverage agent execution log";
+                case "release":
+                    // Lucee releases the log with its page context, after an abort or a timeout as well: the request's counters end here
+                    Requests.released(this);
+                    return null;
                 default:
-                    return null; // init, end, release
+                    return null; // init, end
             }
         }
     }

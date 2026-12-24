@@ -14,7 +14,7 @@ import lucee.runtime.engine.ExecutionLog;
  * Lucee ExecutionLog that counts, per template, how many times each source offset was executed.
  * Lucee calls start(offset, id) for every statement it runs while an execution log is configured.
  */
-public class LineRecorder implements ExecutionLog {
+public class LineRecorder implements ExecutionLog, Requests.Holder {
 
     /** Weak: a page source Lucee drops (a recompiled page) must not be kept alive by what is remembered about it. */
     private static final Map<PageSource, String> PATHS = Collections.synchronizedMap(new WeakHashMap<>());
@@ -27,6 +27,24 @@ public class LineRecorder implements ExecutionLog {
     private static final StackWalker PAGE_WALKER = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
 
     private PageContext pc;
+    /** The counters of this log's request (per-request coverage), or null: it records globally. Only the thread running the page context touches it. */
+    private Requests.Part part;
+    private boolean attachTried;
+
+    @Override
+    public Requests.Part requestPart() {
+        return part;
+    }
+
+    @Override
+    public void requestPart(Requests.Part p) {
+        part = p;
+    }
+
+    @Override
+    public Requests.Holder parentHolder() {
+        return Requests.holderOf(Requests.parentOf(pc));
+    }
 
     @Override
     public void init(PageContext pc, Map<String, String> arguments) {
@@ -35,6 +53,7 @@ public class LineRecorder implements ExecutionLog {
 
     @Override
     public void release() {
+        Requests.released(this);
     }
 
     @Override
@@ -47,13 +66,31 @@ public class LineRecorder implements ExecutionLog {
             if (source == null) {
                 return;
             }
+            Requests.Part request = part;
+            if (request == null && Requests.on && !attachTried) {
+                attachTried = true;
+                request = Requests.attach(this);
+            }
+            if (request != null && request.abandoned()) {
+                request = null; // this thread started a new capture since: the statement is the new capture's, as its jumps are
+            }
+            if (request != null) {
+                request.touch();
+                Requests.Cell cell = request.site(source, id, position);
+                if (cell != null) {
+                    cell.inc();
+                    return;
+                }
+                resolve(null, request, source, position, id);
+                return;
+            }
             Recorder.State state = Recorder.state();
             LongAdder counter = state.site(source, id, position);
             if (counter != null) {
                 counter.increment();
                 return;
             }
-            resolve(state, source, position, id);
+            resolve(state, null, source, position, id);
         } catch (Throwable t) {
             // Losing a hit is better than failing the request being measured (the agent's log does the same).
         }
@@ -65,7 +102,7 @@ public class LineRecorder implements ExecutionLog {
      * current template's page when a closure runs on behalf of another file: only then is the statement recorded by
      * class (the path would be the caller's). Everything else stays recorded by path, as before.
      */
-    private void resolve(Recorder.State state, PageSource source, int position, String id) {
+    private void resolve(Recorder.State state, Requests.Part request, PageSource source, int position, String id) {
         Class<?> page = PAGE_WALKER.walk(frames -> frames.map(StackWalker.StackFrame::getDeclaringClass)
             .filter(Page.class::isAssignableFrom).findFirst()).orElse(null);
         boolean known = true;
@@ -84,12 +121,26 @@ public class LineRecorder implements ExecutionLog {
                 }
             }
             if (current != null && current != page) {
+                if (request != null) {
+                    Requests.Cell cell = request.cell(page, position);
+                    request.cache(source, id, position, cell);
+                    cell.inc();
+                    return;
+                }
                 LongAdder counter = state.counter(page, position);
                 state.cache(source, id, position, counter);
                 counter.increment();
                 return;
             }
             known = current != null || FAILED_LOOKUPS.getOrDefault(source, 0) >= MAX_LOOKUPS;
+        }
+        if (request != null) {
+            Requests.Cell cell = request.cell(PATHS.computeIfAbsent(source, s -> Recorder.canonical(s.getDisplayPath())), position);
+            if (known) {
+                request.cache(source, id, position, cell);
+            }
+            cell.inc();
+            return;
         }
         LongAdder counter = state.counter(PATHS.computeIfAbsent(source, s -> Recorder.canonical(s.getDisplayPath())), position);
         if (known) {

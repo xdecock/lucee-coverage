@@ -1,0 +1,973 @@
+package io.github.xdecock.luceecoverage;
+
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedDeque;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
+
+/**
+ * Per-request counters (docs/usage.md, "Per-request coverage").
+ *
+ * A request is what one execution log serves: Lucee builds the log of a page context when it initialises the context and releases it when it
+ * releases the context (also after an abort or a timeout), so the log is where a request's counters live. Each log holds a {@link Part}: counters
+ * written by one thread only, as opaque stores, with no atomic and no structure shared with another thread on the hit path. A task the request
+ * starts (cfthread, a parallel loop) runs on a page context of its own, whose log joins the request of its parent's.
+ *
+ * When a part ends (its log is released, or {@link #end} for an explicit request) it is folded into the global counters of its capture
+ * ({@link Recorder.State}) and merged into the request's report, and the part is dropped. The global report is therefore the sum of the parts that
+ * ended; {@link Coverage#stop()} folds the ones still running. A part folds once, under a lock that a global read taken with {@link #lockRead()} also
+ * takes, so a read that adds the running parts to the global counters sees each part either folded or running, never both. A count read while its
+ * thread runs may be low (a thread that goes on incrementing is only missed), never too high.
+ */
+public final class Requests {
+
+    private Requests() {
+    }
+
+    /** What the execution logs implement: where the part of their request is kept, and how to find the log of the parent page context. */
+    public interface Holder {
+        /** The part this log writes to, or null (it records into the global counters). */
+        Part requestPart();
+
+        void requestPart(Part part);
+
+        /** The holder of the log of the page context that started this one (cfthread, a parallel loop), or null. */
+        Holder parentHolder();
+    }
+
+    /** A counter written by one thread (an opaque store, no fence) and read by any. */
+    public static final class Cell {
+        private long n;
+        private static final VarHandle N;
+
+        static {
+            try {
+                N = MethodHandles.lookup().findVarHandle(Cell.class, "n", long.class);
+            } catch (ReflectiveOperationException e) {
+                throw new ExceptionInInitializerError(e);
+            }
+        }
+
+        public void inc() {
+            N.setOpaque(this, (long) N.getOpaque(this) + 1L);
+        }
+
+        /** Only under the lock of the request (the merge of a part into its report). */
+        void add(long v) {
+            N.setOpaque(this, (long) N.getOpaque(this) + v);
+        }
+
+        public long get() {
+            return (long) N.getOpaque(this);
+        }
+    }
+
+    /** True when the automatic mode is on or an explicit request is open: the logs look for a request only then. */
+    public static volatile boolean on;
+    private static volatile boolean auto = "auto".equalsIgnoreCase(System.getProperty("lucee.coverage.perRequest", System.getenv("LUCEE_COVERAGE_PER_REQUEST")));
+    private static final AtomicInteger OPEN_EXPLICIT = new AtomicInteger();
+    private static final AtomicInteger RUNNING = new AtomicInteger();
+    private static volatile boolean liveRead;
+
+    static {
+        refresh();
+    }
+
+    private static void refresh() {
+        on = auto || OPEN_EXPLICIT.get() > 0;
+    }
+
+    /** Switches the automatic mode: every request (page context without a parent request) becomes a request of its own. */
+    public static void auto(boolean enabled) {
+        auto = enabled;
+        refresh();
+    }
+
+    public static boolean auto() {
+        return auto;
+    }
+
+    /** Whether a global read adds the parts still running to the global counters (see {@link #lockRead()}). */
+    public static void liveRead(boolean enabled) {
+        liveRead = enabled;
+    }
+
+    public static boolean liveRead() {
+        return liveRead;
+    }
+
+    /** Requests (and the tasks they started) whose counters are not final: a global read is complete only when this is 0. */
+    public static int running() {
+        return RUNNING.get();
+    }
+
+    private static final ThreadLocal<Part> CURRENT = new ThreadLocal<>();
+
+    /** The part the current thread writes to, or null. */
+    public static Part current() {
+        Part p = CURRENT.get();
+        return p == null || p.abandoned() ? null : p;
+    }
+
+    public static String currentId() {
+        Part p = current();
+        return p == null ? "" : p.request.id;
+    }
+
+    // ---- limits -------------------------------------------------------------------------------------------------------------------
+
+    /** Most statements one request records: -Dlucee.coverage.maxRequestEntries, else the smaller of maxEntries and 100 000. */
+    static int maxRequestEntries() {
+        String v = System.getProperty("lucee.coverage.maxRequestEntries");
+        if (v != null && !v.trim().isEmpty()) {
+            try {
+                return Math.max(1, Integer.parseInt(v.trim()));
+            } catch (NumberFormatException e) {
+                // the default
+            }
+        }
+        return Math.min(Recorder.maxEntries(), 100_000);
+    }
+
+    private static int intSetting(String name, int def) {
+        try {
+            return Integer.parseInt(System.getProperty(name, String.valueOf(def)).trim());
+        } catch (NumberFormatException e) {
+            return def;
+        }
+    }
+
+    /** Finished reports kept until released (-Dlucee.coverage.maxRequests, 256): the oldest goes first. */
+    static int maxReports() {
+        return intSetting("lucee.coverage.maxRequests", 256);
+    }
+
+    /**
+     * Explicit requests that may be open at once (-Dlucee.coverage.maxLiveRequests, 1024). A request ends when its page context is released, so
+     * this is a safety net: over it, the oldest open explicit request is ended into the finished reports (not dropped).
+     */
+    static int maxLiveRequests() {
+        return intSetting("lucee.coverage.maxLiveRequests", 1024);
+    }
+
+    /** Time a finished report is kept when nobody releases it (-Dlucee.coverage.requestTtl, seconds, 600). */
+    static long ttlNanos() {
+        return intSetting("lucee.coverage.requestTtl", 600) * 1_000_000_000L;
+    }
+
+    // ---- the lock between folds and global reads -----------------------------------------------------------------------------------
+
+    private static final ReentrantReadWriteLock FOLD = new ReentrantReadWriteLock();
+
+    /** Taken by a global read that adds the running parts (see {@link #liveByPath}); a part cannot fold while it is held. */
+    public static void lockRead() {
+        FOLD.readLock().lock();
+    }
+
+    public static void unlockRead() {
+        FOLD.readLock().unlock();
+    }
+
+    // ---- the part: one thread's counters ---------------------------------------------------------------------------------------------
+
+    private static final int JUMP_CHUNK_BITS = 8;
+    private static final int JUMP_CHUNK = 1 << JUMP_CHUNK_BITS;
+    private static final AtomicBoolean WARNED = new AtomicBoolean();
+    private static final VarHandle JUMPS = MethodHandles.arrayElementVarHandle(long[].class);
+
+    /** The counters of one log (one page context, so one thread at a time). Everything but the maps is touched by its thread only. */
+    public static final class Part {
+        final Request request;
+        final Recorder.State state;
+        final Holder holder;
+        final Map<String, Map<Integer, Cell>> byPath = new ConcurrentHashMap<>();
+        final Map<Class<?>, Map<Integer, Cell>> byPage = new ConcurrentHashMap<>();
+        private HashMap<Object, HashMap<String, Site>> sites = new HashMap<>();
+        private HashMap<Object, HashMap<String, Site>> droppedSites = new HashMap<>();
+        private int entries;
+        private final int budget;
+        final Cell overflow = new Cell();
+        /** two cells a jump, in chunks of {@link #JUMP_CHUNK} jumps; the outer array is replaced (never edited in place) when it grows */
+        private volatile long[][] jumps = new long[4][];
+        private Thread owner;
+        private Part prevBound;
+        /** the part this one replaced in its log (an explicit request opened over another part) */
+        Part prev;
+        private volatile boolean folded;
+        private volatile boolean ended;
+        private final boolean sink;
+
+        /** The thread of this part started a new capture while bound to it: see {@link #reset}. Written and read by that thread only. */
+        private boolean abandoned;
+
+        /** Whether this part is of a capture its thread has left: its log records into the new one, and the thread is in no request. */
+        public boolean abandoned() {
+            return abandoned;
+        }
+
+        private Part(Request request, Holder holder, boolean sink) {
+            this.request = request;
+            this.state = request.state;
+            this.holder = holder;
+            this.sink = sink;
+            this.budget = maxRequestEntries();
+        }
+
+        private static final class Site {
+            final int position;
+            final Cell cell;
+
+            Site(int position, Cell cell) {
+                this.position = position;
+                this.cell = cell;
+            }
+        }
+
+        /** Call before every event: binds the part to the thread that writes (the jump probes find their part through it). */
+        public void touch() {
+            if (owner != Thread.currentThread()) {
+                bind();
+            }
+        }
+
+        private void bind() {
+            owner = Thread.currentThread();
+            Part current = CURRENT.get();
+            if (current != this) {
+                prevBound = current;
+                CURRENT.set(this);
+            }
+        }
+
+        private void unbind() {
+            if (CURRENT.get() == this) {
+                CURRENT.set(prevBound);
+            }
+            prevBound = null;
+            owner = null;
+        }
+
+        /** The counter already worked out for a statement, or null the first time it is seen. */
+        public Cell site(Object template, String id, int position) {
+            if (id == null) {
+                return null;
+            }
+            HashMap<String, Site> ids = sites.get(template);
+            Site s = ids == null ? null : ids.get(id);
+            if (s == null && entries >= budget) {
+                ids = droppedSites.get(template);
+                s = ids == null ? null : ids.get(id);
+            }
+            return s != null && s.position == position ? s.cell : null;
+        }
+
+        public void cache(Object template, String id, int position, Cell cell) {
+            if (id == null) {
+                return;
+            }
+            if (cell == overflow) {
+                int size = 0;
+                for (HashMap<String, Site> m : droppedSites.values()) {
+                    size += m.size();
+                }
+                if (size >= Recorder.droppedSitesLimit()) {
+                    droppedSites.clear();
+                }
+                droppedSites.computeIfAbsent(template, t -> new HashMap<>()).put(id, new Site(position, cell));
+            } else {
+                sites.computeIfAbsent(template, t -> new HashMap<>()).put(id, new Site(position, cell));
+            }
+        }
+
+        public Cell cell(String canonicalPath, int position) {
+            return cell(byPath, canonicalPath, position);
+        }
+
+        public Cell cell(Class<?> pageClass, int position) {
+            return cell(byPage, pageClass, position);
+        }
+
+        private <K> Cell cell(Map<K, Map<Integer, Cell>> by, K key, int position) {
+            Map<Integer, Cell> m = by.get(key);
+            Cell c = m == null ? null : m.get(position);
+            if (c != null) {
+                return c;
+            }
+            if (entries >= budget) {
+                if (WARNED.compareAndSet(false, true)) {
+                    System.err.println("lucee-coverage: a request recorded " + budget + " statements, the most one request keeps; statements it sees for the first time are no longer recorded for it."
+                        + " Raise it with -Dlucee.coverage.maxRequestEntries=<n>.");
+                }
+                return overflow;
+            }
+            if (m == null) {
+                m = by.computeIfAbsent(key, k -> new ConcurrentHashMap<>());
+            }
+            c = new Cell();
+            m.put(position, c);
+            entries++;
+            return c;
+        }
+
+        /** Counts a jump of an {@code =expressions} page; false when this part is over (the probe counts it globally then). */
+        public boolean jump(int id, boolean taken) {
+            if (ended) {
+                return false;
+            }
+            addJump(id, taken, 1L, true);
+            return true;
+        }
+
+        private void addJump(int id, boolean taken, long n, boolean writerOnly) {
+            long[][] all = jumps;
+            int chunk = id >>> JUMP_CHUNK_BITS;
+            if (chunk >= all.length) {
+                all = java.util.Arrays.copyOf(all, Math.max(chunk + 1, all.length * 2));
+                jumps = all;
+            }
+            long[] cells = all[chunk];
+            if (cells == null) {
+                cells = new long[JUMP_CHUNK * 2];
+                all[chunk] = cells;
+            }
+            int cell = ((id & (JUMP_CHUNK - 1)) << 1) | (taken ? 1 : 0);
+            JUMPS.setOpaque(cells, cell, (long) JUMPS.getOpaque(cells, cell) + n);
+        }
+
+        long jumpCount(int id, boolean taken) {
+            long[][] all = jumps;
+            int chunk = id >>> JUMP_CHUNK_BITS;
+            if (chunk >= all.length || all[chunk] == null) {
+                return 0;
+            }
+            return (long) JUMPS.getOpaque(all[chunk], ((id & (JUMP_CHUNK - 1)) << 1) | (taken ? 1 : 0));
+        }
+
+        long dropped() {
+            return overflow.get();
+        }
+
+        boolean isEnded() {
+            return ended;
+        }
+
+        /**
+         * Adds this part's counters to the global ones of its capture, once, under the write lock (a global read that adds the running parts holds the
+         * read lock, so it sees this part folded or running, not both). A part that goes on counting afterwards is only missed.
+         */
+        void foldIntoGlobal() {
+            if (sink || folded) {
+                return;
+            }
+            FOLD.writeLock().lock();
+            try {
+                if (folded) {
+                    return;
+                }
+                for (Map.Entry<String, Map<Integer, Cell>> e : byPath.entrySet()) {
+                    for (Map.Entry<Integer, Cell> c : e.getValue().entrySet()) {
+                        long n = c.getValue().get();
+                        if (n > 0) {
+                            state.counter(e.getKey(), c.getKey()).add(n);
+                        }
+                    }
+                }
+                for (Map.Entry<Class<?>, Map<Integer, Cell>> e : byPage.entrySet()) {
+                    for (Map.Entry<Integer, Cell> c : e.getValue().entrySet()) {
+                        long n = c.getValue().get();
+                        if (n > 0) {
+                            state.counter(e.getKey(), c.getKey()).add(n);
+                        }
+                    }
+                }
+                state.addDropped(overflow.get());
+                // the jump cells are the JVM's, not the capture's: a part of an earlier capture must not leak into this one
+                if (state == Recorder.state()) {
+                    try {
+                        io.github.xdecock.luceecoverage.agent.Probes.fold(this);
+                    } catch (NoClassDefFoundError e) {
+                        // the bundle mode has no agent, so no jumps
+                    }
+                }
+                folded = true;
+            } finally {
+                FOLD.writeLock().unlock();
+            }
+        }
+
+        /** Hands every non-zero jump cell to the sink. */
+        public void forEachJump(JumpSink out) {
+            long[][] all = jumps;
+            for (int chunk = 0; chunk < all.length; chunk++) {
+                long[] cells = all[chunk];
+                if (cells == null) {
+                    continue;
+                }
+                for (int i = 0; i < cells.length; i++) {
+                    long n = (long) JUMPS.getOpaque(cells, i);
+                    if (n > 0) {
+                        out.accept((chunk << JUMP_CHUNK_BITS) + (i >> 1), (i & 1) == 1, n);
+                    }
+                }
+            }
+        }
+
+        /** The request's report absorbs this part (under the request's lock), so the part can be dropped. */
+        private void mergeInto(Part report) {
+            for (Map.Entry<String, Map<Integer, Cell>> e : byPath.entrySet()) {
+                for (Map.Entry<Integer, Cell> c : e.getValue().entrySet()) {
+                    report.cell(e.getKey(), c.getKey()).add(c.getValue().get());
+                }
+            }
+            for (Map.Entry<Class<?>, Map<Integer, Cell>> e : byPage.entrySet()) {
+                for (Map.Entry<Integer, Cell> c : e.getValue().entrySet()) {
+                    report.cell(e.getKey(), c.getKey()).add(c.getValue().get());
+                }
+            }
+            report.overflow.add(overflow.get());
+            forEachJump((id, taken, n) -> report.addJump(id, taken, n, false));
+        }
+
+        /** Ends the part: global fold, merge into the report, caches dropped. Safe to call twice, and from another thread than the writer (a timeout). */
+        void end() {
+            synchronized (request) {
+                if (ended) {
+                    return;
+                }
+                foldIntoGlobal();
+                mergeInto(request.report);
+                request.live.remove(this);
+                sites = new HashMap<>();
+                droppedSites = new HashMap<>();
+                ended = true;
+            }
+            unbind();
+            RUNNING.decrementAndGet();
+            if (this == request.root) {
+                request.finished();
+            }
+        }
+    }
+
+    /** Receives the non-zero jump cells of a part. */
+    public interface JumpSink {
+        void accept(int id, boolean taken, long count);
+    }
+
+    // ---- the request -----------------------------------------------------------------------------------------------------------------
+
+    static final class Request {
+        final String id;
+        final long seq = SEQ.incrementAndGet();
+        final Recorder.State state;
+        final boolean automatic;
+        /** what the parts that ended added up to */
+        final Part report;
+        final Set<Part> live = ConcurrentHashMap.newKeySet();
+        volatile Part root;
+        volatile long endedAt;
+        volatile boolean released;
+        private boolean counted;
+
+        Request(String id, boolean automatic) {
+            this.id = id;
+            this.state = Recorder.state();
+            this.automatic = automatic;
+            this.report = new Part(this, null, true);
+        }
+
+        Part newPart(Holder holder) {
+            Part p = new Part(this, holder, false);
+            live.add(p);
+            RUNNING.incrementAndGet();
+            synchronized (this) {
+                if (root == null) {
+                    root = p;
+                }
+            }
+            return p;
+        }
+
+        void markCounted() {
+            counted = true;
+        }
+
+        void finished() {
+            endedAt = System.nanoTime();
+            if (counted) {
+                counted = false;
+                OPEN_EXPLICIT.decrementAndGet();
+                refresh();
+            }
+            retain(this);
+        }
+
+        boolean isLive() {
+            return endedAt == 0;
+        }
+    }
+
+    private static final Map<String, Request> REQUESTS = new ConcurrentHashMap<>();
+    /** The finished, unreleased reports, oldest first. */
+    private static final ConcurrentLinkedDeque<Request> ENDED = new ConcurrentLinkedDeque<>();
+    private static final AtomicLong AUTO_IDS = new AtomicLong();
+    private static final AtomicLong SEQ = new AtomicLong();
+
+    /** Ends the oldest open explicit request (the safety net of {@link #maxLiveRequests()}): its report is kept like an ended one. */
+    private static void endOldestLive() {
+        Request oldest = null;
+        for (Request r : REQUESTS.values()) {
+            if (!r.automatic && r.isLive() && r.root != null && (oldest == null || r.seq < oldest.seq)) {
+                oldest = r;
+            }
+        }
+        if (oldest != null) {
+            end(oldest.id); // as endRequest from another thread does: the log gets its earlier part back, the report is folded and retained
+        }
+    }
+
+    private static synchronized void retain(Request r) {
+        if (REQUESTS.get(r.id) != r) {
+            return; // released meanwhile, or a capture ago
+        }
+        ENDED.addLast(r);
+        long now = System.nanoTime();
+        long ttl = ttlNanos();
+        long cap = Recorder.maxEntries();
+        long entries = 0;
+        for (Request e : ENDED) {
+            entries += e.report.entries;
+        }
+        int count = ENDED.size();
+        int max = maxReports();
+        Request oldest;
+        while ((oldest = ENDED.peekFirst()) != null && (count > max || entries > cap || now - oldest.endedAt > ttl)) {
+            ENDED.pollFirst();
+            REQUESTS.remove(oldest.id, oldest);
+            oldest.released = true;
+            count--;
+            entries -= oldest.report.entries;
+        }
+    }
+
+    private static Request newAuto() {
+        while (true) {
+            String id = "auto-" + AUTO_IDS.incrementAndGet();
+            Request r = new Request(id, true);
+            if (REQUESTS.putIfAbsent(id, r) == null) {
+                return r;
+            }
+        }
+    }
+
+    // ---- attaching a log to a request ----------------------------------------------------------------------------------------------
+
+    /**
+     * The part for a log that has none yet: the one of its parent's request when a request started this task, else a new automatic request when
+     * the automatic mode is on, else null (the log records globally). Called once per log, on its first event.
+     */
+    public static Part attach(Holder h) {
+        Part p = h.requestPart();
+        if (p != null) {
+            return p;
+        }
+        Request r = null;
+        Holder parent = h.parentHolder();
+        if (parent != null && parent != h) {
+            Part pp = parent.requestPart();
+            if (pp == null && auto) {
+                pp = attach(parent);
+            }
+            if (pp != null && !pp.isEnded() && pp.state == Recorder.state()) {
+                r = pp.request;
+            }
+        }
+        if (r == null) {
+            if (!auto) {
+                return null;
+            }
+            r = newAuto();
+        }
+        p = r.newPart(h);
+        h.requestPart(p);
+        p.bind();
+        return p;
+    }
+
+    // ---- explicit requests ---------------------------------------------------------------------------------------------------------
+
+    /** The holder of a page context's log, by reflection on its (public) members; null when there is none. */
+    public static Holder holderOf(Object pageContext) {
+        if (pageContext == null) {
+            return null;
+        }
+        Object log = null;
+        try {
+            Method m = pageContext.getClass().getMethod("getExecutionLog");
+            log = m.invoke(pageContext);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            // an engine before 7.1 has no getter: its field. LinkageError: getMethod() reads every method of the class, and Lucee 7.0.0.294
+            // to 7.0.0.297 on Tomcat 11 declare one whose type is not there (jakarta.servlet.jsp.el.ExpressionEvaluator)
+            for (Class<?> c = pageContext.getClass(); c != null && log == null; c = c.getSuperclass()) {
+                try {
+                    Field f = c.getDeclaredField("execLog");
+                    f.setAccessible(true);
+                    log = f.get(pageContext);
+                    break;
+                } catch (ReflectiveOperationException | RuntimeException e2) {
+                    // the next class up
+                }
+            }
+        }
+        if (log == null) {
+            return null;
+        }
+        if (log instanceof Holder) {
+            return (Holder) log;
+        }
+        if (Proxy.isProxyClass(log.getClass())) {
+            Object h = Proxy.getInvocationHandler(log);
+            return h instanceof Holder ? (Holder) h : null;
+        }
+        return null;
+    }
+
+    /** The page context that started this one, or null (by name: this class links nothing of Lucee). */
+    public static Object parentOf(Object pageContext) {
+        try {
+            return pageContext.getClass().getMethod("getParentPageContext").invoke(pageContext);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        } catch (LinkageError e) {
+            // the same builds as in holderOf: the field the getter returns
+            try {
+                Field f = pageContext.getClass().getDeclaredField("parent");
+                f.setAccessible(true);
+                return f.get(pageContext);
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError e2) {
+                return null;
+            }
+        }
+    }
+
+    /**
+     * Opens the explicit request {@code id} on the page context's log: what it records from now on goes to the request, and to the global counters
+     * when the request ends. Call it, and {@link #end}, on the thread of the request.
+     *
+     * @throws IllegalStateException when a request that has not ended uses the id, or the page context has no execution log
+     */
+    public static void begin(String id, Object pageContext) {
+        if (id == null || id.isEmpty()) {
+            throw new IllegalArgumentException("a request id is needed");
+        }
+        Holder holder = holderOf(pageContext);
+        if (holder == null) {
+            Part current = CURRENT.get();
+            holder = current == null ? null : current.holder;
+        }
+        if (holder == null) {
+            throw new IllegalStateException("no execution log on this page context: is the agent (or the bundle's log) active, and does the engine give the log of a page context?");
+        }
+        if (OPEN_EXPLICIT.get() >= maxLiveRequests()) {
+            endOldestLive();
+        }
+        Request r = new Request(id, false);
+        while (true) {
+            Request old = REQUESTS.putIfAbsent(id, r);
+            if (old == null) {
+                break;
+            }
+            if (old.isLive()) {
+                throw new IllegalStateException("the request " + id + " is not ended");
+            }
+            ENDED.remove(old);
+            REQUESTS.remove(id, old);
+        }
+        r.markCounted();
+        OPEN_EXPLICIT.incrementAndGet();
+        refresh();
+        Part p = r.newPart(holder);
+        p.prev = holder.requestPart();
+        holder.requestPart(p);
+        p.bind();
+    }
+
+    /** Ends an explicit request: false when the id is unknown (never begun, released, expired). The report stays until {@link #release}. */
+    public static boolean end(String id) {
+        Request r = REQUESTS.get(id);
+        if (r == null) {
+            return false;
+        }
+        if (r.automatic) {
+            return !r.isLive();
+        }
+        Part root = r.root;
+        if (root != null) {
+            Holder h = root.holder;
+            if (h != null && h.requestPart() == root) {
+                h.requestPart(unended(root.prev));
+            }
+            root.end();
+            Part back = unended(root.prev);
+            if (back != null && Thread.currentThread() == back.owner) {
+                CURRENT.set(back); // the log goes on with the part it had: so do this thread's probes
+            }
+        }
+        return true;
+    }
+
+    /** The first of a part and the ones it replaced that has not ended (one can be ended from under a later one: the cap on open requests), or null. */
+    private static Part unended(Part p) {
+        while (p != null && p.isEnded()) {
+            p = p.prev;
+        }
+        return p;
+    }
+
+    /** Frees the report of an id (and everything it holds). Unknown ids are ignored. */
+    public static void release(String id) {
+        Request r = REQUESTS.remove(id);
+        if (r != null) {
+            r.released = true;
+            ENDED.remove(r);
+        }
+    }
+
+    /** What a log does when Lucee releases it: the parts it holds end, whether the request ended well, was aborted, or timed out. */
+    public static void released(Holder h) {
+        Part p = h.requestPart();
+        h.requestPart(null);
+        while (p != null) {
+            Part prev = p.prev;
+            p.end();
+            p = prev;
+        }
+    }
+
+    /** Folds the parts still running into the global counters (what {@link Coverage#stop()} does): they keep their report and go on. */
+    static void foldRunning() {
+        for (Request r : REQUESTS.values()) {
+            for (Part p : r.live) {
+                p.foldIntoGlobal();
+            }
+        }
+    }
+
+    /** A new capture: the reports of the earlier one are forgotten; requests still running go on writing to the capture they began in. */
+    static void reset() {
+        // the calling thread's own parts are the earlier capture's: its logs stop writing to them, as its jumps do
+        for (Part p = CURRENT.get(); p != null && !p.abandoned; p = p.prevBound) {
+            p.abandoned = true;
+        }
+        CURRENT.remove(); // the calling thread's own binding: a log that was never released must not carry the earlier capture on
+        REQUESTS.clear();
+        ENDED.clear();
+    }
+
+    public static List<String> ids() {
+        List<String> ids = new ArrayList<>(REQUESTS.keySet());
+        Collections.sort(ids);
+        return ids;
+    }
+
+    // ---- running parts, for a global read that adds them (hold lockRead()) ------------------------------------------------------
+
+    private static List<Part> unfolded() {
+        List<Part> out = new ArrayList<>();
+        Recorder.State now = Recorder.state();
+        for (Request r : REQUESTS.values()) {
+            for (Part p : r.live) {
+                if (!p.folded && p.state == now) {
+                    out.add(p);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** What the running parts hold for a file: add it to the global figures while holding {@link #lockRead()}. */
+    public static Map<Integer, Long> liveByPath(String canonicalPath) {
+        Map<Integer, Long> out = new TreeMap<>();
+        for (Part p : unfolded()) {
+            Map<Integer, Cell> m = p.byPath.get(canonicalPath);
+            if (m != null) {
+                m.forEach((o, c) -> out.merge(o, c.get(), Long::sum));
+            }
+        }
+        return out;
+    }
+
+    public static Map<Integer, Long> liveByPage(Class<?> pageClass) {
+        Map<Integer, Long> out = new TreeMap<>();
+        for (Part p : unfolded()) {
+            Map<Integer, Cell> m = p.byPage.get(pageClass);
+            if (m != null) {
+                m.forEach((o, c) -> out.merge(o, c.get(), Long::sum));
+            }
+        }
+        return out;
+    }
+
+    public static long liveJump(int id, boolean taken) {
+        long sum = 0;
+        for (Part p : unfolded()) {
+            sum += p.jumpCount(id, taken);
+        }
+        return sum;
+    }
+
+    public static long liveDropped() {
+        long sum = 0;
+        for (Part p : unfolded()) {
+            sum += p.dropped();
+        }
+        return sum;
+    }
+
+    // ---- reading one request -----------------------------------------------------------------------------------------------------
+
+    /** What a request recorded, in the shapes of the global counters. An unknown id (never begun, released, expired) is an empty view. */
+    public static final class View {
+        private final Request request;
+
+        private View(Request request) {
+            this.request = request;
+        }
+
+        public boolean known() {
+            return request != null;
+        }
+
+        public boolean live() {
+            return request != null && request.isLive();
+        }
+
+        /** Changes while the request or a task of it runs, never after: lets a caller keep an analysis of a finished request. */
+        public String stamp() {
+            if (request == null) {
+                return "none";
+            }
+            return request.isLive() || !request.live.isEmpty() ? "live-" + System.nanoTime() : "ended-" + request.endedAt;
+        }
+
+        private List<Part> parts() {
+            List<Part> all = new ArrayList<>();
+            all.add(request.report);
+            all.addAll(request.live);
+            return all;
+        }
+
+        public Map<Integer, Long> byPath(String canonicalPath) {
+            return sum(true, canonicalPath);
+        }
+
+        public Map<Integer, Long> byPage(Class<?> pageClass) {
+            return sum(false, pageClass);
+        }
+
+        private Map<Integer, Long> sum(boolean path, Object key) {
+            Map<Integer, Long> out = new TreeMap<>();
+            if (request == null) {
+                return out;
+            }
+            synchronized (request) {
+                for (Part p : parts()) {
+                    Map<Integer, Cell> m = path ? p.byPath.get(key) : p.byPage.get(key);
+                    if (m != null) {
+                        m.forEach((o, c) -> out.merge(o, c.get(), Long::sum));
+                    }
+                }
+            }
+            return out;
+        }
+
+        /** Whether the request ran a statement of the file (given by its page classes and its canonical path). */
+        public boolean touched(List<Class<?>> pageClasses, String canonicalPath) {
+            if (request == null) {
+                return false;
+            }
+            synchronized (request) {
+                for (Part p : parts()) {
+                    Map<Integer, Cell> m = p.byPath.get(canonicalPath);
+                    if (m != null && !m.isEmpty()) {
+                        return true;
+                    }
+                    for (Class<?> c : pageClasses) {
+                        m = p.byPage.get(c);
+                        if (m != null && !m.isEmpty()) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
+        public long jump(int id, boolean taken) {
+            if (request == null) {
+                return 0;
+            }
+            long sum = 0;
+            synchronized (request) {
+                for (Part p : parts()) {
+                    sum += p.jumpCount(id, taken);
+                }
+            }
+            return sum;
+        }
+
+        /** Hits this request could not record (its budget was spent). */
+        public long dropped() {
+            if (request == null) {
+                return 0;
+            }
+            long sum = 0;
+            synchronized (request) {
+                for (Part p : parts()) {
+                    sum += p.dropped();
+                }
+            }
+            return sum;
+        }
+
+        public long entries() {
+            return request == null ? 0 : request.report.entries;
+        }
+    }
+
+    private static final View UNKNOWN = new View(null);
+
+    public static View view(String id) {
+        Request r = id == null || id.isEmpty() ? null : REQUESTS.get(id);
+        return r == null ? UNKNOWN : new View(r);
+    }
+
+    /** For the tests: how many reports are kept (live and finished). */
+    static int kept() {
+        return REQUESTS.size();
+    }
+
+    static void clearForTests() {
+        REQUESTS.clear();
+        ENDED.clear();
+        OPEN_EXPLICIT.set(0);
+        RUNNING.set(0);
+        auto = false;
+        liveRead = false;
+        refresh();
+    }
+}

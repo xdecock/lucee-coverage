@@ -141,6 +141,13 @@ public final class Recorder {
             return overflow.sum();
         }
 
+        /** Hits a request could not record (its own budget was spent), added when its counters are folded into this capture. */
+        void addDropped(long hits) {
+            if (hits > 0) {
+                overflow.add(hits);
+            }
+        }
+
         /** The counter already worked out for a statement, or null the first time it is seen (or when Lucee gave no id). */
         public LongAdder site(Object currentTemplate, String id, int position) {
             if (id == null) {

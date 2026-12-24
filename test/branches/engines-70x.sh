@@ -92,6 +92,10 @@ for build in "${builds[@]}"; do
        if [ "${parser}" = compiler ] && [ -z "${options}" ] && [ "${SKIP_EXPRESSIONS:-}" != 1 ]; then
          NAME_PREFIX="${prefix}-st" bash "${here}/statements.sh" "${image}" || { echo "FAIL: ${label}: statements.sh"; failed=1; }
          NAME_PREFIX="${prefix}-expr" bash "${here}/expressions.sh" "${image}" || { echo "FAIL: ${label}: expressions.sh"; failed=1; }
+       fi
+       # per-request coverage, on every build: 7.0.0.294 to 297 give the page context no usable getMethod() (Requests.holderOf)
+       if [ -z "${options}" ] && [ "${SKIP_PER_REQUEST:-}" != 1 ]; then
+         NAME_PREFIX="${prefix}-pr" bash "${repo}/test/per-request/run.sh" "${image}" || { echo "FAIL: ${label}: per-request/run.sh"; failed=1; }
        fi;;
   esac
 done

@@ -13,6 +13,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 
 import io.github.xdecock.luceecoverage.Recorder;
+import io.github.xdecock.luceecoverage.Requests;
 
 /**
  * Counts which way every conditional jump of a compiled page goes, for the branches inside an expression (a ternary, the
@@ -203,21 +204,61 @@ public final class Probes {
     }
 
     /** The jumps of a page class as maps (line, method, opcode, fall, taken), in code order; empty when it was not transformed. */
-    public static synchronized List<Map<String, Object>> jumps(Class<?> pageClass) {
+    public static List<Map<String, Object>> jumps(Class<?> pageClass) {
+        return jumps(pageClass, null);
+    }
+
+    /**
+     * The jumps with the counts of one request ({@code view} not null: the jumps themselves are the page's, the counts are the request's), or the
+     * global ones; with {@link Requests#liveRead()} the global ones include the requests still running. Read under {@link Requests#lockRead()}.
+     */
+    public static List<Map<String, Object>> jumps(Class<?> pageClass, Requests.View view) {
+        boolean live = view == null && Requests.liveRead();
+        if (live) {
+            Requests.lockRead();
+        }
+        try {
+            return jumpsOf(pageClass, view, live);
+        } finally {
+            if (live) {
+                Requests.unlockRead();
+            }
+        }
+    }
+
+    /** Adds the jump cells of a part that ended (or that stop() folds) to the global ones. */
+    public static synchronized void fold(Requests.Part part) {
+        part.forEachJump((id, taken, n) -> {
+            long[][] all = chunks;
+            int chunk = id >>> CHUNK_BITS;
+            if (chunk < all.length && all[chunk] != null) {
+                int cell = ((id & (CHUNK - 1)) << 1) | (taken ? 1 : 0);
+                CELL.setOpaque(all[chunk], cell, (long) CELL.getOpaque(all[chunk], cell) + n);
+            }
+        });
+    }
+
+    /**
+     * The sites of a page class, copied under the lock of this class: the counts are read after it is released. A request's view takes the request's
+     * lock, and the end of a part holds that lock while it takes this one ({@link #fold}): reading a view under it would deadlock.
+     */
+    private static synchronized List<Site> sitesOf(Class<?> pageClass) {
         ClassLoader loader = pageClass.getClassLoader();
         Owner owner = loader == null ? null : OWNERS.get(loader);
         List<Site> found = owner == null ? null : owner.byClass.get(pageClass.getName());
-        if (found == null) {
-            return Collections.emptyList();
-        }
+        return found == null ? Collections.emptyList() : new ArrayList<>(found);
+    }
+
+    private static List<Map<String, Object>> jumpsOf(Class<?> pageClass, Requests.View view, boolean live) {
+        List<Site> found = sitesOf(pageClass);
         List<Map<String, Object>> out = new ArrayList<>(found.size());
         for (Site s : found) {
             Map<String, Object> m = new HashMap<>();
             m.put("line", s.line);
             m.put("method", s.method);
             m.put("opcode", s.opcode);
-            m.put("fall", counter(s.id, false));
-            m.put("taken", counter(s.id, true));
+            m.put("fall", view != null ? view.jump(s.id, false) : counter(s.id, false) + (live ? Requests.liveJump(s.id, false) : 0L));
+            m.put("taken", view != null ? view.jump(s.id, true) : counter(s.id, true) + (live ? Requests.liveJump(s.id, true) : 0L));
             out.add(m);
         }
         return out;
@@ -258,6 +299,13 @@ public final class Probes {
 
     private static void count(int id, boolean taken) {
         if (Recorder.active) {
+            // A request in progress (per-request coverage) counts the jump in its own cells, which only this thread writes: see Requests.
+            if (Requests.on) {
+                Requests.Part part = Requests.current();
+                if (part != null && part.jump(id, taken)) {
+                    return;
+                }
+            }
             // Never throws into the page: an id that is not here (a table that grew meanwhile) is not counted.
             long[][] all = chunks;
             int chunk = id >>> CHUNK_BITS;
