@@ -89,6 +89,9 @@ jar {
 // The agent: no OSGi, no Lucee types (LineRecorder is left out), and ASM relocated so it cannot meet the ASM Lucee ships.
 task agentJar(type: com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar) {
     archiveFileName = 'lucee-coverage-agent.jar'
+    // the same bytes for the same sources (the module zip embeds this jar and is checksummed)
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
     from sourceSets.main.output
     exclude 'io/github/xdecock/luceecoverage/LineRecorder.class'
     configurations = [project.configurations.runtimeClasspath]
@@ -113,4 +116,56 @@ task dist(type: Zip) {
     from('lucee-config.json')
     from('bin') { into 'bin' }
     from('cfml') { into 'cfml' }
+}
+
+// The CommandBox module (commandbox/): the module source + the agent jar + cfml/, as a zip for `box install --system <zip>`.
+// Its version is the project's; for anything that is not a release (-SNAPSHOT, -local, -<sha>) the git sha is added as build metadata
+// (0.0.0-local+3b8b955). -PgitSha=<sha> overrides it (a gradle container may not be allowed to read the checkout's .git).
+def moduleVersion = {
+    def v = version.toString()
+    if (!v.contains('-')) { return v }
+    def sha = findProperty('gitSha')
+    if (!sha) {
+        try {
+            def p = ['git', '-c', 'safe.directory=*', 'rev-parse', '--short=7', 'HEAD'].execute(null, projectDir)
+            sha = p.text.trim()
+            if (p.waitFor() != 0) { sha = null }
+        } catch (Exception ignored) { sha = null }
+    }
+    return sha && !v.endsWith(sha.toString()) ? "${v}+${sha}" : v
+}
+
+task commandboxModuleStage(type: Sync) {
+    dependsOn agentJar
+    into "${buildDir}/commandbox/commandbox-lucee-coverage"
+    from('commandbox') {
+        // box.json carries @moduleVersion@; the rest is copied as is
+        exclude 'box.json', '.gitignore'
+    }
+    from('commandbox') {
+        include 'box.json'
+        filter { String line -> line.replace('@moduleVersion@', moduleVersion()) }
+    }
+    from(agentJar.archiveFile) { into 'lib' }
+    from('cfml') { into 'lib/cfml' }
+    from('LICENSE')
+}
+
+task commandboxModule(type: Zip) {
+    dependsOn commandboxModuleStage
+    archiveFileName = "commandbox-lucee-coverage-${moduleVersion()}.zip"
+    destinationDirectory = file("${buildDir}/commandbox")
+    // the commandbox-lucee-coverage/ folder at the root of the zip, as CommandBox expects (the zip and SHA256SUMS next to it are not in it)
+    from("${buildDir}/commandbox/commandbox-lucee-coverage") { into 'commandbox-lucee-coverage' }
+    // the same bytes for the same inputs: no timestamps, a fixed order and fixed permissions
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    fileMode = 0644
+    dirMode = 0755
+    doLast {
+        def zip = archiveFile.get().asFile
+        def digest = java.security.MessageDigest.getInstance('SHA-256')
+        zip.withInputStream { s -> byte[] b = new byte[8192]; int n; while ((n = s.read(b)) > 0) { digest.update(b, 0, n) } }
+        new File(zip.parentFile, 'SHA256SUMS').text = digest.digest().encodeHex().toString() + '  ' + zip.name + '\n'
+    }
 }

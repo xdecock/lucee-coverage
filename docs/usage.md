@@ -12,6 +12,8 @@ curl --fail --location -o lucee-coverage.zip \
 unzip -q lucee-coverage.zip -d lucee-coverage
 ```
 
+On a CommandBox server there is also a module that adds the agent for you: see [commandbox.md](commandbox.md).
+
 ## 2. Install the bundle in the server
 
 (Or skip this step and start the server with the Java agent instead: [docs/agent.md](agent.md).)

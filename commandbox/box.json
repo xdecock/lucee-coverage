@@ -1,0 +1,15 @@
+{
+    "name": "CommandBox lucee-coverage",
+    "version": "@moduleVersion@",
+    "slug": "commandbox-lucee-coverage",
+    "shortDescription": "Starts your CommandBox Lucee servers with the lucee-coverage Java agent (opt-in)",
+    "type": "commandbox-modules",
+    "keywords": "lucee,coverage,testbox,javaagent,code coverage",
+    "homepage": "https://github.com/xdecock/lucee-coverage",
+    "repository": { "type": "git", "URL": "https://github.com/xdecock/lucee-coverage" },
+    "dependencies": {},
+    "devDependencies": {},
+    "installPaths": {},
+    "scripts": {},
+    "ignore": [ "test", "tests" ]
+}

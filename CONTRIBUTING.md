@@ -10,6 +10,8 @@ docker run --rm --user $(id -u):$(id -g) -e GRADLE_USER_HOME=/tmp/gradle -v "$PW
 gives `build/distributions/lucee-coverage-0.0.0-local.zip` (and the bundle and the agent in `build/libs/`). Java 11, no dependency to
 install: ASM is downloaded and embedded, Lucee is `compileOnly`.
 
+The CommandBox module zip (`commandbox/` + the agent + `cfml/`) is `gradle commandboxModule`, tested by `test/commandbox/run.sh <zip>`: see [docs/commandbox.md](docs/commandbox.md).
+
 ## Unit tests
 
 `gradle test` runs the JUnit tests (`src/test`) and writes a JaCoCo report to `build/reports/jacoco/test/html`; CI runs `gradle test dist` and
