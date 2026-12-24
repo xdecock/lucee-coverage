@@ -5,6 +5,7 @@
 ### Added
 
 ### Fixed
+- **A closure inside an expression over the 200-operator limit lost its `if`, `switch`, loop and `catch` decisions**, with nothing to say so: only the analysis of the expression itself leaves such an expression out now.
 - **A `?:` whose left side has branches of its own** (`(a ? b : c) ?: d`, `f(a && b) ?: d`, `(f() ?: b) ?: c`) was not measured: the jumps of the left side were not expected.
   A `?:` after a call, `new`, a literal or an other such `?:` is compiled in a method of its own, so its jumps come after the others of the statement: where a
   statement held more (`try { return f() ?: "d"; } ...`) the two arms could be given the counts of another jump. Fixture `expressions/src/Elvis.cfc`.

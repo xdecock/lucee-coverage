@@ -29,7 +29,6 @@ component {
         variables.decisions = [];
         variables.chains = new ChainLimit();
         var tree = isNull(arguments.ast) ? astFromPath(arguments.path) : arguments.ast;
-        variables.chains.apply(tree);
         walk(tree);
         return variables.decisions;
     }

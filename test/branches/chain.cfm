@@ -63,6 +63,22 @@ covs["java"].begin();
 for (c in cases) createObject("component", "stale.Chain_" & c.name).f(true);
 createObject("java", "io.github.xdecock.luceecoverage.Coverage").stop();
 
+// A closure inside an expression over the limit: the expression is left out, the statements of the closure keep their decisions.
+closureFile = root & "/src/Chain_closure.cfc";
+fileWrite(closureFile, arrayToList(["component {", "    function f( a ) {", "        var y = " & repeatString("a && ", 201) & "arrayFilter( [ 1 ], function( v ) {",
+    "            if ( v ) { return true; }", "            return false;", "        } ).len();", "    }", "}"], chr(10)));
+for (a in analyses) {
+    covs[a].begin();
+    createObject("component", "stale.Chain_closure").f(true);
+    createObject("java", "io.github.xdecock.luceecoverage.Coverage").stop();
+    var kept = 0;
+    for (d in covs[a].branches(closureFile)) if (d.kind == "if") kept++;
+    check(kept == 1, a & ": closure: the if of a closure inside an expression over the limit is kept (" & kept & ")");
+}
+covs["java"].begin();
+for (c in cases) createObject("component", "stale.Chain_" & c.name).f(true);
+createObject("java", "io.github.xdecock.luceecoverage.Coverage").stop();
+
 results = {};
 for (a in analyses) {
     cov = covs[a];
