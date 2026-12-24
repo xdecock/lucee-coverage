@@ -1,0 +1,109 @@
+package io.github.xdecock.luceecoverage.analysis;
+
+import static io.github.xdecock.luceecoverage.analysis.Nodes.at;
+import static io.github.xdecock.luceecoverage.analysis.Nodes.list;
+import static io.github.xdecock.luceecoverage.analysis.Nodes.node;
+import static io.github.xdecock.luceecoverage.analysis.Nodes.program;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+
+class ExpressionsTest {
+
+    private static Map<String, Object> jump(int line, int opcode, long fall, long taken) {
+        Map<String, Object> jump = new HashMap<>();
+        jump.put("line", line);
+        jump.put("opcode", opcode);
+        jump.put("fall", fall);
+        jump.put("taken", taken);
+        return jump;
+    }
+
+    // line 1: x = a ? 1 : 2;   (one statement, one ternary)
+    private static Map<String, Object> ternaryProgram() {
+        Map<String, Object> ternary = at(node("ConditionalExpression", "test", Nodes.id("a", 1, 4, 1),
+            "consequent", Nodes.id("b", 1, 8, 1), "alternate", Nodes.id("c", 1, 12, 1)), 1, 4, 4, 1, 13, 13);
+        Map<String, Object> assign = at(node("AssignmentExpression", "operator", "ASSIGN", "left", Nodes.id("x", 1, 0, 1), "right", ternary), 1, 0, 0, 1, 13, 13);
+        return program(at(node("ExpressionStatement", "expression", assign), 1, 0, 0, 1, 14, 14));
+    }
+
+    @Test
+    void aTernaryIsOneDecisionOfTheJumpOnItsLine() {
+        Expressions.Expected expected = Expressions.find(ternaryProgram(), null, "x = a ? b : c;\n");
+        // IFEQ (153) jumps when the test is false: 3 times it fell through (true), 1 it was taken (false)
+        Expressions.Counted counted = Expressions.count(expected, list(jump(1, 153, 3L, 1L)).stream().map(o -> {
+            @SuppressWarnings("unchecked") Map<String, Object> m = (Map<String, Object>) o;
+            return m;
+        }).collect(java.util.stream.Collectors.toList()));
+        assertEquals(1, counted.decisions.size());
+        Map<String, Object> d = counted.decisions.get(0);
+        assertEquals("ternary", d.get("kind"));
+        assertEquals(4L, d.get("reached"));
+        List<?> arms = (List<?>) d.get("arms");
+        assertEquals("then", ((Map<?, ?>) arms.get(0)).get("label"));
+        assertEquals(3L, ((Map<?, ?>) arms.get(0)).get("hits"));
+        assertEquals(1L, ((Map<?, ?>) arms.get(1)).get("hits"));
+        assertEquals(2, ((List<?>) d.get("spans")).size(), "the then and else parts are in the source");
+        assertTrue(counted.unmeasured.isEmpty());
+    }
+
+    @Test
+    void aLineWithAnotherNumberOfJumpsIsNotMeasured() {
+        Expressions.Expected expected = Expressions.find(ternaryProgram(), null, "x = a ? b : c;\n");
+        List<Map<String, Object>> two = new ArrayList<>();
+        two.add(jump(1, 153, 1L, 1L));
+        two.add(jump(1, 153, 1L, 1L));
+        Expressions.Counted counted = Expressions.count(expected, two);
+        assertTrue(counted.decisions.isEmpty());
+        assertEquals(1, counted.unmeasured.size());
+        assertEquals(1, counted.unmeasured.get(0).get("expected"));
+        assertEquals(2, counted.unmeasured.get(0).get("actual"));
+    }
+
+    @Test
+    void anOpcodeThatIsNotAJumpOnABooleanIsNotMeasured() {
+        Expressions.Expected expected = Expressions.find(ternaryProgram(), null, "x = a ? b : c;\n");
+        List<Map<String, Object>> one = new ArrayList<>();
+        one.add(jump(1, 198, 1L, 1L));
+        Expressions.Counted counted = Expressions.count(expected, one);
+        assertTrue(counted.decisions.isEmpty());
+        assertEquals(1, counted.unmeasured.size());
+    }
+
+    @Test
+    void anOperandOfAndIsADecisionAndACompareIsNot() {
+        // x = a && b > 1;  jumps in code order: a (test), the compare b > 1 (value), then the test of b > 1
+        Map<String, Object> compare = at(node("BinaryExpression", "operator", "GT", "left", Nodes.id("b", 1, 9, 1), "right", at(node("NumericLiteral"), 1, 13)), 1, 9, 9, 1, 14, 14);
+        Map<String, Object> and = at(node("BinaryExpression", "operator", "AND", "left", Nodes.id("a", 1, 4, 1), "right", compare), 1, 4, 4, 1, 14, 14);
+        Map<String, Object> assign = at(node("AssignmentExpression", "operator", "ASSIGN", "left", Nodes.id("x", 1, 0, 1), "right", and), 1, 0, 0, 1, 14, 14);
+        Map<String, Object> program = program(at(node("ExpressionStatement", "expression", assign), 1, 0, 0, 1, 15, 15));
+        Expressions.Expected expected = Expressions.find(program, null, "x = a && b > 1;\n");
+        List<Map<String, Object>> jumps = new ArrayList<>();
+        jumps.add(jump(1, 153, 2L, 1L)); // a
+        jumps.add(jump(1, 153, 1L, 1L)); // the compare's own jump (not a decision)
+        jumps.add(jump(1, 153, 1L, 0L)); // the test of the right operand
+        Expressions.Counted counted = Expressions.count(expected, jumps);
+        assertEquals(2, counted.decisions.size());
+        assertEquals("and", counted.decisions.get(0).get("kind"));
+        assertEquals("left true", ((Map<?, ?>) ((List<?>) counted.decisions.get(0).get("arms")).get(0)).get("label"));
+        assertEquals("right false", ((Map<?, ?>) ((List<?>) counted.decisions.get(1).get("arms")).get(1)).get("label"));
+    }
+
+    @Test
+    void aStatementOutsideAnyLineHasNoOwner() {
+        // a jump on a line that no statement holds is left out, never matched with another statement
+        Expressions.Expected expected = Expressions.find(ternaryProgram(), null, "x = a ? b : c;\n");
+        List<Map<String, Object>> far = new ArrayList<>();
+        far.add(jump(9, 153, 1L, 1L));
+        Expressions.Counted counted = Expressions.count(expected, far);
+        assertEquals(1, counted.unmeasured.size());
+        assertEquals(0, counted.unmeasured.get(0).get("actual"));
+    }
+
+}
