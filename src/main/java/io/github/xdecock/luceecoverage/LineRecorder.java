@@ -29,7 +29,7 @@ public class LineRecorder implements ExecutionLog, Requests.Holder {
     private PageContext pc;
     /** The counters of this log's request (per-request coverage), or null: it records globally. Only the thread running the page context touches it. */
     private volatile Requests.Part part; // volatile: end() replaces it from another thread (the cap on open requests)
-    private boolean attachTried;
+    private int attachTried; // the Requests.autoGeneration() of the last attempt, 0 = none
 
     @Override
     public Requests.Part requestPart() {
@@ -67,8 +67,8 @@ public class LineRecorder implements ExecutionLog, Requests.Holder {
                 return;
             }
             Requests.Part request = part;
-            if (request == null && Requests.on && !attachTried) {
-                attachTried = true;
+            if (request == null && Requests.on && attachTried != Requests.autoGeneration()) {
+                attachTried = Requests.autoGeneration();
                 request = Requests.attach(this);
             }
             if (request != null && request.abandoned()) {

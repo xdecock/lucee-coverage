@@ -170,6 +170,30 @@ class RequestTasksTest {
         }
     }
 
+    @Test
+    void aTaskStillJoinsALiveRequestAfterTheAutomaticModeIsOff() {
+        Coverage.perRequestAuto(true);
+        Box parent = new Box(null);
+        Requests.attach(parent);
+        Coverage.perRequestAuto(false);
+        assertEquals(true, Requests.on, "a part still runs: the logs of its tasks must look for it");
+        Box task = new Box(parent);
+        assertEquals(parent.requestPart().request, Requests.attach(task).request);
+        Requests.released(task);
+        Requests.released(parent);
+        assertEquals(false, Requests.on);
+    }
+
+    @Test
+    void switchingTheAutomaticModeOnIsANewGeneration() {
+        int before = Requests.autoGeneration();
+        Coverage.perRequestAuto(true);
+        int on = Requests.autoGeneration();
+        assertEquals(false, before == on, "a log that could not attach tries again");
+        Coverage.perRequestAuto(true);
+        assertEquals(on, Requests.autoGeneration());
+    }
+
     /** A page context as Requests sees one: what gives its execution log. */
     public static final class Page {
         private final Box log = new Box(null);

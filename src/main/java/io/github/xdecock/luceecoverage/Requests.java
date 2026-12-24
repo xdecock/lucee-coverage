@@ -76,23 +76,38 @@ public final class Requests {
         }
     }
 
-    /** True when the automatic mode is on or an explicit request is open: the logs look for a request only then. */
+    /** True when the automatic mode is on, an explicit request is open or a part of one still runs (its tasks join it): the logs look for a request only then. */
     public static volatile boolean on;
     private static volatile boolean auto = "auto".equalsIgnoreCase(System.getProperty("lucee.coverage.perRequest", System.getenv("LUCEE_COVERAGE_PER_REQUEST")));
     private static final AtomicInteger OPEN_EXPLICIT = new AtomicInteger();
     private static final AtomicInteger RUNNING = new AtomicInteger();
     private static volatile boolean liveRead;
+    private static final Object REFRESH = new Object();
+    private static volatile int autoGeneration = 1;
+    /** Held while a request is opened: the check of the cap and the count of the new one are one step. */
+    private static final Object ADMISSION = new Object();
 
     static {
         refresh();
     }
 
+    /** Under a lock of its own (nothing is taken under it): the last part ending and a new one starting must not leave a stale value. */
     private static void refresh() {
-        on = auto || OPEN_EXPLICIT.get() > 0;
+        synchronized (REFRESH) {
+            on = auto || OPEN_EXPLICIT.get() > 0 || RUNNING.get() > 0;
+        }
+    }
+
+    /** Changes when the automatic mode is switched on: a log that could not attach before tries again. Never 0. */
+    public static int autoGeneration() {
+        return autoGeneration;
     }
 
     /** Switches the automatic mode: every request (page context without a parent request) becomes a request of its own. */
     public static void auto(boolean enabled) {
+        if (enabled && !auto) {
+            autoGeneration++;
+        }
         auto = enabled;
         refresh();
     }
@@ -485,6 +500,7 @@ public final class Requests {
             }
             unbind();
             RUNNING.decrementAndGet();
+            refresh();
             if (last) {
                 request.finished();
             }
@@ -527,6 +543,7 @@ public final class Requests {
             live.add(p);
             RUNNING_PARTS.add(p);
             RUNNING.incrementAndGet();
+            refresh();
             if (root == null) {
                 root = p;
             }
@@ -749,28 +766,30 @@ public final class Requests {
         if (holder == null) {
             throw new IllegalStateException("no execution log on this page context: is the agent (or the bundle's log) active, and does the engine give the log of a page context?");
         }
-        if (OPEN_EXPLICIT.get() >= maxLiveRequests()) {
-            endOldestLive();
-        }
-        Request r = new Request(id, false);
-        while (true) {
-            Request old = REQUESTS.putIfAbsent(id, r);
-            if (old == null) {
-                break;
+        synchronized (ADMISSION) { // one at a time, or several could pass the cap together
+            if (OPEN_EXPLICIT.get() >= maxLiveRequests()) {
+                endOldestLive();
             }
-            if (old.isOpen()) {
-                throw new IllegalStateException("the request " + id + " is not ended");
+            Request r = new Request(id, false);
+            while (true) {
+                Request old = REQUESTS.putIfAbsent(id, r);
+                if (old == null) {
+                    break;
+                }
+                if (old.isOpen()) {
+                    throw new IllegalStateException("the request " + id + " is not ended");
+                }
+                ENDED.remove(old);
+                REQUESTS.remove(id, old);
             }
-            ENDED.remove(old);
-            REQUESTS.remove(id, old);
+            r.markCounted();
+            OPEN_EXPLICIT.incrementAndGet();
+            refresh();
+            Part p = r.newPart(holder);
+            p.prev = holder.requestPart();
+            holder.requestPart(p);
+            p.bind();
         }
-        r.markCounted();
-        OPEN_EXPLICIT.incrementAndGet();
-        refresh();
-        Part p = r.newPart(holder);
-        p.prev = holder.requestPart();
-        holder.requestPart(p);
-        p.bind();
     }
 
     /** Ends an explicit request: false when the id is unknown (never begun, released, expired). The report stays until {@link #release}. */
