@@ -500,6 +500,7 @@ final class PageFiles {
                 call(source, "flush");
             }
             Recorder.state().forget(canonical, old);
+            Coverage.recompiled();
             return sources.size();
         } catch (Exception e) {
             if (isOurs(e)) {

@@ -27,6 +27,17 @@ public final class Coverage {
         return CAPTURES.get();
     }
 
+    private static final java.util.concurrent.atomic.AtomicLong RECOMPILES = new java.util.concurrent.atomic.AtomicLong();
+
+    /** Changes with each recompile(), which drops figures: what was derived from them, by whichever caller, is out of date. */
+    public static long recompileCount() {
+        return RECOMPILES.get();
+    }
+
+    static void recompiled() {
+        RECOMPILES.incrementAndGet();
+    }
+
     /** Clears what was recorded and starts recording. */
     public static void start() {
         CAPTURES.incrementAndGet();

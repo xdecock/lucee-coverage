@@ -21,6 +21,15 @@ check(!java.endRequest("expired-or-unknown"), "endRequest of an unknown id is no
 // the global report adds the requests of the earlier stage (the automatic ones) and these two
 g = cov.lines(work);
 check(g["3"] >= 2 + 0, "the global counters include the explicit requests: line 3 is " & g["3"]);
+// fileHits() is the capture's: not answered for a request
+refused = false;
+try { cov.forRequest("ex-A").fileHits(work); } catch (lucee.coverage.requests e) { refused = true; }
+check(refused, "fileHits() of a request is refused, not answered with the figures of the capture");
+// recompile() reaches a request report that was already read
+if (cov.capabilities().recompile) {
+    cov.recompile(work);
+    check(cov.forRequest("ex-A").lines(work)["3"] == 0, "after recompile() the report of A no longer shows the old figures");
+}
 cov.releaseRequest("ex-A"); cov.releaseRequest("ex-B");
 check(!arrayFind(cov.requestIds(), "ex-A"), "released");
 // forRequest() of one Coverage from several threads, while others release ids: each gets the report of its own id

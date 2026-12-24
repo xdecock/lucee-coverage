@@ -642,6 +642,9 @@ component {
      * @throws lucee.coverage.page when the file is not there, is under no mapping, or does not compile
      */
     struct function fileHits(required string path) {
+        if (len(variables.requestId)) {
+            throw(type = "lucee.coverage.requests", message = "fileHits() reads the capture, not one request: call it on the Coverage, not on the report of request " & variables.requestId);
+        }
         return recorder().fileHits(arguments.path);
     }
 
@@ -729,7 +732,7 @@ component {
      * depend on report() or measure() having run: it loads the page and reads the recorder itself.
      */
     private struct function analysisOf(required string path) {
-        var stamp = recorder().captureId();
+        var stamp = recorder().captureId() & "." & recorder().recompileCount();
         var running = false;
         if (len(variables.requestId)) {
             // a request's figures change while it runs: its analysis is kept only once it has ended
@@ -1377,7 +1380,7 @@ component {
             "percent": executable ? round(covered / executable * 10000) / 100 : 0,
             "skipped": arguments.skipped,
             // Hits the recorder had no room for (see Coverage.setMaxEntries): above 0 the figures are short.
-            "dropped": isObject(variables.java) ? variables.java.droppedHits() : 0,
+            "dropped": !isObject(variables.java) ? 0 : (len(variables.requestId) ? variables.java.droppedHits(variables.requestId) : variables.java.droppedHits()),
             // Hits recorded where the loaded page has no statement (see Coverage.staleHits): an edit during the capture, or an unknown shape.
             "stale": isObject(variables.java) ? variables.java.staleHits() : 0
         };
@@ -1410,7 +1413,8 @@ component {
             }
         }
         if (summary.dropped > 0) {
-            text &= "WARNING #summary.dropped# hits were not recorded: the budget of #variables.java.budgetSpent()# statements was spent (raise it with -Dlucee.coverage.maxEntries)" & chr(10);
+            var spent = len(variables.requestId) ? "the budget of the request was spent (raise it with -Dlucee.coverage.maxRequestEntries)" : "the budget of #variables.java.budgetSpent()# statements was spent (raise it with -Dlucee.coverage.maxEntries)";
+            text &= "WARNING #summary.dropped# hits were not recorded: #spent#" & chr(10);
         }
         if (summary.stale > 0) {
             text &= "WARNING #summary.stale# recorded hits are not in the figures: the loaded page has no statement at their offset (a file changed during the capture, or a statement shape this tool does not list)" & chr(10);
