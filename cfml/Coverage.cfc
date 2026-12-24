@@ -62,16 +62,6 @@ component {
             }
         }
         variables.probeFound = {};
-        // pageHitsOf() (several page classes of one file) is newer than pageHits(): an older recorder reads one class
-        variables.mergesClasses = false;
-        if (isObject(variables.java)) {
-            for (var method in variables.java.getClass().getMethods()) {
-                if (method.getName() == "pageHitsOf") {
-                    variables.mergesClasses = true;
-                    break;
-                }
-            }
-        }
         variables.scriptShift = scriptOffsetShift();
         variables.hint = getPageContext().getClass(); // a class of the engine: where the Java analysis finds the parser
         variables.javaAnalysis = "";
@@ -867,22 +857,8 @@ component {
                     viaMappings.append(other.virtual);
                 }
             }
-            if (arrayLen(classes) > 1 && variables.mergesClasses) {
-                var pageHits = recorder().pageHitsOf(classes, path, variables.scriptShift);
-                var javaJumps = mergedJumps(classes);
-            } else {
-                if (arrayLen(classes) > 1) {
-                    // a recorder that reads one class: the class that ran the most, and the entry says it was not all of them
-                    var best = bestClass(classes, path);
-                    classes = [classes[best]];
-                    viaMappings = [viaMappings[best] & " (only one of " & arrayLen(viaMappings) & " classes: this recorder does not add them)"];
-                }
-                var pageHits = recorder().pageHits(classes[1], path, variables.scriptShift);
-                var javaJumps = [];
-                for (var jump in recorder().jumps(classes[1])) {
-                    javaJumps.append(jump);
-                }
-            }
+            var pageHits = recorder().pageHitsOf(classes, path, variables.scriptShift);
+            var javaJumps = mergedJumps(classes);
             var javaOffsets = pageHits.getOffsets();
             var javaLines = pageHits.getLines();
             // the jumps of a class the agent could not probe are missing: the file is then not measured inside its expressions
@@ -918,23 +894,6 @@ component {
             entry["expressionsNotProbed"] = true;
         }
         return {"file": entry};
-    }
-
-    /** The index of the class with the most statements that ran (the first on a tie): for a recorder that cannot add the classes. */
-    private numeric function bestClass(required array classes, required string path) {
-        var best = 1;
-        var bestHits = -1;
-        for (var i = 1; i <= arrayLen(arguments.classes); i++) {
-            var ran = 0;
-            for (var line in recorder().pageHits(arguments.classes[i], arguments.path, variables.scriptShift).getLines().entrySet()) {
-                if (line.getValue() > 0) ran++;
-            }
-            if (ran > bestHits) {
-                best = i;
-                bestHits = ran;
-            }
-        }
-        return best;
     }
 
     /**
