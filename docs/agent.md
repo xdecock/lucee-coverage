@@ -14,7 +14,7 @@ No bundle to install, no `.CFConfig.json` or `lucee-server.xml` to edit, no star
 
 Lucee compiles an `exeLogStart` call before every statement only when `Config.getExecutionLogEnabled()` is true, and
 calls the log returned by `Config.getExecutionLogFactory()`. The agent is a `ClassFileTransformer` that rewrites four
-methods as Lucee loads its classes (`premain`, no retransformation):
+methods, and one test inside two others, as Lucee loads its classes (`premain`, no retransformation):
 
 | Class | Method | Becomes |
 |---|---|---|
@@ -22,6 +22,7 @@ methods as Lucee loads its classes (`premain`, no retransformation):
 | the same | `getExecutionLogFactory()` | a factory built by the agent |
 | `lucee.runtime.engine.ExecutionLogFactory` | `getInstance(PageContext)` | the agent's recorder |
 | `lucee.transformer.cfml.tag.CFMLTransformer`, in the methods that take a `PageSource` | the call of `getExecutionLogEnabled()` | that answer combined with the include/exclude filter (see [below](#only-instrument-your-own-code)) |
+| `lucee.transformer.bytecode.util.ExpressionUtil`, in `doLog` and `call_Log` | the test `indexOf(methodName, "call") != -1` | the same test, true for `initComponent` too: the statements outside the functions of a component are logged (see [below](#the-statements-outside-the-functions-of-a-component)) |
 
 The recorder is a `java.lang.reflect.Proxy` of Lucee's own `ExecutionLog` interface, created from the class loader that
 loaded Lucee, so the agent has no compile-time dependency on Lucee and no generated class to define. The recorded state
@@ -39,6 +40,48 @@ Details that cost a debugging session each:
   would win over Lucee's; relocation avoids the conflict. ASM 9.7 reads class files up to Java 23.
 - **Same instrumentation as the bundle.** The `exeLogStart` calls are Lucee's own, so the offsets, the script component
   shift and the 64 KB method limit are exactly as described in [how it works](how-it-works.md).
+
+## The statements outside the functions of a component
+
+Lucee wraps a statement in `exeLogStart` / `exeLogEnd` only when `ExpressionUtil.doLog(bc)` is true, and `doLog` (like `call_Log`, which
+writes the call) asks that the name of the method being generated contains "call": `StringUtil.indexOfIgnoreCase(name, "call") != -1`.
+The statements of a component outside its functions (`this.x = 1`, `variables.x = 1`, `property`, an `if`, `for`, `switch`, `try` or ternary
+in the body, a `<cfset>` or `<cfif>` in a `<cfcomponent>`: the pseudo-constructor) are emitted in `initComponent(PageContext, ComponentImpl,
+boolean)`, which has no "call" in its name, so Lucee never logged them: a component made of them reported no executable line, and its `if` / loop
+decisions had `reached=-1` and arms at 0 although they had run.
+
+The agent rewrites the test of both methods to `indexOf(name, "call") & (name.equals("initComponent") - 1)`: the answer stays `-1` (not found)
+for every method but `initComponent`, which gets `0` and passes. There is no jump in the added instructions, so the stack map frames of the class are
+untouched. Pseudo-constructor statements then count like any other: they are in `lines()`, in the line reports, and their decisions have real
+counts.
+
+- **All or nothing.** `doLog` and `call_Log` must each hold exactly one `ldc "call"` immediately followed by a
+  `StringUtil.indexOfIgnoreCase*(String, String)` call (`indexOfIgnoreCase` up to Lucee 6.2, `indexOfIgnoreCaseNoCheck` from 7.1; the two
+  names are accepted at either site). Anything else (a site missing or twice, another needle, another descriptor, an instruction between the two,
+  a class that does not parse) and the class is left exactly as Lucee compiled it, with one line on stderr
+  (`lucee-coverage agent: the statements of a component outside its functions will not be logged: ... left unchanged`). Rewriting one site
+  only is what made a first attempt fail on Lucee 6.2 (`Inconsistent stackmap frames`, every page a 500).
+- **`Coverage.pseudoConstructorLogged()`** (and `capabilities().pseudoConstructorLogged`) says whether the running agent does it: `false` for
+  the bundle, for `pseudoconstructor=off` and for an engine whose class was left alone, `true` otherwise (before the first page is compiled, which
+  loads the class, it is the intention, not yet a fact).
+- **Switch it off** with `-javaagent:lucee-coverage-agent.jar=pseudoconstructor=off` (combined with the other options by a comma): Lucee then
+  behaves as it always did, and so do the figures.
+- **A hit count is a number of instantiations.** A pseudo-constructor line runs once for every instance created (`new`, `createObject`);
+  a child that `extends` a parent runs the parent's pseudo-constructor too, so the parent's lines are credited once for every child instance as well.
+  It says "this ran" and how many instances it ran for: it is not comparable with the count of a function's line.
+- **The line totals rise.** Every statement of a component's body is now an executable line: a project with configuration-heavy components
+  (`this.x = ...`, properties) has more executable lines, and the covered and the total move together; if a pipeline gates on a percentage, read
+  the first run after the change as a new baseline.
+- **Cost.** The statements are logged like any other, so a component whose pseudo-constructor has many statements costs one recorder call per
+  statement at each instantiation. A component with a 10-statement pseudo-constructor instantiated 200 000 times (Lucee 7.1, recording, three pinned
+  cores, the same jar with and without `pseudoconstructor=off`, six rounds alternating the two, 24 repetitions of each, the first 8 left out): about 1.73 µs
+  an instance against 1.33 µs, the logged one 1.36 times the time of the other (median of the rounds' ratios; rounds from 1.06 to 1.36, the machine was shared:
+  read it as "about +0.4 µs for ten statements", the cost of a logged statement). Without a pseudo-constructor nothing changes.
+- **Still not logged:** `static { }` blocks (Lucee compiles them outside `initComponent`) and the default values of arguments (`function f(a = g())`:
+  the expression is evaluated outside any statement). They have no line in `lines()`.
+- **The class cache.** A page compiled before the agent has no calls, and still has none: `getBranchesNotMeasured()` lists it as
+  `not-instrumented` when it has a statement the agent logs, which since this change includes a component with nothing but statements outside
+  its functions (with the bundle, or `pseudoconstructor=off`, it is still 0 of 0).
 
 ## Only instrument your own code
 
@@ -170,7 +213,7 @@ The results of the last local run are in the CI matrix of this repository.
   agent, restart with it, and the pages were still fully measured, so the cache was not reused there; the other engines were
   not checked. Unlike the bundle, there is no "config applied too late" case: the agent is active from the first compile.
 - **It rewrites Lucee's own classes.** A Lucee version that renames or restructures those methods makes the agent
-  do nothing (the transformer matches by name and descriptor) rather than fail, and a change to the transformer's methods turns
+  do nothing (the transformer matches by name and descriptor) rather than fail; for `ExpressionUtil` it also says so on stderr, and a change to the transformer's methods turns
   the include/exclude filter off without a message; the integration matrix is what tells
   you. Lucee 5.3 to 7.1 are tested by the integration matrix, and 8.0 (8.0.0.310) by the branch suites.
 - **It overrides a configured execution log**, including the debugging one, for the whole JVM.

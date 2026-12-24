@@ -36,24 +36,31 @@ public final class Decisions {
         public final Integer offset;
         public final int parent;
         public final List<Arm> arms;
+        /** The tested expression (see {@link Spans#condition}); null when it has none or no usable range. */
+        public final Spans.Span condition;
 
-        Decision(String kind, int line, Integer offset, int parent, List<Arm> arms) {
+        Decision(String kind, int line, Integer offset, int parent, List<Arm> arms, Spans.Span condition) {
             this.kind = kind;
             this.line = line;
             this.offset = offset;
             this.parent = parent;
             this.arms = arms;
+            this.condition = condition;
         }
     }
 
     private final Set<Integer> logged;
     private final ElseIf elseIf;
+    private final boolean withConditions;
+    private Spans spans;
+    private final Map<Object, int[]> extents = new java.util.IdentityHashMap<>();
     private final List<Decision> decisions = new ArrayList<>();
     private boolean exact;
 
-    private Decisions(Set<Integer> logged, ElseIf elseIf) {
+    private Decisions(Set<Integer> logged, ElseIf elseIf, boolean withConditions) {
         this.logged = logged;
         this.elseIf = elseIf;
+        this.withConditions = withConditions;
     }
 
     /**
@@ -70,7 +77,12 @@ public final class Decisions {
      * @param text the source as the parser read it (no byte order mark)
      */
     public static List<Decision> find(Object ast, Set<Integer> logged, String path, String text) {
-        Decisions finder = new Decisions(logged, new ElseIf(path, text));
+        return find(ast, logged, path, text, true);
+    }
+
+    /** @param conditions whether the tested expression of each decision is located (the parse of the engine gives usable offsets: see {@link Spans#condition}) */
+    public static List<Decision> find(Object ast, Set<Integer> logged, String path, String text, boolean conditions) {
+        Decisions finder = new Decisions(logged, new ElseIf(path, text), conditions);
         // No ChainLimit here: a closure inside an expression over the limit keeps its decisions, see operators()
         finder.walk(ast);
         return finder.decisions;
@@ -103,7 +115,7 @@ public final class Decisions {
             case "ForOfStatement":
             case "ForInStatement":
             case "WhileStatement":
-                add("loop", map, single(arm("body", statements(map, "body"))), 0);
+                add("loop", map, single(arm("body", statements(map, "body"))), 0, scriptCondition(map.get("test")));
                 break;
             case "DoWhileStatement":
                 scriptDoWhile(map);
@@ -120,7 +132,7 @@ public final class Decisions {
                     } else if (name.equalsIgnoreCase("switch")) {
                         tagSwitch(map);
                     } else if (name.equalsIgnoreCase("loop")) {
-                        add("loop", map, single(arm("body", statements(map, "body"))), 0);
+                        add("loop", map, single(arm("body", statements(map, "body"))), 0, tagAttribute(map, "condition"));
                     } else if (name.equalsIgnoreCase("try")) {
                         tagTry(map);
                     }
@@ -176,7 +188,7 @@ public final class Decisions {
             List<Arm> arms = new ArrayList<>();
             arms.add(arm("then", statements(current, "consequent")));
             arms.add(elseArm(noElse ? Collections.<Object>emptyList() : statements(current, "alternate"), noElse));
-            int id = add("if", current, arms, parent);
+            int id = add("if", current, arms, parent, scriptCondition(current.get("test")));
             walk(current.get("test"));
             walk(current.get("consequent"));
             if (!chained) {
@@ -211,7 +223,8 @@ public final class Decisions {
             List<Arm> arms = new ArrayList<>();
             arms.add(arm("then", parts.get(i - 1)));
             arms.add(last && hasElse ? arm("else", parts.get(parts.size() - 1)) : elseArm(Collections.<Object>emptyList(), true));
-            parent = add("if", i == 1 ? node : markers.get(i - 2), arms, parent);
+            Map<String, Object> tag = i == 1 ? node : markers.get(i - 2);
+            parent = add("if", tag, arms, parent, tagExpression(tag, "condition"));
         }
         walk(node.get("attributes"));
         for (Object child : tagBody(node)) {
@@ -224,7 +237,7 @@ public final class Decisions {
         for (Object kase : Ast.listOrEmpty(node.get("cases"))) {
             arms.add(arm(Ast.has(kase, "test") ? "case" : "default", statements(kase, "consequent")));
         }
-        add("switch", node, arms, 0);
+        add("switch", node, arms, 0, scriptCondition(node.get("discriminant")));
     }
 
     // The tag form of switch: the cfcase and cfdefaultcase tags are in the body, with whitespace text between them
@@ -235,7 +248,7 @@ public final class Decisions {
                 arms.add(arm(Ast.text(child, "name", "").equalsIgnoreCase("case") ? "case" : "default", tagBody(child)));
             }
         }
-        add("switch", node, arms, 0);
+        add("switch", node, arms, 0, tagAttribute(node, "expression"));
     }
 
     private void scriptTry(Map<String, Object> node) {
@@ -244,7 +257,7 @@ public final class Decisions {
             arms.add(arm("catch", statements(handler, "body")));
         }
         if (!arms.isEmpty()) {
-            add("catch", node, arms, 0);
+            add("catch", node, arms, 0, null);
         }
     }
 
@@ -257,7 +270,7 @@ public final class Decisions {
             }
         }
         if (!arms.isEmpty()) {
-            add("catch", node, arms, 0);
+            add("catch", node, arms, 0, null);
         }
     }
 
@@ -267,11 +280,11 @@ public final class Decisions {
         List<Object> first = statements(node, "body");
         Map<String, Object> position = !first.isEmpty() && Ast.has(first.get(0), "start")
             ? Ast.map(Ast.get(first.get(0), "start")) : Ast.map(Ast.get(node.get("test"), "start"));
-        decisions.add(new Decision("loop", Ast.intOf(position, "line"), null, 0, arms));
+        decisions.add(new Decision("loop", Ast.intOf(position, "line"), null, 0, arms, scriptCondition(node.get("test"))));
     }
 
     /** Appends a decision and returns its (1-based) index. A decision with a parent is an else if: it has no offset of its own. */
-    private int add(String kind, Map<String, Object> node, List<Arm> arms, int parent) {
+    private int add(String kind, Map<String, Object> node, List<Arm> arms, int parent, Spans.Span condition) {
         Map<String, Object> position = Ast.has(node, "start") ? Ast.map(node.get("start")) : Ast.map(Ast.get(node.get("test"), "start"));
         if (position == null) {
             throw new IllegalStateException("a " + kind + " decision has no position");
@@ -281,8 +294,60 @@ public final class Decisions {
             // an else if is on the line of its if, which is not the one of its test when the condition starts on the next line
             line = elseIf.line(Ast.intOf(position, "offset"), line);
         }
-        decisions.add(new Decision(kind, line, parent == 0 ? Integer.valueOf(Ast.intOf(position, "offset")) : null, parent, arms));
+        decisions.add(new Decision(kind, line, parent == 0 ? Integer.valueOf(Ast.intOf(position, "offset")) : null, parent, arms, condition));
         return decisions.size();
+    }
+
+    // ---- the tested expression of a decision (see Spans.condition) ----
+
+    private Spans spans() {
+        if (spans == null) {
+            String text = elseIf.text();
+            spans = new Spans(text == null ? "" : text);
+        }
+        return spans;
+    }
+
+    /** The condition of a statement written with brackets: the range of its test, without the brackets of the statement. Null when there is no test or no usable range. */
+    private Spans.Span scriptCondition(Object test) {
+        if (!withConditions || test == null) {
+            return null;
+        }
+        int[] bounds = {-1, -1};
+        Expressions.extent(test, bounds, extents);
+        return bounds[0] < 0 || bounds[1] <= bounds[0] ? null : spans().condition(bounds[0], bounds[1]);
+    }
+
+    private static Object attribute(Map<String, Object> tag, String name) {
+        for (Object attribute : Ast.listOrEmpty(tag.get("attributes"))) {
+            if (Ast.text(attribute, "name", "").equalsIgnoreCase(name)) {
+                return attribute;
+            }
+        }
+        return null;
+    }
+
+    /** The condition of a tag whose expression is not in quotes (cfif, cfelseif): its brackets are the expression's own. */
+    private Spans.Span tagExpression(Map<String, Object> tag, String name) {
+        Object attribute = attribute(tag, name);
+        if (!withConditions || attribute == null) {
+            return null;
+        }
+        int[] bounds = {-1, -1};
+        Expressions.extent(Ast.get(attribute, "value"), bounds, extents);
+        if (bounds[0] < 0 || bounds[1] <= bounds[0]) {
+            return null;
+        }
+        int[] range = spans().complete(bounds[0], bounds[1]);
+        return range == null ? null : new Spans.Span(spans().position(range[0]), spans().position(range[1]));
+    }
+
+    /** The condition of a tag given as an attribute in quotes (cfloop condition=, cfswitch expression=): the text between the quotes. */
+    private Spans.Span tagAttribute(Map<String, Object> tag, String name) {
+        if (!withConditions || attribute(tag, name) == null || !Ast.has(tag, "start")) {
+            return null;
+        }
+        return spans().attribute(Ast.intOf(Ast.get(tag, "start"), "offset"), name);
     }
 
     private Arm arm(String label, List<Object> statements) {

@@ -47,6 +47,11 @@ component {
         return arguments.line - breaks;
     }
 
+    /** The text of the file as the parser read it (empty when it cannot be read). */
+    string function text() {
+        return source();
+    }
+
     private string function source() {
         if (!variables.loaded) {
             try {

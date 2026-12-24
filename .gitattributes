@@ -2,3 +2,4 @@
 test/branches/expressions/src/Crlf.cfc -text
 test/branches/expressions/src/ChainCrlf.cfc -text
 test/branches/expressions/src/CommentsCrlf.cfc -text
+test/branches/statements/src/OneLineBom.cfc -text

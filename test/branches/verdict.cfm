@@ -58,8 +58,8 @@ function capabilities(required string caps, required string probe) {
     var limits = [];
     if (astPath && left(c.lucee, 4) == "7.0.") arrayAppend(limits, "ternary-spans");
     // the same on every engine that can run the agent, with astFromPath or the compiler of the engine (the agent has no "expressions" argument here)
-    var want = deserializeJSON('{"apiVersion": 1, "branches": true, "expressions": false, "spans": true, "analysis": "java",
- "expressionsReason": "agent-not-started-with-expressions", "recorder": "ok"}');
+    var want = deserializeJSON('{"apiVersion": 1, "branches": true, "expressions": false, "spans": true, "offsets": true, "analysis": "java", "pseudoConstructorLogged": true,
+        "partialLines": true, "expressionsReason": "agent-not-started-with-expressions", "recorder": "ok"}');
     want["limits"] = limits;
     var bad = {};
     for (var k in want) pair(bad, k, structKeyExists(c, k) ? c[k] : nullValue(), want[k]);
@@ -83,10 +83,11 @@ function engine(required string page, required boolean wantBranches, required st
     // (and try-finally-return on every build here: they are all before Lucee 7.1.2.81; the quirks: the table of docs/usage.md)
     var limits = arguments.wantParser == "astFromPath" ? ["ternary-spans"] : [];
     expect(bad, "limits", c.limits ?: nullValue(), limits);
-    var want = deserializeJSON('{"analysis": "java", "expressions": false}');
+    var want = deserializeJSON('{"analysis": "java", "partialLines": true, "pseudoConstructorLogged": true, "expressions": false}');
     want["apiVersion"] = one[1];
     want["branches"] = deserializeJSON(arguments.wantBranches ? "true" : "false");
     want["spans"] = want["branches"];
+    want["offsets"] = want["branches"];
     want["expressionsReason"] = arguments.wantReason;
     for (var k in want) expect(bad, k, structKeyExists(c, k) ? c[k] : nullValue(), want[k]);
     // the page was recorded: Calc.cfc ran sign() three times, the first if (line 4) is tested each time

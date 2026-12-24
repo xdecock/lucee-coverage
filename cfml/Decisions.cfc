@@ -9,6 +9,8 @@
  *   offset  source offset Lucee logs for the decision itself (how often it was reached), or null for an else if / cfelseif,
  *           which Lucee does not log: it is reached when its parent decision ran and the parent's first arm did not
  *   parent  1-based index (in the returned array) of the decision that an else if hangs from, or 0
+ *   condition  {from: {line, column, offset}, to: {...}}: where the tested expression is (see Spans.condition()), absent when the decision has
+ *           none (a catch, a for-in) or no usable range
  *   arms    array of {label, offset, exact, implicit}: offset is the first statement Lucee logs in the arm (its hits are the
  *           arm's), or null; exact is false when that statement can run more than once per time the arm is entered (it was
  *           found inside a loop with no position of its own, a do-while), so its hits only say whether the arm ran, not
@@ -28,6 +30,8 @@ component {
         variables.logged = arguments.offsets;
         variables.decisions = [];
         variables.elseIf = new ElseIf(arguments.path);
+        variables.spans = "";
+        variables.extents = createObject("java", "java.util.IdentityHashMap").init();
         variables.chains = new ChainLimit();
         var tree = isNull(arguments.ast) ? astFromPath(arguments.path) : arguments.ast;
         walk(tree);
@@ -57,7 +61,7 @@ component {
                 scriptSwitch(arguments.node);
                 break;
             case "ForStatement": case "ForOfStatement": case "ForInStatement": case "WhileStatement":
-                add("loop", arguments.node, [arm("body", statements(arguments.node, "body"))]);
+                add("loop", arguments.node, [arm("body", statements(arguments.node, "body"))], 0, scriptCondition(arguments.node, "test"));
                 break;
             case "DoWhileStatement":
                 scriptDoWhile(arguments.node);
@@ -75,7 +79,7 @@ component {
                             tagSwitch(arguments.node);
                             break;
                         case "loop":
-                            add("loop", arguments.node, [arm("body", statements(arguments.node, "body"))]);
+                            add("loop", arguments.node, [arm("body", statements(arguments.node, "body"))], 0, tagAttribute(arguments.node, "condition"));
                             break;
                         case "try":
                             tagTry(arguments.node);
@@ -123,7 +127,7 @@ component {
             var id = add(
                 "if", current,
                 [arm("then", statements(current, "consequent")), elseArm(isNull(alternate) || chained ? [] : statements(current, "alternate"), isNull(alternate) || chained)],
-                parent
+                parent, scriptCondition(current, "test")
             );
             walk(current.test);
             walk(current.consequent);
@@ -155,10 +159,11 @@ component {
         var parent = 0;
         for (var i = 1; i <= conditions; i++) {
             var last = i == conditions;
+            var tag = i == 1 ? arguments.node : markers[i - 1];
             parent = add(
-                "if", i == 1 ? arguments.node : markers[i - 1],
+                "if", tag,
                 [arm("then", parts[i]), last && hasElse ? arm("else", parts[arrayLen(parts)]) : elseArm([], true)],
-                parent
+                parent, tagExpression(tag, "condition")
             );
         }
         walk(arguments.node.attributes);
@@ -172,7 +177,7 @@ component {
         for (var case in arguments.node.cases) {
             arms.append(arm(has(case, "test") ? "case" : "default", statements(case, "consequent")));
         }
-        add("switch", arguments.node, arms);
+        add("switch", arguments.node, arms, 0, scriptCondition(arguments.node, "discriminant"));
     }
 
     // The tag form of switch: the cfcase and cfdefaultcase tags are in the body, with whitespace text between them
@@ -183,7 +188,7 @@ component {
                 arms.append(arm(child.name == "case" ? "case" : "default", tagBody(child)));
             }
         }
-        add("switch", arguments.node, arms);
+        add("switch", arguments.node, arms, 0, tagAttribute(arguments.node, "expression"));
     }
 
     private void function scriptTry(required struct node) {
@@ -219,11 +224,16 @@ component {
         var arms = [arm("body", statements(arguments.node, "body"))];
         var first = statements(arguments.node, "body");
         var position = arrayLen(first) && has(first[1], "start") ? first[1].start : arguments.node.test.start;
-        variables.decisions.append({"kind": "loop", "line": position.line, "parent": 0, "arms": arms});
+        var decision = {"kind": "loop", "line": position.line, "parent": 0, "arms": arms};
+        var condition = scriptCondition(arguments.node, "test");
+        if (!structIsEmpty(condition)) {
+            decision["condition"] = condition;
+        }
+        variables.decisions.append(decision);
     }
 
     /** Appends a decision and returns its index. A decision with a parent is an else if: it has no offset of its own. */
-    private numeric function add(required string kind, required struct node, required array arms, numeric parent = 0) {
+    private numeric function add(required string kind, required struct node, required array arms, numeric parent = 0, struct condition = {}) {
         var position = has(arguments.node, "start") ? arguments.node.start : arguments.node.test.start;
         var line = position.line;
         if (!has(arguments.node, "start")) {
@@ -234,8 +244,69 @@ component {
         if (arguments.parent == 0) {
             decision["offset"] = position.offset;
         }
+        if (!structIsEmpty(arguments.condition)) {
+            decision["condition"] = arguments.condition;
+        }
         variables.decisions.append(decision);
         return arrayLen(variables.decisions);
+    }
+
+    // ---- the tested expression of a decision (see Spans.condition) ----
+
+    private any function spansOf() {
+        if (!isObject(variables.spans)) {
+            variables.spans = new Spans(variables.elseIf.text());
+        }
+        return variables.spans;
+    }
+
+    // the widest range of a node and of everything under it (the parser's own range of an expression can be short)
+    private void function extent(any node, required struct bounds) {
+        if (!isNull(arguments.node)) {
+            variables.chains.extent(arguments.node, arguments.bounds, variables.extents);
+        }
+    }
+
+    /** The condition of a statement written with brackets: the range of its test, without the brackets of the statement; {} when there is no test or no usable range. */
+    private struct function scriptCondition(required struct node, required string key) {
+        if (!has(arguments.node, arguments.key)) {
+            return {};
+        }
+        var bounds = {"low": -1, "high": -1};
+        extent(arguments.node[arguments.key], bounds);
+        return bounds.low < 0 || bounds.high <= bounds.low ? {} : spansOf().condition(bounds.low, bounds.high);
+    }
+
+    private struct function attributeOf(required struct tag, required string name) {
+        for (var attribute in has(arguments.tag, "attributes") ? arguments.tag.attributes : []) {
+            if (isStruct(attribute) && (attribute.name ?: "") == arguments.name) {
+                return attribute;
+            }
+        }
+        return {};
+    }
+
+    /** The condition of a tag whose expression is not in quotes (cfif, cfelseif): its brackets are the expression's own. */
+    private struct function tagExpression(required struct tag, required string name) {
+        var attribute = attributeOf(arguments.tag, arguments.name);
+        if (structIsEmpty(attribute) || !has(attribute, "value")) {
+            return {};
+        }
+        var bounds = {"low": -1, "high": -1};
+        extent(attribute.value, bounds);
+        if (bounds.low < 0 || bounds.high <= bounds.low) {
+            return {};
+        }
+        var range = spansOf().complete(bounds.low, bounds.high);
+        return structIsEmpty(range) ? {} : {"from": spansOf().position(range.from), "to": spansOf().position(range.to)};
+    }
+
+    /** The condition of a tag given as an attribute in quotes (cfloop condition=, cfswitch expression=): the text between the quotes. */
+    private struct function tagAttribute(required struct tag, required string name) {
+        if (structIsEmpty(attributeOf(arguments.tag, arguments.name)) || !has(arguments.tag, "start")) {
+            return {};
+        }
+        return spansOf().attribute(arguments.tag.start.offset, arguments.name);
     }
 
     private struct function arm(required string label, required array statements) {

@@ -24,17 +24,41 @@ import org.objectweb.asm.Type;
 public final class Transformer implements ClassFileTransformer {
 
     private final boolean expressions;
+    private final boolean pseudoConstructor;
+
+    // "off" (the option), "failed" (the class was not as expected: nothing was changed); else the agent rewrites ExpressionUtil when Lucee loads it
+    private static volatile boolean pseudoConstructorOff;
+    private static volatile boolean pseudoConstructorFailed;
 
     public Transformer() {
         this(false);
     }
 
-    /** @param expressions also count the jumps inside the expressions of every compiled page, see {@link Probes} */
     public Transformer(boolean expressions) {
+        this(expressions, true);
+    }
+
+    /**
+     * @param expressions also count the jumps inside the expressions of every compiled page, see {@link Probes}
+     * @param pseudoConstructor also log the statements of a component outside its functions, see {@link PseudoConstructor}
+     */
+    public Transformer(boolean expressions, boolean pseudoConstructor) {
         this.expressions = expressions;
+        this.pseudoConstructor = pseudoConstructor;
+        pseudoConstructorOff = !pseudoConstructor;
+        pseudoConstructorFailed = false;
         if (expressions) {
             Probes.enable();
         }
+    }
+
+    /**
+     * Whether the statements of a component outside its functions are logged by this agent: false when the option
+     * {@code pseudoconstructor=off} was given and when Lucee's {@code ExpressionUtil} was not as expected (so left alone), true
+     * otherwise, which before Lucee loads that class (it does when it compiles its first page) is the intention, not yet a fact.
+     */
+    public static boolean pseudoConstructorLogged() {
+        return !pseudoConstructorOff && !pseudoConstructorFailed;
     }
 
     private static final String FACTORY = "lucee/runtime/engine/ExecutionLogFactory";
@@ -124,6 +148,9 @@ public final class Transformer implements ClassFileTransformer {
             }
             return probe(loader, name, bytes);
         }
+        if (pseudoConstructor && PseudoConstructor.CLASS.equals(name)) {
+            return logPseudoConstructor(bytes);
+        }
         if (name == null || !(name.startsWith("lucee/runtime/config/") || name.equals(FACTORY) || name.equals(CFML_TRANSFORMER))) {
             return null;
         }
@@ -185,6 +212,24 @@ public final class Transformer implements ClassFileTransformer {
             System.err.println("lucee-coverage agent: cannot transform " + name + ": " + t);
             return null;
         }
+    }
+
+    private static byte[] logPseudoConstructor(byte[] bytes) {
+        String[] why = {null};
+        try {
+            byte[] changed = PseudoConstructor.rewrite(bytes, why);
+            if (changed != null) {
+                return changed;
+            }
+        } catch (Throwable t) {
+            why[0] = String.valueOf(t);
+        }
+        if (!pseudoConstructorFailed) {
+            System.err.println("lucee-coverage agent: the statements of a component outside its functions will not be logged: "
+                + PseudoConstructor.CLASS + " is not as expected (" + why[0] + "), left unchanged");
+        }
+        pseudoConstructorFailed = true;
+        return null;
     }
 
     private static final String PROBES = "io/github/xdecock/luceecoverage/agent/Probes";

@@ -47,6 +47,7 @@ public final class Expressions {
         int statement; // the id while walking, 0 outside a statement
         List<Part> parts;
         int method; // the method of its own it is compiled in (see visitElvis()), 0 when it is compiled where it stands
+        Spans.Span condition; // the whole expression (an and, an or, a ternary, an elvis); null when it has no usable range
     }
 
     /** The first and last line of a statement. */
@@ -399,9 +400,16 @@ public final class Expressions {
             for (Part part : event.parts) {
                 if (part.span != null) {
                     Map<String, Object> s = new LinkedHashMap<>();
-                    s.put("from", position(part.span.from));
-                    s.put("to", position(part.span.to));
+                    s.put("from", Spans.toMap(part.span.from));
+                    s.put("to", Spans.toMap(part.span.to));
                     s.put("hits", hits.get(part.hits));
+                    // the arm this part is evaluated for: the then / else result of a ternary, the right side of ?:. The part that is tested
+                    // (an operand of && / ||, the left side of ?:) is evaluated whatever the outcome: it belongs to no arm, there is no key.
+                    if (part.hits.equals("first")) {
+                        s.put("arm", firstLabel);
+                    } else if (part.hits.equals("second")) {
+                        s.put("arm", secondLabel);
+                    }
                     spans.add(s);
                 }
             }
@@ -413,6 +421,9 @@ public final class Expressions {
         decision.put("arms", arms);
         decision.put("covered", covered);
         decision.put("total", 2);
+        if (event.condition != null) {
+            decision.put("condition", Spans.toMap(event.condition));
+        }
         decision.put("spans", spans);
         return decision;
     }
@@ -424,13 +435,6 @@ public final class Expressions {
         arm.put("measurable", true);
         arm.put("exact", true);
         return arm;
-    }
-
-    private static Map<String, Object> position(Spans.Position p) {
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("line", p.line);
-        m.put("column", p.column);
-        return m;
     }
 
     // ---- compiling the AST in the head ----
@@ -485,37 +489,64 @@ public final class Expressions {
 
     /**
      * Widens {@code bounds} to the positions of the node and of everything under it. What a node holds is kept in {@code known} (by identity): every
-     * operand of a long chain holds the ones before it, and each is asked for its extent.
+     * operand of a long chain holds the ones before it, and each is asked for its extent. No recursion: a chain is as deep as it is long.
      */
     static void extent(Object node, int[] bounds, Map<Object, int[]> known) {
-        if (node instanceof List) {
-            for (Object item : (List<?>) node) {
-                extent(item, bounds, known);
-            }
+        if (!(node instanceof Map || node instanceof List)) {
             return;
         }
-        Map<String, Object> map = Ast.map(node);
-        if (map == null) {
-            return;
-        }
-        int[] own = known.get(map);
-        if (own == null) {
-            own = new int[] {-1, -1};
-            if (Ast.isStruct(map.get("start")) && Ast.get(map.get("start"), "offset") != null) {
-                own[0] = Ast.intOf(map.get("start"), "offset");
+        java.util.Deque<Object> todo = new java.util.ArrayDeque<>();
+        todo.push(node);
+        while (!todo.isEmpty()) {
+            Object current = todo.peek();
+            if (known.containsKey(current)) {
+                todo.pop();
+                continue;
             }
-            if (Ast.isStruct(map.get("end")) && Ast.get(map.get("end"), "offset") != null) {
-                own[1] = Math.max(-1, Ast.intOf(map.get("end"), "offset"));
-            }
-            for (Map.Entry<String, Object> entry : map.entrySet()) {
-                String key = entry.getKey();
-                Object value = entry.getValue();
-                if (!Ast.isPositionKey(key) && !key.equalsIgnoreCase("type") && (value instanceof Map || value instanceof List)) {
-                    extent(value, own, known);
+            int[] own = {-1, -1};
+            boolean ready = true;
+            boolean isNode = current instanceof Map;
+            if (isNode) {
+                Object start = Ast.get(current, "start");
+                Object end = Ast.get(current, "end");
+                if (Ast.isStruct(start) && Ast.get(start, "offset") != null) {
+                    own[0] = Ast.intOf(start, "offset");
+                }
+                if (Ast.isStruct(end) && Ast.get(end, "offset") != null) {
+                    own[1] = Math.max(-1, Ast.intOf(end, "offset"));
                 }
             }
-            known.put(map, own);
+            Iterable<?> children = isNode ? Ast.map(current).entrySet() : (List<?>) current;
+            for (Object item : children) {
+                Object child = item;
+                if (isNode) {
+                    Map.Entry<?, ?> entry = (Map.Entry<?, ?>) item;
+                    String key = String.valueOf(entry.getKey());
+                    if (Ast.isPositionKey(key) || key.equalsIgnoreCase("type")) {
+                        continue;
+                    }
+                    child = entry.getValue();
+                }
+                if (!(child instanceof Map || child instanceof List)) {
+                    continue;
+                }
+                int[] held = known.get(child);
+                if (held == null) {
+                    todo.push(child);
+                    ready = false;
+                } else if (ready) {
+                    widen(own, held);
+                }
+            }
+            if (ready) {
+                known.put(current, own);
+                todo.pop();
+            }
         }
+        widen(bounds, known.get(node));
+    }
+
+    private static void widen(int[] bounds, int[] own) {
         if (own[0] >= 0 && (bounds[0] < 0 || own[0] < bounds[0])) {
             bounds[0] = own[0];
         }
@@ -689,8 +720,10 @@ public final class Expressions {
             case "BinaryExpression":
                 if (op.equalsIgnoreCase("AND") || op.equalsIgnoreCase("OR")) {
                     String kind = op.equalsIgnoreCase("AND") ? "and" : "or";
-                    test(map.get("left"), events, skip ? "skip" : "operand", kind, "left", skip);
-                    test(map.get("right"), events, skip ? "skip" : "operand", kind, "right", skip);
+                    // the whole expression is told by both of its decisions: from the start of the left operand to the end of the right one
+                    Spans.Span whole = skip ? null : Spans.join(spanOf(map.get("left")), spanOf(map.get("right")));
+                    test(map.get("left"), events, skip ? "skip" : "operand", kind, "left", skip, whole);
+                    test(map.get("right"), events, skip ? "skip" : "operand", kind, "right", skip, whole);
                     return;
                 }
                 if (op.equalsIgnoreCase("ELVIS")) {
@@ -706,12 +739,12 @@ public final class Expressions {
                 break;
             case "UnaryExpression":
                 if (op.equalsIgnoreCase("NOT")) {
-                    test(map.get("argument"), events, "skip", "not", "", skip);
+                    test(map.get("argument"), events, "skip", "not", "", skip, null);
                     return;
                 }
                 break;
             case "ConditionalExpression":
-                test(map.get("test"), events, skip ? "skip" : "ternary", "ternary", "", skip);
+                test(map.get("test"), events, skip ? "skip" : "ternary", "ternary", "", skip, null);
                 if (duplicatedAlternate(map)) {
                     // Lucee before 7.1.2.130 (LDEV-5977) gives the consequent as the alternate too: the real alternate is not in the AST. The
                     // test of the ternary is right and has no spans; when the consequent holds jumps of its own the statement is left out,
@@ -724,7 +757,11 @@ public final class Expressions {
                     return;
                 }
                 if (!skip) {
-                    events.get(events.size() - 1).parts = partsOf(Arrays.asList(map.get("consequent"), map.get("alternate")), "first", "second");
+                    Event ternary = events.get(events.size() - 1);
+                    ternary.parts = partsOf(Arrays.asList(map.get("consequent"), map.get("alternate")), "first", "second");
+                    // the whole: from the start of the test to the end of the alternate (nothing when the results are not told apart)
+                    ternary.condition = ternary.parts.get(0).span == null || ternary.parts.get(1).span == null ? null
+                        : Spans.join(spanOf(map.get("test")), ternary.parts.get(1).span);
                 }
                 walk(map.get("consequent"), events, skip, false);
                 walk(map.get("alternate"), events, skip, false);
@@ -747,7 +784,7 @@ public final class Expressions {
                         // for a do-while, which has no position at all.
                         boolean chained = (type.equals("IfStatement") || type.equals("DoWhileStatement")) && !Ast.has(map, "start");
                         StatementState entered = chained ? enter(map.get("test"), true, type.equals("IfStatement") ? elseIfLine(map.get("test")) : 0) : null;
-                        test(map.get("test"), events, "skip", "test", "", skip || inFor);
+                        test(map.get("test"), events, "skip", "test", "", skip || inFor, null);
                         if (chained) {
                             leave(entered);
                         }
@@ -759,7 +796,7 @@ public final class Expressions {
             case "CFMLTag":
                 if (Ast.isTrue(map.get("isBuiltIn")) && (Ast.text(map, "name", "").equalsIgnoreCase("if") || Ast.text(map, "name", "").equalsIgnoreCase("elseif"))) {
                     for (Object attribute : Ast.listOrEmpty(map.get("attributes"))) {
-                        test(Ast.get(attribute, "value"), events, "skip", "test", "", skip);
+                        test(Ast.get(attribute, "value"), events, "skip", "test", "", skip, null);
                     }
                     walk(map.containsKey("body") ? map.get("body") : Collections.emptyList(), events, skip, false);
                     return;
@@ -805,6 +842,7 @@ public final class Expressions {
         Event elvis = event(skip ? "skip" : "elvis", "elvis", node, "");
         if (!skip) {
             elvis.parts = partsOf(Arrays.asList(node.get("left"), node.get("right")), "reached", "second");
+            elvis.condition = Spans.join(elvis.parts.get(0).span, elvis.parts.get(1).span);
         }
         int method = isVariable(node.get("left")) ? 0 : ++hoisted;
         int statement = statementId;
@@ -1020,12 +1058,13 @@ public final class Expressions {
     }
 
     // test(x): the jumps that compute x, then the one that tests its value; that one is the decision of the consumer
-    private void test(Object node, List<Event> events, String role, String kind, String label, boolean skip) {
+    private void test(Object node, List<Event> events, String role, String kind, String label, boolean skip, Spans.Span condition) {
         walk(node, events, skip, false);
         Event decision = event(role, kind, Ast.isStruct(node) ? node : null, label);
         // the operand of AND / OR is what the decision tells about (the parts of a ternary are set by its caller)
         if (role.equals("operand")) {
             decision.parts = partsOf(Collections.singletonList(node), "reached");
+            decision.condition = condition;
         }
         events.add(decision);
     }

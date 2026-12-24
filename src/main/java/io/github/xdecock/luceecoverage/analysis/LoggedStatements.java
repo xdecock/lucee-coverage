@@ -11,13 +11,52 @@ public final class LoggedStatements {
     private LoggedStatements() {
     }
 
-    /** @param ast the (converted) parse of a page that logged nothing */
+    /** As {@link #has(Object, boolean)} for an agent that does not log the statements of a component outside its functions (the bundle). */
     public static boolean has(Object ast) {
+        return has(ast, false);
+    }
+
+    /**
+     * @param ast the (converted) parse of a page that logged nothing
+     * @param pseudoConstructorLogged whether the statements of a component outside its functions are logged (the agent rewrites Lucee's
+     *        {@code ExpressionUtil} for them, see {@code PseudoConstructor}): then one of them is a statement the page should have logged
+     */
+    public static boolean has(Object ast, boolean pseudoConstructorLogged) {
         List<Object> body = Ast.listOrEmpty(Ast.get(ast, "body"));
         Object first = body.isEmpty() ? null : body.get(0);
-        boolean isClass = Ast.isType(first, "CFMLTag")
-            && (Ast.text(first, "name", "").equalsIgnoreCase("component") || Ast.text(first, "name", "").equalsIgnoreCase("interface"));
+        boolean component = Ast.isType(first, "CFMLTag") && Ast.text(first, "name", "").equalsIgnoreCase("component");
+        boolean isClass = component || Ast.isType(first, "CFMLTag") && Ast.text(first, "name", "").equalsIgnoreCase("interface");
+        if (component && pseudoConstructorLogged && hasPseudoConstructorStatement(first)) {
+            return true;
+        }
         return isClass ? containsFunctionBody(ast) : hasContent(body);
+    }
+
+    /**
+     * Whether a component has, directly in its body, a statement the agent logs: anything but a function, whitespace between tags,
+     * an {@code import} and a {@code static { }} block (a block of its own in the body), which Lucee compiles elsewhere than in
+     * {@code initComponent} and which stay unlogged.
+     */
+    private static boolean hasPseudoConstructorStatement(Object component) {
+        Object block = Ast.get(component, "body");
+        List<Object> statements = Ast.isStruct(block) && !Ast.isType(block, "BlockStatement") ? java.util.Collections.singletonList(block)
+            : Ast.listOrEmpty(Ast.get(block, "body"));
+        for (Object statement : statements) {
+            String type = Ast.typeOf(statement);
+            if (type.equals("FunctionDeclaration") || type.equals("BlockStatement")) {
+                continue;
+            }
+            if (Ast.isType(statement, "CFMLTag")) {
+                String name = Ast.text(statement, "name", "");
+                if (name.equalsIgnoreCase("function") || name.equalsIgnoreCase("import")) {
+                    continue;
+                }
+            }
+            if (hasContent(java.util.Collections.singletonList(statement))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // Whether some function in the node has a statement in its body. No recursion: an expression can be very deep.

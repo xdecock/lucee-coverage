@@ -1,404 +1,585 @@
-
 == src/Astral.cfc
 ternary line 2 reached=2 then=1 else=1
 and line 3 reached=2 left true=1 left false=1
-  span 3:37-3:38 hits=2 [a]
+  condition 3:37-3:48 @101-112 [a && s.name]
+  span 3:37-3:38 @101-102 hits=2 [a]
 and line 3 reached=1 right true=1 right false=0
-  span 3:42-3:48 hits=1 [s.name]
+  condition 3:37-3:48 @101-112 [a && s.name]
+  span 3:42-3:48 @106-112 hits=1 [s.name]
 elvis line 4 reached=3 left=3 right=0
-  span 4:29-4:30 hits=3 [a]
-  span 4:34-4:44 hits=0 ["😀".len()]
+  condition 4:29-4:44 @145-160 [a ?: "😀".len()]
+  span 4:29-4:30 @145-146 hits=3 [a]
+  span 4:34-4:44 @150-160 hits=0 arm=right ["😀".len()]
+offsets: 4 spans and 3 conditions, every one the same text by offsets and by line and column
 statements not measured: 0
 spans: 4, every one a complete expression
 == src/Bom.cfc
 ternary line 2 reached=2 then=1 else=1
+offsets: 0 spans and 0 conditions, every one the same text by offsets and by line and column
 statements not measured: 0
 spans: 0, every one a complete expression
 == src/Chain.cfc
 ternary line 7 reached=2 then=1 else=1
 and line 16 reached=2 left true=1 left false=1
-  span 16:10-16:11 hits=2 [a]
+  condition 16:10-18:11 @528-554 [a && n.b.⏎			c.⏎			d(1, 2)]
+  span 16:10-16:11 @528-529 hits=2 [a]
 or line 16 reached=2 left true=1 left false=1
-  span 16:10-18:11 hits=2 [a && n.b.⏎			c.⏎			d(1, 2)]
+  condition 16:10-19:5 @528-567 [a && n.b.⏎			c.⏎			d(1, 2) || n.z.⏎			w]
+  span 16:10-18:11 @528-554 hits=2 [a && n.b.⏎			c.⏎			d(1, 2)]
 and line 16 reached=1 right true=1 right false=0
-  span 16:15-18:11 hits=1 [n.b.⏎			c.⏎			d(1, 2)]
+  condition 16:10-18:11 @528-554 [a && n.b.⏎			c.⏎			d(1, 2)]
+  span 16:15-18:11 @533-554 hits=1 [n.b.⏎			c.⏎			d(1, 2)]
 or line 16 reached=1 right true=0 right false=1
-  span 18:15-19:5 hits=1 [n.z.⏎			w]
+  condition 16:10-19:5 @528-567 [a && n.b.⏎			c.⏎			d(1, 2) || n.z.⏎			w]
+  span 18:15-19:5 @558-567 hits=1 [n.z.⏎			w]
 or line 22 reached=2 left true=1 left false=1
-  span 22:10-22:11 hits=2 [a]
+  condition 22:10-24:8 @599-622 [a || foo(⏎			1)⏎			.bar]
+  span 22:10-22:11 @599-600 hits=2 [a]
 or line 22 reached=1 right true=1 right false=0
-  span 22:15-24:8 hits=1 [foo(⏎			1)⏎			.bar]
+  condition 22:10-24:8 @599-622 [a || foo(⏎			1)⏎			.bar]
+  span 22:15-24:8 @604-622 hits=1 [foo(⏎			1)⏎			.bar]
 ternary line 27 reached=2 then=1 else=1
 elvis line 28 reached=2 left=1 right=1
-  span 28:10-29:7 hits=2 [s?.x⏎			?.y]
-  span 29:11-32:10 hits=1 [foo(⏎				2⏎			)⏎			.baz()]
+  condition 28:10-32:10 @676-716 [s?.x⏎			?.y ?: foo(⏎				2⏎			)⏎			.baz()]
+  span 28:10-29:7 @676-687 hits=2 [s?.x⏎			?.y]
+  span 29:11-32:10 @691-716 hits=1 arm=right [foo(⏎				2⏎			)⏎			.baz()]
 ternary line 35 reached=2 then=1 else=1
+offsets: 8 spans and 7 conditions, every one the same text by offsets and by line and column
 statements not measured: 0
 spans: 8, every one a complete expression
 == src/ChainCrlf.cfc
 ternary line 6 reached=2 then=1 else=1
 and line 15 reached=2 left true=1 left false=1
-  span 15:10-15:11 hits=2 [a]
+  condition 15:10-17:11 @364-392 [a && n.b.⏎			c.⏎			d(1, 2)]
+  span 15:10-15:11 @364-365 hits=2 [a]
 or line 15 reached=2 left true=1 left false=1
-  span 15:10-17:11 hits=2 [a && n.b.⏎			c.⏎			d(1, 2)]
+  condition 15:10-18:5 @364-406 [a && n.b.⏎			c.⏎			d(1, 2) || n.z.⏎			w]
+  span 15:10-17:11 @364-392 hits=2 [a && n.b.⏎			c.⏎			d(1, 2)]
 and line 15 reached=1 right true=1 right false=0
-  span 15:15-17:11 hits=1 [n.b.⏎			c.⏎			d(1, 2)]
+  condition 15:10-17:11 @364-392 [a && n.b.⏎			c.⏎			d(1, 2)]
+  span 15:15-17:11 @369-392 hits=1 [n.b.⏎			c.⏎			d(1, 2)]
 or line 15 reached=1 right true=0 right false=1
-  span 17:15-18:5 hits=1 [n.z.⏎			w]
+  condition 15:10-18:5 @364-406 [a && n.b.⏎			c.⏎			d(1, 2) || n.z.⏎			w]
+  span 17:15-18:5 @396-406 hits=1 [n.z.⏎			w]
 or line 21 reached=2 left true=1 left false=1
-  span 21:10-21:11 hits=2 [a]
+  condition 21:10-23:8 @441-466 [a || foo(⏎			1)⏎			.bar]
+  span 21:10-21:11 @441-442 hits=2 [a]
 or line 21 reached=1 right true=1 right false=0
-  span 21:15-23:8 hits=1 [foo(⏎			1)⏎			.bar]
+  condition 21:10-23:8 @441-466 [a || foo(⏎			1)⏎			.bar]
+  span 21:15-23:8 @446-466 hits=1 [foo(⏎			1)⏎			.bar]
 ternary line 26 reached=2 then=1 else=1
 elvis line 27 reached=2 left=1 right=1
-  span 27:10-28:7 hits=2 [s?.x⏎			?.y]
-  span 28:11-31:10 hits=1 [foo(⏎				2⏎			)⏎			.baz()]
+  condition 27:10-31:10 @524-568 [s?.x⏎			?.y ?: foo(⏎				2⏎			)⏎			.baz()]
+  span 27:10-28:7 @524-536 hits=2 [s?.x⏎			?.y]
+  span 28:11-31:10 @540-568 hits=1 arm=right [foo(⏎				2⏎			)⏎			.baz()]
 ternary line 34 reached=2 then=1 else=1
+offsets: 8 spans and 7 conditions, every one the same text by offsets and by line and column
 statements not measured: 0
 spans: 8, every one a complete expression
 == src/Comments.cfc
 and line 8 reached=2 left true=1 left false=1
-  span 8:10-8:11 hits=2 [a]
+  condition 8:10-9:8 @564-585 [a && // first⏎			true]
+  span 8:10-8:11 @564-565 hits=2 [a]
 and line 8 reached=2 left true=1 left false=1
-  span 8:10-9:8 hits=2 [a && // first⏎			true]
+  condition 8:10-10:10 @564-608 [a && // first⏎			true && // second⏎			foo(a)]
+  span 8:10-9:8 @564-585 hits=2 [a && // first⏎			true]
 and line 8 reached=1 right true=1 right false=0
-  span 9:4-9:8 hits=1 [true]
+  condition 8:10-9:8 @564-585 [a && // first⏎			true]
+  span 9:4-9:8 @581-585 hits=1 [true]
 and line 8 reached=1 right true=1 right false=0
-  span 10:4-10:10 hits=1 [foo(a)]
+  condition 8:10-10:10 @564-608 [a && // first⏎			true && // second⏎			foo(a)]
+  span 10:4-10:10 @602-608 hits=1 [foo(a)]
 and line 14 reached=2 left true=1 left false=1
-  span 15:4-15:6 hits=2 [!a]
+  condition 15:4-16:22 @653-696 [!a && // Not skipping⏎			foo( a & "/" & a )]
+  span 15:4-15:6 @653-655 hits=2 [!a]
 and line 14 reached=2 left true=1 left false=1
-  span 15:4-16:22 hits=2 [!a && // Not skipping⏎			foo( a & "/" & a )]
+  condition 15:4-17:12 @653-728 [!a && // Not skipping⏎			foo( a & "/" & a ) && // Is it focused⏎			foo( a )]
+  span 15:4-16:22 @653-696 hits=2 [!a && // Not skipping⏎			foo( a & "/" & a )]
 and line 14 reached=2 left true=1 left false=1
-  span 15:4-17:12 hits=2 [!a && // Not skipping⏎			foo( a & "/" & a ) && // Is it focused⏎			foo( a )]
+  condition 15:4-18:15 @653-771 [!a && // Not skipping⏎			foo( a & "/" & a ) && // Is it focused⏎			foo( a ) && // In label or no labels⏎			foo( a, a )]
+  span 15:4-17:12 @653-728 hits=2 [!a && // Not skipping⏎			foo( a & "/" & a ) && // Is it focused⏎			foo( a )]
 and line 14 reached=1 right true=1 right false=0
-  span 16:4-16:22 hits=1 [foo( a & "/" & a )]
+  condition 15:4-16:22 @653-696 [!a && // Not skipping⏎			foo( a & "/" & a )]
+  span 16:4-16:22 @678-696 hits=1 [foo( a & "/" & a )]
 and line 14 reached=1 right true=1 right false=0
-  span 17:4-17:12 hits=1 [foo( a )]
+  condition 15:4-17:12 @653-728 [!a && // Not skipping⏎			foo( a & "/" & a ) && // Is it focused⏎			foo( a )]
+  span 17:4-17:12 @720-728 hits=1 [foo( a )]
 and line 14 reached=1 right true=1 right false=0
-  span 18:4-18:15 hits=1 [foo( a, a )]
+  condition 15:4-18:15 @653-771 [!a && // Not skipping⏎			foo( a & "/" & a ) && // Is it focused⏎			foo( a ) && // In label or no labels⏎			foo( a, a )]
+  span 18:4-18:15 @760-771 hits=1 [foo( a, a )]
 or line 25 reached=2 left true=1 left false=1
-  span 25:10-25:11 hits=2 [a]
+  condition 25:10-25:32 @856-878 [a || /* block */ false]
+  span 25:10-25:11 @856-857 hits=2 [a]
 or line 25 reached=2 left true=1 left false=1
-  span 25:10-25:32 hits=2 [a || /* block */ false]
+  condition 25:10-25:56 @856-902 [a || /* block */ false || /* between */ foo(a)]
+  span 25:10-25:32 @856-878 hits=2 [a || /* block */ false]
 or line 25 reached=2 left true=2 left false=0
-  span 25:10-25:56 hits=2 [a || /* block */ false || /* between */ foo(a)]
+  condition 25:10-25:77 @856-923 [a || /* block */ false || /* between */ foo(a) /* after */ || n.x.y]
+  span 25:10-25:56 @856-902 hits=2 [a || /* block */ false || /* between */ foo(a)]
 or line 25 reached=1 right true=0 right false=1
-  span 25:27-25:32 hits=1 [false]
+  condition 25:10-25:32 @856-878 [a || /* block */ false]
+  span 25:27-25:32 @873-878 hits=1 [false]
 or line 25 reached=1 right true=1 right false=0
-  span 25:50-25:56 hits=1 [foo(a)]
+  condition 25:10-25:56 @856-902 [a || /* block */ false || /* between */ foo(a)]
+  span 25:50-25:56 @896-902 hits=1 [foo(a)]
 or line 25 reached=0 right true=0 right false=0
-  span 25:72-25:77 hits=0 [n.x.y]
+  condition 25:10-25:77 @856-923 [a || /* block */ false || /* between */ foo(a) /* after */ || n.x.y]
+  span 25:72-25:77 @918-923 hits=0 [n.x.y]
 ternary line 28 reached=2 then=1 else=1
 elvis line 33 reached=2 left=2 right=0
-  span 33:10-33:11 hits=2 [a]
-  span 34:4-34:10 hits=0 [foo(a)]
+  condition 33:10-34:10 @1069-1096 [a ?: // the elvis⏎			foo(a)]
+  span 33:10-33:11 @1069-1070 hits=2 [a]
+  span 34:4-34:10 @1090-1096 hits=0 arm=right [foo(a)]
 elvis line 37 reached=2 left=2 right=0
-  span 37:10-37:11 hits=2 [a]
-  span 37:15-37:21 hits=0 [foo(a)]
+  condition 37:10-37:21 @1137-1148 [a ?: foo(a)]
+  span 37:10-37:11 @1137-1138 hits=2 [a]
+  span 37:15-37:21 @1142-1148 hits=0 arm=right [foo(a)]
 and line 41 reached=2 left true=1 left false=1
-  span 41:10-41:11 hits=2 [a]
+  condition 41:10-43:13 @1196-1252 [a⏎			// a comment line between the operands⏎			&& foo(a)]
+  span 41:10-41:11 @1196-1197 hits=2 [a]
 or line 41 reached=2 left true=1 left false=1
-  span 41:10-43:13 hits=2 [a⏎			// a comment line between the operands⏎			&& foo(a)]
+  condition 41:10-45:20 @1196-1290 [a⏎			// a comment line between the operands⏎			&& foo(a)⏎			// and another⏎			|| n.b.c.d(1, 2)]
+  span 41:10-43:13 @1196-1252 hits=2 [a⏎			// a comment line between the operands⏎			&& foo(a)]
 and line 41 reached=1 right true=1 right false=0
-  span 43:7-43:13 hits=1 [foo(a)]
+  condition 41:10-43:13 @1196-1252 [a⏎			// a comment line between the operands⏎			&& foo(a)]
+  span 43:7-43:13 @1246-1252 hits=1 [foo(a)]
 or line 41 reached=1 right true=1 right false=0
-  span 45:7-45:20 hits=1 [n.b.c.d(1, 2)]
+  condition 41:10-45:20 @1196-1290 [a⏎			// a comment line between the operands⏎			&& foo(a)⏎			// and another⏎			|| n.b.c.d(1, 2)]
+  span 45:7-45:20 @1277-1290 hits=1 [n.b.c.d(1, 2)]
 and line 49 reached=2 left true=1 left false=1
-  span 49:10-49:11 hits=2 [a]
+  condition 49:10-49:49 @1338-1377 [a && n.b. /* after the dot */ c.d(1, 2)]
+  span 49:10-49:11 @1338-1339 hits=2 [a]
 or line 49 reached=2 left true=1 left false=1
-  span 49:10-49:49 hits=2 [a && n.b. /* after the dot */ c.d(1, 2)]
+  condition 49:10-50:5 @1338-1420 [a && n.b. /* after the dot */ c.d(1, 2) || n.z. // line comment after the dot⏎			w]
+  span 49:10-49:49 @1338-1377 hits=2 [a && n.b. /* after the dot */ c.d(1, 2)]
 and line 49 reached=1 right true=1 right false=0
-  span 49:15-49:49 hits=1 [n.b. /* after the dot */ c.d(1, 2)]
+  condition 49:10-49:49 @1338-1377 [a && n.b. /* after the dot */ c.d(1, 2)]
+  span 49:15-49:49 @1343-1377 hits=1 [n.b. /* after the dot */ c.d(1, 2)]
 or line 49 reached=1 right true=0 right false=1
-  span 49:53-50:5 hits=1 [n.z. // line comment after the dot⏎			w]
+  condition 49:10-50:5 @1338-1420 [a && n.b. /* after the dot */ c.d(1, 2) || n.z. // line comment after the dot⏎			w]
+  span 49:53-50:5 @1381-1420 hits=1 [n.z. // line comment after the dot⏎			w]
 and line 53 reached=2 left true=1 left false=1
-  span 53:10-53:11 hits=2 [a]
+  condition 53:10-54:21 @1452-1495 [a && ( // in the group⏎			foo(a) /* in */ )]
+  span 53:10-53:11 @1452-1453 hits=2 [a]
 and line 53 reached=2 left true=1 left false=1
-  span 53:10-54:21 hits=2 [a && ( // in the group⏎			foo(a) /* in */ )]
+  condition 53:10-55:4 @1452-1530 [a && ( // in the group⏎			foo(a) /* in */ ) && (foo(a) // end of the group⏎		)]
+  span 53:10-54:21 @1452-1495 hits=2 [a && ( // in the group⏎			foo(a) /* in */ )]
 and line 53 reached=1 right true=1 right false=0
-  span 53:15-54:21 hits=1 [( // in the group⏎			foo(a) /* in */ )]
+  condition 53:10-54:21 @1452-1495 [a && ( // in the group⏎			foo(a) /* in */ )]
+  span 53:15-54:21 @1457-1495 hits=1 [( // in the group⏎			foo(a) /* in */ )]
 and line 53 reached=1 right true=1 right false=0
-  span 54:25-55:4 hits=1 [(foo(a) // end of the group⏎		)]
+  condition 53:10-55:4 @1452-1530 [a && ( // in the group⏎			foo(a) /* in */ ) && (foo(a) // end of the group⏎		)]
+  span 54:25-55:4 @1499-1530 hits=1 [(foo(a) // end of the group⏎		)]
 and line 58 reached=2 left true=1 left false=1
-  span 58:10-58:11 hits=2 [a]
+  condition 58:10-59:15 @1563-1606 [a && foo( // inside the call⏎			a /* x */ )]
+  span 58:10-58:11 @1563-1564 hits=2 [a]
 or line 58 reached=2 left true=1 left false=1
-  span 58:10-59:15 hits=2 [a && foo( // inside the call⏎			a /* x */ )]
+  condition 58:10-60:12 @1563-1636 [a && foo( // inside the call⏎			a /* x */ ) // after the call⏎			|| false]
+  span 58:10-59:15 @1563-1606 hits=2 [a && foo( // inside the call⏎			a /* x */ )]
 and line 58 reached=1 right true=1 right false=0
-  span 58:15-59:15 hits=1 [foo( // inside the call⏎			a /* x */ )]
+  condition 58:10-59:15 @1563-1606 [a && foo( // inside the call⏎			a /* x */ )]
+  span 58:15-59:15 @1568-1606 hits=1 [foo( // inside the call⏎			a /* x */ )]
 or line 58 reached=1 right true=0 right false=1
-  span 60:7-60:12 hits=1 [false]
+  condition 58:10-60:12 @1563-1636 [a && foo( // inside the call⏎			a /* x */ ) // after the call⏎			|| false]
+  span 60:7-60:12 @1631-1636 hits=1 [false]
 and line 63 reached=2 left true=1 left false=1
-  span 63:10-63:11 hits=2 [a]
+  condition 63:10-63:40 @1676-1706 [a && len("a // not a comment")]
+  span 63:10-63:11 @1676-1677 hits=2 [a]
 and line 63 reached=2 left true=1 left false=1
-  span 63:10-63:40 hits=2 [a && len("a // not a comment")]
+  condition 63:10-63:73 @1676-1739 [a && len("a // not a comment") && len('it''s /* not */ either')]
+  span 63:10-63:40 @1676-1706 hits=2 [a && len("a // not a comment")]
 and line 63 reached=2 left true=1 left false=1
-  span 63:10-63:73 hits=2 [a && len("a // not a comment") && len('it''s /* not */ either')]
+  condition 63:10-64:22 @1676-1776 [a && len("a // not a comment") && len('it''s /* not */ either') // but this is⏎			&& foo("#a# // x")]
+  span 63:10-63:73 @1676-1739 hits=2 [a && len("a // not a comment") && len('it''s /* not */ either')]
 and line 63 reached=1 right true=1 right false=0
-  span 63:15-63:40 hits=1 [len("a // not a comment")]
+  condition 63:10-63:40 @1676-1706 [a && len("a // not a comment")]
+  span 63:15-63:40 @1681-1706 hits=1 [len("a // not a comment")]
 and line 63 reached=1 right true=1 right false=0
-  span 63:44-63:73 hits=1 [len('it''s /* not */ either')]
+  condition 63:10-63:73 @1676-1739 [a && len("a // not a comment") && len('it''s /* not */ either')]
+  span 63:44-63:73 @1710-1739 hits=1 [len('it''s /* not */ either')]
 and line 63 reached=1 right true=1 right false=0
-  span 64:7-64:22 hits=1 [foo("#a# // x")]
+  condition 63:10-64:22 @1676-1776 [a && len("a // not a comment") && len('it''s /* not */ either') // but this is⏎			&& foo("#a# // x")]
+  span 64:7-64:22 @1761-1776 hits=1 [foo("#a# // x")]
 and line 67 reached=2 left true=1 left false=1
-  span 67:10-67:11 hits=2 [a]
+  condition 67:10-67:55 @1809-1854 [a && /* it's a quote ( in a comment */ foo(a)]
+  span 67:10-67:11 @1809-1810 hits=2 [a]
 or line 67 reached=2 left true=1 left false=1
-  span 67:10-67:55 hits=2 [a && /* it's a quote ( in a comment */ foo(a)]
+  condition 67:10-68:12 @1809-1882 [a && /* it's a quote ( in a comment */ foo(a) // and " here (⏎			|| n.x.y]
+  span 67:10-67:55 @1809-1854 hits=2 [a && /* it's a quote ( in a comment */ foo(a)]
 and line 67 reached=1 right true=1 right false=0
-  span 67:49-67:55 hits=1 [foo(a)]
+  condition 67:10-67:55 @1809-1854 [a && /* it's a quote ( in a comment */ foo(a)]
+  span 67:49-67:55 @1848-1854 hits=1 [foo(a)]
 or line 67 reached=1 right true=1 right false=0
-  span 68:7-68:12 hits=1 [n.x.y]
+  condition 67:10-68:12 @1809-1882 [a && /* it's a quote ( in a comment */ foo(a) // and " here (⏎			|| n.x.y]
+  span 68:7-68:12 @1877-1882 hits=1 [n.x.y]
 and line 74 reached=2 left true=2 left false=0
-  span 75:4-75:24 hits=2 [!arguments.spec.skip]
+  condition 75:4-76:49 @2276-2364 [!arguments.spec.skip && // Not skipping⏎			foo( suite.slug & "/" & arguments.spec.name )]
+  span 75:4-75:24 @2276-2296 hits=2 [!arguments.spec.skip]
 and line 74 reached=2 left true=2 left false=0
-  span 75:4-76:49 hits=2 [!arguments.spec.skip && // Not skipping⏎			foo( suite.slug & "/" & arguments.spec.name )]
+  condition 75:4-77:64 @2276-2454 [!arguments.spec.skip && // Not skipping⏎			foo( suite.slug & "/" & arguments.spec.name ) && // Is the spec focused⏎			arguments.runner.canRunLabel( suite, arguments.testResults )]
+  span 75:4-76:49 @2276-2364 hits=2 [!arguments.spec.skip && // Not skipping⏎			foo( suite.slug & "/" & arguments.spec.name )]
 and line 74 reached=2 left true=2 left false=0
-  span 75:4-77:64 hits=2 [!arguments.spec.skip && // Not skipping⏎			foo( suite.slug & "/" & arguments.spec.name ) && // Is the spec focused⏎			arguments.runner.canRunLabel( suite, arguments.testResults )]
+  condition 75:4-78:72 @2276-2554 [!arguments.spec.skip && // Not skipping⏎			foo( suite.slug & "/" & arguments.spec.name ) && // Is the spec focused⏎			arguments.runner.canRunLabel( suite, arguments.testResults ) && // In label or no labels⏎			arguments.runner.canRunSpec( arguments.spec, arguments.testResults )]
+  span 75:4-77:64 @2276-2454 hits=2 [!arguments.spec.skip && // Not skipping⏎			foo( suite.slug & "/" & arguments.spec.name ) && // Is the spec focused⏎			arguments.runner.canRunLabel( suite, arguments.testResults )]
 and line 74 reached=2 right true=2 right false=0
-  span 76:4-76:49 hits=2 [foo( suite.slug & "/" & arguments.spec.name )]
+  condition 75:4-76:49 @2276-2364 [!arguments.spec.skip && // Not skipping⏎			foo( suite.slug & "/" & arguments.spec.name )]
+  span 76:4-76:49 @2319-2364 hits=2 [foo( suite.slug & "/" & arguments.spec.name )]
 and line 74 reached=2 right true=2 right false=0
-  span 77:4-77:64 hits=2 [arguments.runner.canRunLabel( suite, arguments.testResults )]
+  condition 75:4-77:64 @2276-2454 [!arguments.spec.skip && // Not skipping⏎			foo( suite.slug & "/" & arguments.spec.name ) && // Is the spec focused⏎			arguments.runner.canRunLabel( suite, arguments.testResults )]
+  span 77:4-77:64 @2394-2454 hits=2 [arguments.runner.canRunLabel( suite, arguments.testResults )]
 and line 74 reached=2 right true=2 right false=0
-  span 78:4-78:72 hits=2 [arguments.runner.canRunSpec( arguments.spec, arguments.testResults )]
+  condition 75:4-78:72 @2276-2554 [!arguments.spec.skip && // Not skipping⏎			foo( suite.slug & "/" & arguments.spec.name ) && // Is the spec focused⏎			arguments.runner.canRunLabel( suite, arguments.testResults ) && // In label or no labels⏎			arguments.runner.canRunSpec( arguments.spec, arguments.testResults )]
+  span 78:4-78:72 @2486-2554 hits=2 [arguments.runner.canRunSpec( arguments.spec, arguments.testResults )]
+statement if line 14 condition 15:4-18:15 @653-771 [!a && // Not skipping⏎			foo( a & "/" & a ) && // Is it focused⏎			foo( a ) && // In label or no labels⏎			foo( a, a )]
+statement if line 74 condition 75:4-78:72 @2276-2554 [!arguments.spec.skip && // Not skipping⏎			foo( suite.slug & "/" & arguments.spec.name ) && // Is the spec focused⏎			arguments.runner.canRunLabel( suite, arguments.testResults ) && // In label or no labels⏎			arguments.runner.canRunSpec( arguments.spec, arguments.testResults )]
+offsets: 52 spans and 52 conditions, every one the same text by offsets and by line and column
 statements not measured: 0
 spans: 52, every one a complete expression
 == src/CommentsCrlf.cfc
 and line 8 reached=2 left true=1 left false=1
-  span 8:10-8:11 hits=2 [a]
+  condition 8:10-9:8 @571-593 [a && // first⏎			true]
+  span 8:10-8:11 @571-572 hits=2 [a]
 and line 8 reached=2 left true=1 left false=1
-  span 8:10-9:8 hits=2 [a && // first⏎			true]
+  condition 8:10-10:10 @571-617 [a && // first⏎			true && // second⏎			foo(a)]
+  span 8:10-9:8 @571-593 hits=2 [a && // first⏎			true]
 and line 8 reached=1 right true=1 right false=0
-  span 9:4-9:8 hits=1 [true]
+  condition 8:10-9:8 @571-593 [a && // first⏎			true]
+  span 9:4-9:8 @589-593 hits=1 [true]
 and line 8 reached=1 right true=1 right false=0
-  span 10:4-10:10 hits=1 [foo(a)]
+  condition 8:10-10:10 @571-617 [a && // first⏎			true && // second⏎			foo(a)]
+  span 10:4-10:10 @611-617 hits=1 [foo(a)]
 and line 14 reached=2 left true=1 left false=1
-  span 15:4-15:6 hits=2 [!a]
+  condition 15:4-16:22 @667-711 [!a && // Not skipping⏎			foo( a & "/" & a )]
+  span 15:4-15:6 @667-669 hits=2 [!a]
 and line 14 reached=2 left true=1 left false=1
-  span 15:4-16:22 hits=2 [!a && // Not skipping⏎			foo( a & "/" & a )]
+  condition 15:4-17:12 @667-744 [!a && // Not skipping⏎			foo( a & "/" & a ) && // Is it focused⏎			foo( a )]
+  span 15:4-16:22 @667-711 hits=2 [!a && // Not skipping⏎			foo( a & "/" & a )]
 and line 14 reached=2 left true=1 left false=1
-  span 15:4-17:12 hits=2 [!a && // Not skipping⏎			foo( a & "/" & a ) && // Is it focused⏎			foo( a )]
+  condition 15:4-18:15 @667-788 [!a && // Not skipping⏎			foo( a & "/" & a ) && // Is it focused⏎			foo( a ) && // In label or no labels⏎			foo( a, a )]
+  span 15:4-17:12 @667-744 hits=2 [!a && // Not skipping⏎			foo( a & "/" & a ) && // Is it focused⏎			foo( a )]
 and line 14 reached=1 right true=1 right false=0
-  span 16:4-16:22 hits=1 [foo( a & "/" & a )]
+  condition 15:4-16:22 @667-711 [!a && // Not skipping⏎			foo( a & "/" & a )]
+  span 16:4-16:22 @693-711 hits=1 [foo( a & "/" & a )]
 and line 14 reached=1 right true=1 right false=0
-  span 17:4-17:12 hits=1 [foo( a )]
+  condition 15:4-17:12 @667-744 [!a && // Not skipping⏎			foo( a & "/" & a ) && // Is it focused⏎			foo( a )]
+  span 17:4-17:12 @736-744 hits=1 [foo( a )]
 and line 14 reached=1 right true=1 right false=0
-  span 18:4-18:15 hits=1 [foo( a, a )]
+  condition 15:4-18:15 @667-788 [!a && // Not skipping⏎			foo( a & "/" & a ) && // Is it focused⏎			foo( a ) && // In label or no labels⏎			foo( a, a )]
+  span 18:4-18:15 @777-788 hits=1 [foo( a, a )]
 or line 25 reached=2 left true=1 left false=1
-  span 25:10-25:11 hits=2 [a]
+  condition 25:10-25:32 @880-902 [a || /* block */ false]
+  span 25:10-25:11 @880-881 hits=2 [a]
 or line 25 reached=2 left true=1 left false=1
-  span 25:10-25:32 hits=2 [a || /* block */ false]
+  condition 25:10-25:56 @880-926 [a || /* block */ false || /* between */ foo(a)]
+  span 25:10-25:32 @880-902 hits=2 [a || /* block */ false]
 or line 25 reached=2 left true=2 left false=0
-  span 25:10-25:56 hits=2 [a || /* block */ false || /* between */ foo(a)]
+  condition 25:10-25:77 @880-947 [a || /* block */ false || /* between */ foo(a) /* after */ || n.x.y]
+  span 25:10-25:56 @880-926 hits=2 [a || /* block */ false || /* between */ foo(a)]
 or line 25 reached=1 right true=0 right false=1
-  span 25:27-25:32 hits=1 [false]
+  condition 25:10-25:32 @880-902 [a || /* block */ false]
+  span 25:27-25:32 @897-902 hits=1 [false]
 or line 25 reached=1 right true=1 right false=0
-  span 25:50-25:56 hits=1 [foo(a)]
+  condition 25:10-25:56 @880-926 [a || /* block */ false || /* between */ foo(a)]
+  span 25:50-25:56 @920-926 hits=1 [foo(a)]
 or line 25 reached=0 right true=0 right false=0
-  span 25:72-25:77 hits=0 [n.x.y]
+  condition 25:10-25:77 @880-947 [a || /* block */ false || /* between */ foo(a) /* after */ || n.x.y]
+  span 25:72-25:77 @942-947 hits=0 [n.x.y]
 ternary line 28 reached=2 then=1 else=1
 elvis line 33 reached=2 left=2 right=0
-  span 33:10-33:11 hits=2 [a]
-  span 34:4-34:10 hits=0 [foo(a)]
+  condition 33:10-34:10 @1101-1129 [a ?: // the elvis⏎			foo(a)]
+  span 33:10-33:11 @1101-1102 hits=2 [a]
+  span 34:4-34:10 @1123-1129 hits=0 arm=right [foo(a)]
 elvis line 37 reached=2 left=2 right=0
-  span 37:10-37:11 hits=2 [a]
-  span 37:15-37:21 hits=0 [foo(a)]
+  condition 37:10-37:21 @1173-1184 [a ?: foo(a)]
+  span 37:10-37:11 @1173-1174 hits=2 [a]
+  span 37:15-37:21 @1178-1184 hits=0 arm=right [foo(a)]
 and line 41 reached=2 left true=1 left false=1
-  span 41:10-41:11 hits=2 [a]
+  condition 41:10-43:13 @1236-1294 [a⏎			// a comment line between the operands⏎			&& foo(a)]
+  span 41:10-41:11 @1236-1237 hits=2 [a]
 or line 41 reached=2 left true=1 left false=1
-  span 41:10-43:13 hits=2 [a⏎			// a comment line between the operands⏎			&& foo(a)]
+  condition 41:10-45:20 @1236-1334 [a⏎			// a comment line between the operands⏎			&& foo(a)⏎			// and another⏎			|| n.b.c.d(1, 2)]
+  span 41:10-43:13 @1236-1294 hits=2 [a⏎			// a comment line between the operands⏎			&& foo(a)]
 and line 41 reached=1 right true=1 right false=0
-  span 43:7-43:13 hits=1 [foo(a)]
+  condition 41:10-43:13 @1236-1294 [a⏎			// a comment line between the operands⏎			&& foo(a)]
+  span 43:7-43:13 @1288-1294 hits=1 [foo(a)]
 or line 41 reached=1 right true=1 right false=0
-  span 45:7-45:20 hits=1 [n.b.c.d(1, 2)]
+  condition 41:10-45:20 @1236-1334 [a⏎			// a comment line between the operands⏎			&& foo(a)⏎			// and another⏎			|| n.b.c.d(1, 2)]
+  span 45:7-45:20 @1321-1334 hits=1 [n.b.c.d(1, 2)]
 and line 49 reached=2 left true=1 left false=1
-  span 49:10-49:11 hits=2 [a]
+  condition 49:10-49:49 @1386-1425 [a && n.b. /* after the dot */ c.d(1, 2)]
+  span 49:10-49:11 @1386-1387 hits=2 [a]
 or line 49 reached=2 left true=1 left false=1
-  span 49:10-49:49 hits=2 [a && n.b. /* after the dot */ c.d(1, 2)]
+  condition 49:10-50:5 @1386-1469 [a && n.b. /* after the dot */ c.d(1, 2) || n.z. // line comment after the dot⏎			w]
+  span 49:10-49:49 @1386-1425 hits=2 [a && n.b. /* after the dot */ c.d(1, 2)]
 and line 49 reached=1 right true=1 right false=0
-  span 49:15-49:49 hits=1 [n.b. /* after the dot */ c.d(1, 2)]
+  condition 49:10-49:49 @1386-1425 [a && n.b. /* after the dot */ c.d(1, 2)]
+  span 49:15-49:49 @1391-1425 hits=1 [n.b. /* after the dot */ c.d(1, 2)]
 or line 49 reached=1 right true=0 right false=1
-  span 49:53-50:5 hits=1 [n.z. // line comment after the dot⏎			w]
+  condition 49:10-50:5 @1386-1469 [a && n.b. /* after the dot */ c.d(1, 2) || n.z. // line comment after the dot⏎			w]
+  span 49:53-50:5 @1429-1469 hits=1 [n.z. // line comment after the dot⏎			w]
 and line 53 reached=2 left true=1 left false=1
-  span 53:10-53:11 hits=2 [a]
+  condition 53:10-54:21 @1504-1548 [a && ( // in the group⏎			foo(a) /* in */ )]
+  span 53:10-53:11 @1504-1505 hits=2 [a]
 and line 53 reached=2 left true=1 left false=1
-  span 53:10-54:21 hits=2 [a && ( // in the group⏎			foo(a) /* in */ )]
+  condition 53:10-55:4 @1504-1584 [a && ( // in the group⏎			foo(a) /* in */ ) && (foo(a) // end of the group⏎		)]
+  span 53:10-54:21 @1504-1548 hits=2 [a && ( // in the group⏎			foo(a) /* in */ )]
 and line 53 reached=1 right true=1 right false=0
-  span 53:15-54:21 hits=1 [( // in the group⏎			foo(a) /* in */ )]
+  condition 53:10-54:21 @1504-1548 [a && ( // in the group⏎			foo(a) /* in */ )]
+  span 53:15-54:21 @1509-1548 hits=1 [( // in the group⏎			foo(a) /* in */ )]
 and line 53 reached=1 right true=1 right false=0
-  span 54:25-55:4 hits=1 [(foo(a) // end of the group⏎		)]
+  condition 53:10-55:4 @1504-1584 [a && ( // in the group⏎			foo(a) /* in */ ) && (foo(a) // end of the group⏎		)]
+  span 54:25-55:4 @1552-1584 hits=1 [(foo(a) // end of the group⏎		)]
 and line 58 reached=2 left true=1 left false=1
-  span 58:10-58:11 hits=2 [a]
+  condition 58:10-59:15 @1620-1664 [a && foo( // inside the call⏎			a /* x */ )]
+  span 58:10-58:11 @1620-1621 hits=2 [a]
 or line 58 reached=2 left true=1 left false=1
-  span 58:10-59:15 hits=2 [a && foo( // inside the call⏎			a /* x */ )]
+  condition 58:10-60:12 @1620-1695 [a && foo( // inside the call⏎			a /* x */ ) // after the call⏎			|| false]
+  span 58:10-59:15 @1620-1664 hits=2 [a && foo( // inside the call⏎			a /* x */ )]
 and line 58 reached=1 right true=1 right false=0
-  span 58:15-59:15 hits=1 [foo( // inside the call⏎			a /* x */ )]
+  condition 58:10-59:15 @1620-1664 [a && foo( // inside the call⏎			a /* x */ )]
+  span 58:15-59:15 @1625-1664 hits=1 [foo( // inside the call⏎			a /* x */ )]
 or line 58 reached=1 right true=0 right false=1
-  span 60:7-60:12 hits=1 [false]
+  condition 58:10-60:12 @1620-1695 [a && foo( // inside the call⏎			a /* x */ ) // after the call⏎			|| false]
+  span 60:7-60:12 @1690-1695 hits=1 [false]
 and line 63 reached=2 left true=1 left false=1
-  span 63:10-63:11 hits=2 [a]
+  condition 63:10-63:40 @1738-1768 [a && len("a // not a comment")]
+  span 63:10-63:11 @1738-1739 hits=2 [a]
 and line 63 reached=2 left true=1 left false=1
-  span 63:10-63:40 hits=2 [a && len("a // not a comment")]
+  condition 63:10-63:73 @1738-1801 [a && len("a // not a comment") && len('it''s /* not */ either')]
+  span 63:10-63:40 @1738-1768 hits=2 [a && len("a // not a comment")]
 and line 63 reached=2 left true=1 left false=1
-  span 63:10-63:73 hits=2 [a && len("a // not a comment") && len('it''s /* not */ either')]
+  condition 63:10-64:22 @1738-1839 [a && len("a // not a comment") && len('it''s /* not */ either') // but this is⏎			&& foo("#a# // x")]
+  span 63:10-63:73 @1738-1801 hits=2 [a && len("a // not a comment") && len('it''s /* not */ either')]
 and line 63 reached=1 right true=1 right false=0
-  span 63:15-63:40 hits=1 [len("a // not a comment")]
+  condition 63:10-63:40 @1738-1768 [a && len("a // not a comment")]
+  span 63:15-63:40 @1743-1768 hits=1 [len("a // not a comment")]
 and line 63 reached=1 right true=1 right false=0
-  span 63:44-63:73 hits=1 [len('it''s /* not */ either')]
+  condition 63:10-63:73 @1738-1801 [a && len("a // not a comment") && len('it''s /* not */ either')]
+  span 63:44-63:73 @1772-1801 hits=1 [len('it''s /* not */ either')]
 and line 63 reached=1 right true=1 right false=0
-  span 64:7-64:22 hits=1 [foo("#a# // x")]
+  condition 63:10-64:22 @1738-1839 [a && len("a // not a comment") && len('it''s /* not */ either') // but this is⏎			&& foo("#a# // x")]
+  span 64:7-64:22 @1824-1839 hits=1 [foo("#a# // x")]
 and line 67 reached=2 left true=1 left false=1
-  span 67:10-67:11 hits=2 [a]
+  condition 67:10-67:55 @1875-1920 [a && /* it's a quote ( in a comment */ foo(a)]
+  span 67:10-67:11 @1875-1876 hits=2 [a]
 or line 67 reached=2 left true=1 left false=1
-  span 67:10-67:55 hits=2 [a && /* it's a quote ( in a comment */ foo(a)]
+  condition 67:10-68:12 @1875-1949 [a && /* it's a quote ( in a comment */ foo(a) // and " here (⏎			|| n.x.y]
+  span 67:10-67:55 @1875-1920 hits=2 [a && /* it's a quote ( in a comment */ foo(a)]
 and line 67 reached=1 right true=1 right false=0
-  span 67:49-67:55 hits=1 [foo(a)]
+  condition 67:10-67:55 @1875-1920 [a && /* it's a quote ( in a comment */ foo(a)]
+  span 67:49-67:55 @1914-1920 hits=1 [foo(a)]
 or line 67 reached=1 right true=1 right false=0
-  span 68:7-68:12 hits=1 [n.x.y]
+  condition 67:10-68:12 @1875-1949 [a && /* it's a quote ( in a comment */ foo(a) // and " here (⏎			|| n.x.y]
+  span 68:7-68:12 @1944-1949 hits=1 [n.x.y]
 and line 74 reached=2 left true=2 left false=0
-  span 75:4-75:24 hits=2 [!arguments.spec.skip]
+  condition 75:4-76:49 @2350-2439 [!arguments.spec.skip && // Not skipping⏎			foo( suite.slug & "/" & arguments.spec.name )]
+  span 75:4-75:24 @2350-2370 hits=2 [!arguments.spec.skip]
 and line 74 reached=2 left true=2 left false=0
-  span 75:4-76:49 hits=2 [!arguments.spec.skip && // Not skipping⏎			foo( suite.slug & "/" & arguments.spec.name )]
+  condition 75:4-77:64 @2350-2530 [!arguments.spec.skip && // Not skipping⏎			foo( suite.slug & "/" & arguments.spec.name ) && // Is the spec focused⏎			arguments.runner.canRunLabel( suite, arguments.testResults )]
+  span 75:4-76:49 @2350-2439 hits=2 [!arguments.spec.skip && // Not skipping⏎			foo( suite.slug & "/" & arguments.spec.name )]
 and line 74 reached=2 left true=2 left false=0
-  span 75:4-77:64 hits=2 [!arguments.spec.skip && // Not skipping⏎			foo( suite.slug & "/" & arguments.spec.name ) && // Is the spec focused⏎			arguments.runner.canRunLabel( suite, arguments.testResults )]
+  condition 75:4-78:72 @2350-2631 [!arguments.spec.skip && // Not skipping⏎			foo( suite.slug & "/" & arguments.spec.name ) && // Is the spec focused⏎			arguments.runner.canRunLabel( suite, arguments.testResults ) && // In label or no labels⏎			arguments.runner.canRunSpec( arguments.spec, arguments.testResults )]
+  span 75:4-77:64 @2350-2530 hits=2 [!arguments.spec.skip && // Not skipping⏎			foo( suite.slug & "/" & arguments.spec.name ) && // Is the spec focused⏎			arguments.runner.canRunLabel( suite, arguments.testResults )]
 and line 74 reached=2 right true=2 right false=0
-  span 76:4-76:49 hits=2 [foo( suite.slug & "/" & arguments.spec.name )]
+  condition 75:4-76:49 @2350-2439 [!arguments.spec.skip && // Not skipping⏎			foo( suite.slug & "/" & arguments.spec.name )]
+  span 76:4-76:49 @2394-2439 hits=2 [foo( suite.slug & "/" & arguments.spec.name )]
 and line 74 reached=2 right true=2 right false=0
-  span 77:4-77:64 hits=2 [arguments.runner.canRunLabel( suite, arguments.testResults )]
+  condition 75:4-77:64 @2350-2530 [!arguments.spec.skip && // Not skipping⏎			foo( suite.slug & "/" & arguments.spec.name ) && // Is the spec focused⏎			arguments.runner.canRunLabel( suite, arguments.testResults )]
+  span 77:4-77:64 @2470-2530 hits=2 [arguments.runner.canRunLabel( suite, arguments.testResults )]
 and line 74 reached=2 right true=2 right false=0
-  span 78:4-78:72 hits=2 [arguments.runner.canRunSpec( arguments.spec, arguments.testResults )]
+  condition 75:4-78:72 @2350-2631 [!arguments.spec.skip && // Not skipping⏎			foo( suite.slug & "/" & arguments.spec.name ) && // Is the spec focused⏎			arguments.runner.canRunLabel( suite, arguments.testResults ) && // In label or no labels⏎			arguments.runner.canRunSpec( arguments.spec, arguments.testResults )]
+  span 78:4-78:72 @2563-2631 hits=2 [arguments.runner.canRunSpec( arguments.spec, arguments.testResults )]
+statement if line 14 condition 15:4-18:15 @667-788 [!a && // Not skipping⏎			foo( a & "/" & a ) && // Is it focused⏎			foo( a ) && // In label or no labels⏎			foo( a, a )]
+statement if line 74 condition 75:4-78:72 @2350-2631 [!arguments.spec.skip && // Not skipping⏎			foo( suite.slug & "/" & arguments.spec.name ) && // Is the spec focused⏎			arguments.runner.canRunLabel( suite, arguments.testResults ) && // In label or no labels⏎			arguments.runner.canRunSpec( arguments.spec, arguments.testResults )]
+offsets: 52 spans and 52 conditions, every one the same text by offsets and by line and column
 statements not measured: 0
 spans: 52, every one a complete expression
 == src/Crlf.cfc
 ternary line 2 reached=2 then=1 else=1
 ternary line 4 reached=2 then=1 else=1
 and line 9 reached=2 left true=1 left false=1
-  span 9:29-9:30 hits=2 [a]
+  condition 9:29-10:7 @158-167 [a⏎		&& b]
+  span 9:29-9:30 @158-159 hits=2 [a]
 and line 9 reached=1 right true=1 right false=0
-  span 10:6-10:7 hits=1 [b]
+  condition 9:29-10:7 @158-167 [a⏎		&& b]
+  span 10:6-10:7 @166-167 hits=1 [b]
+offsets: 2 spans and 2 conditions, every one the same text by offsets and by line and column
 statements not measured: 0
 spans: 2, every one a complete expression
 == src/DoWhile.cfc
 and line 5 reached=4 left true=3 left false=1
-  span 7:18-7:23 hits=4 [i < 3]
+  condition 7:18-7:28 @238-248 [i < 3 && a]
+  span 7:18-7:23 @238-243 hits=4 [i < 3]
 and line 5 reached=3 right true=2 right false=1
-  span 7:27-7:28 hits=3 [a]
+  condition 7:18-7:28 @238-248 [i < 3 && a]
+  span 7:27-7:28 @247-248 hits=3 [a]
 and line 12 reached=5 left true=4 left false=1
-  span 12:16-12:21 hits=5 [i < 3]
+  condition 12:16-12:26 @330-340 [i < 3 && a]
+  span 12:16-12:21 @330-335 hits=5 [i < 3]
 and line 12 reached=4 right true=3 right false=1
-  span 12:25-12:26 hits=4 [a]
+  condition 12:16-12:26 @330-340 [i < 3 && a]
+  span 12:25-12:26 @339-340 hits=4 [a]
+statement loop line 6 condition 7:18-7:28 @238-248 [i < 3 && a]
+statement loop line 12 condition 12:16-12:26 @330-340 [i < 3 && a]
+offsets: 4 spans and 6 conditions, every one the same text by offsets and by line and column
 statements not measured: 0
 spans: 4, every one a complete expression
 == src/Elvis.cfc
 ternary line 7 reached=7 then=5 else=2
 ternary line 7 reached=2 then=2 else=0
 elvis line 7 reached=7 left=5 right=2
-  span 7:37-7:63 hits=7 [mb(a ? arguments : {b: c})]
-  span 7:67-7:78 hits=2 [(a ? 1 : 2)]
+  condition 7:37-7:78 @541-582 [mb(a ? arguments : {b: c}) ?: (a ? 1 : 2)]
+  span 7:37-7:63 @541-567 hits=7 [mb(a ? arguments : {b: c})]
+  span 7:67-7:78 @571-582 hits=2 arm=right [(a ? 1 : 2)]
 elvis line 8 reached=7 left=7 right=0
-  span 8:37-8:47 hits=7 [id(b ?: a)]
-  span 8:51-8:54 hits=0 ["d"]
+  condition 8:37-8:54 @632-649 [id(b ?: a) ?: "d"]
+  span 8:37-8:47 @632-642 hits=7 [id(b ?: a)]
+  span 8:51-8:54 @646-649 hits=0 arm=right ["d"]
 elvis line 8 reached=7 left=4 right=3
-  span 8:40-8:41 hits=7 [b]
-  span 8:45-8:46 hits=3 [a]
+  condition 8:40-8:46 @635-641 [b ?: a]
+  span 8:40-8:41 @635-636 hits=7 [b]
+  span 8:45-8:46 @640-641 hits=3 arm=right [a]
 ternary line 10 reached=7 then=5 else=2
 elvis line 10 reached=7 left=0 right=7
-  span 10:49-10:72 hits=7 [s[mb(arguments) ?: "k"]]
-  span 10:76-10:87 hits=7 [(a ? 1 : 2)]
+  condition 10:49-10:87 @778-816 [s[mb(arguments) ?: "k"] ?: (a ? 1 : 2)]
+  span 10:49-10:72 @778-801 hits=7 [s[mb(arguments) ?: "k"]]
+  span 10:76-10:87 @805-816 hits=7 arm=right [(a ? 1 : 2)]
 elvis line 10 reached=7 left=4 right=3
-  span 10:51-10:64 hits=7 [mb(arguments)]
-  span 10:68-10:71 hits=3 ["k"]
+  condition 10:51-10:71 @780-800 [mb(arguments) ?: "k"]
+  span 10:51-10:64 @780-793 hits=7 [mb(arguments)]
+  span 10:68-10:71 @797-800 hits=3 arm=right ["k"]
 ternary line 11 reached=7 then=5 else=2
 ternary line 11 reached=2 then=0 else=2
 elvis line 11 reached=7 left=5 right=2
-  span 11:53-11:69 hits=7 [s[a ? "x" : "y"]]
-  span 11:73-11:89 hits=2 [(a && a ? 1 : 2)]
+  condition 11:53-11:89 @882-918 [s[a ? "x" : "y"] ?: (a && a ? 1 : 2)]
+  span 11:53-11:69 @882-898 hits=7 [s[a ? "x" : "y"]]
+  span 11:73-11:89 @902-918 hits=2 arm=right [(a && a ? 1 : 2)]
 and line 11 reached=2 left true=0 left false=2
-  span 11:74-11:75 hits=2 [a]
+  condition 11:74-11:80 @903-909 [a && a]
+  span 11:74-11:75 @903-904 hits=2 [a]
 and line 11 reached=0 right true=0 right false=0
-  span 11:79-11:80 hits=0 [a]
+  condition 11:74-11:80 @903-909 [a && a]
+  span 11:79-11:80 @908-909 hits=0 [a]
 ternary line 13 reached=7 then=5 else=2
 elvis line 13 reached=7 left=4 right=3
-  span 13:38-13:51 hits=7 [mb(arguments)]
-  span 13:55-13:58 hits=3 ["d"]
+  condition 13:38-13:58 @1091-1111 [mb(arguments) ?: "d"]
+  span 13:38-13:51 @1091-1104 hits=7 [mb(arguments)]
+  span 13:55-13:58 @1108-1111 hits=3 arm=right ["d"]
 elvis line 14 reached=7 left=4 right=3
-  span 14:38-14:51 hits=7 [mb(arguments)]
-  span 14:55-14:58 hits=3 ["d"]
+  condition 14:38-14:58 @1177-1197 [mb(arguments) ?: "d"]
+  span 14:38-14:51 @1177-1190 hits=7 [mb(arguments)]
+  span 14:55-14:58 @1194-1197 hits=3 arm=right ["d"]
 and line 14 reached=7 left true=5 left false=2
-  span 14:63-14:64 hits=7 [a]
+  condition 14:63-14:69 @1202-1208 [a && a]
+  span 14:63-14:64 @1202-1203 hits=7 [a]
 and line 14 reached=5 right true=5 right false=0
-  span 14:68-14:69 hits=5 [a]
+  condition 14:63-14:69 @1202-1208 [a && a]
+  span 14:68-14:69 @1207-1208 hits=5 [a]
 elvis line 14 reached=7 left=4 right=3
-  span 14:74-14:75 hits=7 [b]
-  span 14:79-14:82 hits=3 ["e"]
+  condition 14:74-14:82 @1213-1221 [b ?: "e"]
+  span 14:74-14:75 @1213-1214 hits=7 [b]
+  span 14:79-14:82 @1218-1221 hits=3 arm=right ["e"]
 elvis line 15 reached=7 left=4 right=3
-  span 15:42-15:55 hits=7 [mb(arguments)]
-  span 15:59-15:62 hits=3 ["d"]
+  condition 15:42-15:62 @1277-1297 [mb(arguments) ?: "d"]
+  span 15:42-15:55 @1277-1290 hits=7 [mb(arguments)]
+  span 15:59-15:62 @1294-1297 hits=3 arm=right ["d"]
 elvis line 16 reached=7 left=4 right=3
-  span 16:33-16:46 hits=7 [mb(arguments)]
-  span 16:50-16:55 hits=3 [false]
+  condition 16:33-16:55 @1363-1385 [mb(arguments) ?: false]
+  span 16:33-16:46 @1363-1376 hits=7 [mb(arguments)]
+  span 16:50-16:55 @1380-1385 hits=3 arm=right [false]
 ternary line 17 reached=3 then=2 else=1
 elvis line 17 reached=7 left=4 right=3
-  span 17:37-17:50 hits=7 [mb(arguments)]
-  span 17:54-17:75 hits=3 [(id() ?: (a ? 1 : 2))]
+  condition 17:37-17:75 @1449-1487 [mb(arguments) ?: (id() ?: (a ? 1 : 2))]
+  span 17:37-17:50 @1449-1462 hits=7 [mb(arguments)]
+  span 17:54-17:75 @1466-1487 hits=3 arm=right [(id() ?: (a ? 1 : 2))]
 elvis line 17 reached=3 left=0 right=3
-  span 17:55-17:59 hits=3 [id()]
-  span 17:63-17:74 hits=3 [(a ? 1 : 2)]
+  condition 17:55-17:74 @1467-1486 [id() ?: (a ? 1 : 2)]
+  span 17:55-17:59 @1467-1471 hits=3 [id()]
+  span 17:63-17:74 @1475-1486 hits=3 arm=right [(a ? 1 : 2)]
+statement if line 4 condition 4:26-4:35 @280-289 [isNull(x)]
+statement if line 6 condition 6:26-6:49 @462-485 [structKeyExists(s, "b")]
+statement if line 16 condition 16:33-16:55 @1363-1385 [mb(arguments) ?: false]
+offsets: 30 spans and 20 conditions, every one the same text by offsets and by line and column
 statements not measured: 0
 spans: 30, every one a complete expression
 == src/ElvisStatic.cfc
+offsets: 0 spans and 0 conditions, every one the same text by offsets and by line and column
 spans: 0, every one a complete expression
 == src/ElvisStaticUse.cfc
 ternary line 2 reached=3 then=2 else=1
 elvis line 2 reached=3 left=3 right=0
-  span 2:31-2:53 hits=3 [fixture.ElvisStatic::s]
-  span 2:57-2:60 hits=0 ["d"]
+  condition 2:31-2:60 @42-71 [fixture.ElvisStatic::s ?: "d"]
+  span 2:31-2:53 @42-64 hits=3 [fixture.ElvisStatic::s]
+  span 2:57-2:60 @68-71 hits=0 arm=right ["d"]
+offsets: 2 spans and 1 conditions, every one the same text by offsets and by line and column
 statements not measured: 0
 spans: 2, every one a complete expression
 == src/ElvisThrow.cfc
 elvis line 5 reached=7 left=1 right=6
-  span 5:34-5:39 hits=7 [lv(m)]
-  span 5:43-5:46 hits=6 ["d"]
+  condition 5:34-5:46 @434-446 [lv(m) ?: "d"]
+  span 5:34-5:39 @434-439 hits=7 [lv(m)]
+  span 5:43-5:46 @443-446 hits=6 arm=right ["d"]
 elvis line 6 reached=7 left=1 right=6
-  span 6:34-6:39 hits=7 [lv(m)]
-  span 6:43-6:57 hits=6 [(lv(n) ?: "d")]
+  condition 6:34-6:57 @493-516 [lv(m) ?: (lv(n) ?: "d")]
+  span 6:34-6:39 @493-498 hits=7 [lv(m)]
+  span 6:43-6:57 @502-516 hits=6 arm=right [(lv(n) ?: "d")]
 elvis line 6 reached=6 left=2 right=4
-  span 6:44-6:49 hits=6 [lv(n)]
-  span 6:53-6:56 hits=4 ["d"]
+  condition 6:44-6:56 @503-515 [lv(n) ?: "d"]
+  span 6:44-6:49 @503-508 hits=6 [lv(n)]
+  span 6:53-6:56 @512-515 hits=4 arm=right ["d"]
 elvis line 7 reached=7 left=1 right=6
-  span 7:35-7:40 hits=7 [lv(m)]
-  span 7:44-7:47 hits=6 ["d"]
+  condition 7:35-7:47 @564-576 [lv(m) ?: "d"]
+  span 7:35-7:40 @564-569 hits=7 [lv(m)]
+  span 7:44-7:47 @573-576 hits=6 arm=right ["d"]
 elvis line 7 reached=7 left=3 right=4
-  span 7:52-7:57 hits=7 [lv(n)]
-  span 7:61-7:64 hits=4 ["e"]
+  condition 7:52-7:64 @581-593 [lv(n) ?: "e"]
+  span 7:52-7:57 @581-586 hits=7 [lv(n)]
+  span 7:61-7:64 @590-593 hits=4 arm=right ["e"]
 elvis line 19 reached=7 left=1 right=6
-  span 19:20-19:25 hits=7 [lv(m)]
-  span 19:29-19:32 hits=6 ["d"]
+  condition 19:20-19:32 @834-846 [lv(m) ?: "d"]
+  span 19:20-19:25 @834-839 hits=7 [lv(m)]
+  span 19:29-19:32 @843-846 hits=6 arm=right ["d"]
 elvis line 32 reached=7 left=5 right=2
-  span 32:17-32:18 hits=7 [x]
-  span 32:22-32:25 hits=2 ["d"]
+  condition 32:17-32:25 @1131-1139 [x ?: "d"]
+  span 32:17-32:18 @1131-1132 hits=7 [x]
+  span 32:22-32:25 @1136-1139 hits=2 arm=right ["d"]
 elvis line 35 reached=7 left=1 right=6
-  span 35:30-35:35 hits=7 [lv(m)]
-  span 35:39-35:44 hits=6 [false]
+  condition 35:30-35:44 @1194-1208 [lv(m) ?: false]
+  span 35:30-35:35 @1194-1199 hits=7 [lv(m)]
+  span 35:39-35:44 @1203-1208 hits=6 arm=right [false]
+statement if line 4 condition 4:26-4:38 @324-336 [m == "throw"]
+statement if line 4 condition 4:71-4:83 @369-381 [m == "value"]
+statement if line 35 condition 35:30-35:44 @1194-1208 [lv(m) ?: false]
+offsets: 16 spans and 11 conditions, every one the same text by offsets and by line and column
 statements not measured: 2
   line 11: 1 jumps expected, 2 found
   line 40: 1 jumps expected, 2 found
 spans: 16, every one a complete expression
 == src/ElvisThrowStatic.cfc
+statement if line 2 condition 2:40-2:52 @51-63 [m == "throw"]
+statement if line 2 condition 2:85-2:97 @96-108 [m == "value"]
+offsets: 0 spans and 2 conditions, every one the same text by offsets and by line and column
 spans: 0, every one a complete expression
 == src/ElvisThrowStaticUse.cfc
 elvis line 2 reached=7 left=1 right=6
-  span 2:30-2:61 hits=7 [fixture.ElvisThrowStatic::lv(m)]
-  span 2:65-2:68 hits=6 ["d"]
+  condition 2:30-2:68 @41-79 [fixture.ElvisThrowStatic::lv(m) ?: "d"]
+  span 2:30-2:61 @41-72 hits=7 [fixture.ElvisThrowStatic::lv(m)]
+  span 2:65-2:68 @76-79 hits=6 arm=right ["d"]
 elvis line 5 reached=2 left=0 right=2
-  span 5:35-5:51 hits=2 [arguments.k::f()]
-  span 5:55-5:56 hits=2 [a]
+  condition 5:35-5:56 @364-385 [arguments.k::f() ?: a]
+  span 5:35-5:51 @364-380 hits=2 [arguments.k::f()]
+  span 5:55-5:56 @384-385 hits=2 arm=right [a]
+offsets: 4 spans and 2 conditions, every one the same text by offsets and by line and column
 statements not measured: 0
 spans: 4, every one a complete expression
 == src/Empty.cfc
+offsets: 0 spans and 0 conditions, every one the same text by offsets and by line and column
 spans: 0, every one a complete expression
 == src/Fin.cfc
 ternary line 20 reached=4 then=2 else=2
 ternary line 39 reached=2 then=1 else=1
+statement if line 54 condition 54:30-54:34 @1051-1055 [boom]
+offsets: 0 spans and 1 conditions, every one the same text by offsets and by line and column
 statements not measured: 4
   line 8: 1 jumps expected, 2 found
   line 15: 1 jumps expected, 2 found
@@ -408,68 +589,96 @@ spans: 0, every one a complete expression
 == src/Hard.cfc
 ternary line 5 reached=4 then=2 else=2
 and line 7 reached=4 left true=2 left false=2
-  span 7:30-7:31 hits=4 [a]
+  condition 7:30-7:36 @204-210 [a && b]
+  span 7:30-7:31 @204-205 hits=4 [a]
 and line 7 reached=2 right true=1 right false=1
-  span 7:35-7:36 hits=2 [b]
+  condition 7:30-7:36 @204-210 [a && b]
+  span 7:35-7:36 @209-210 hits=2 [b]
 or line 8 reached=4 left true=2 left false=2
-  span 8:33-8:34 hits=4 [a]
+  condition 8:33-8:44 @270-281 [a || b && c]
+  span 8:33-8:34 @270-271 hits=4 [a]
 and line 8 reached=2 left true=1 left false=1
-  span 8:38-8:39 hits=2 [b]
+  condition 8:38-8:44 @275-281 [b && c]
+  span 8:38-8:39 @275-276 hits=2 [b]
 or line 8 reached=2 right true=1 right false=1
-  span 8:38-8:44 hits=2 [b && c]
+  condition 8:33-8:44 @270-281 [a || b && c]
+  span 8:38-8:44 @275-281 hits=2 [b && c]
 and line 8 reached=1 right true=1 right false=0
-  span 8:43-8:44 hits=1 [c]
+  condition 8:38-8:44 @275-281 [b && c]
+  span 8:43-8:44 @280-281 hits=1 [c]
 ternary line 9 reached=4 then=2 else=2
 ternary line 10 reached=4 then=2 else=2
 and line 12 reached=5 left true=2 left false=3
-  span 12:33-12:34 hits=5 [a]
+  condition 12:33-12:39 @571-577 [a && b]
+  span 12:33-12:34 @571-572 hits=5 [a]
 and line 12 reached=2 right true=1 right false=1
-  span 12:38-12:39 hits=2 [b]
+  condition 12:33-12:39 @571-577 [a && b]
+  span 12:38-12:39 @576-577 hits=2 [b]
 elvis line 13 reached=4 left=4 right=0
-  span 13:34-13:35 hits=4 [a]
-  span 13:39-13:49 hits=0 [(b ?: "e")]
+  condition 13:34-13:49 @639-654 [a ?: (b ?: "e")]
+  span 13:34-13:35 @639-640 hits=4 [a]
+  span 13:39-13:49 @644-654 hits=0 arm=right [(b ?: "e")]
 elvis line 13 reached=0 left=0 right=0
-  span 13:40-13:41 hits=0 [b]
-  span 13:45-13:48 hits=0 ["e"]
+  condition 13:40-13:48 @645-653 [b ?: "e"]
+  span 13:40-13:41 @645-646 hits=0 [b]
+  span 13:45-13:48 @650-653 hits=0 arm=right ["e"]
 ternary line 14 reached=4 then=2 else=2
 ternary line 14 reached=4 then=1 else=3
 and line 14 reached=4 left true=2 left false=2
-  span 14:55-14:56 hits=4 [a]
+  condition 14:55-14:61 @722-728 [a && b]
+  span 14:55-14:56 @722-723 hits=4 [a]
 and line 14 reached=2 right true=1 right false=1
-  span 14:60-14:61 hits=2 [b]
+  condition 14:55-14:61 @722-728 [a && b]
+  span 14:60-14:61 @727-728 hits=2 [b]
 ternary line 15 reached=4 then=2 else=2
 ternary line 15 reached=4 then=2 else=2
 ternary line 16 reached=4 then=2 else=2
 ternary line 16 reached=4 then=2 else=2
 and line 22 reached=4 left true=2 left false=2
-  span 22:33-22:41 hits=4 [(a == b)]
+  condition 22:33-22:61 @1253-1281 [(a == b) && (a > 0 || b < 0)]
+  span 22:33-22:41 @1253-1261 hits=4 [(a == b)]
 and line 22 reached=2 right true=1 right false=1
-  span 22:45-22:61 hits=2 [(a > 0 || b < 0)]
+  condition 22:33-22:61 @1253-1281 [(a == b) && (a > 0 || b < 0)]
+  span 22:45-22:61 @1265-1281 hits=2 [(a > 0 || b < 0)]
 or line 22 reached=2 left true=1 left false=1
-  span 22:46-22:51 hits=2 [a > 0]
+  condition 22:46-22:60 @1266-1280 [a > 0 || b < 0]
+  span 22:46-22:51 @1266-1271 hits=2 [a > 0]
 or line 22 reached=1 right true=0 right false=1
-  span 22:55-22:60 hits=1 [b < 0]
+  condition 22:46-22:60 @1266-1280 [a > 0 || b < 0]
+  span 22:55-22:60 @1275-1280 hits=1 [b < 0]
 ternary line 23 reached=1 then=0 else=1
+statement if line 7 condition 7:30-7:36 @204-210 [a && b]
+statement if line 8 condition 8:33-8:44 @270-281 [a || b && c]
+statement loop line 11 condition 11:50-11:65 @493-508 [i < n && s < 10]
+statement loop line 12 condition 12:33-12:39 @571-577 [a && b]
+statement switch line 18 condition 18:31-18:32 @1004-1005 [a]
+offsets: 18 spans and 21 conditions, every one the same text by offsets and by line and column
 statements not measured: 2
   line 6: 3 jumps expected, 2 found
   line 24: 3 jumps expected, 2 found
 spans: 18, every one a complete expression
 == src/Hollow.cfc
+offsets: 0 spans and 0 conditions, every one the same text by offsets and by line and column
 spans: 0, every one a complete expression
 == src/Idle.cfc
 ternary line 5 reached=0 then=0 else=0
 and line 7 reached=0 left true=0 left false=0
-  span 7:16-7:17 hits=0 [a]
+  condition 7:16-7:22 @195-201 [a && b]
+  span 7:16-7:17 @195-196 hits=0 [a]
 and line 7 reached=0 right true=0 right false=0
-  span 7:21-7:22 hits=0 [b]
+  condition 7:16-7:22 @195-201 [a && b]
+  span 7:21-7:22 @200-201 hits=0 [b]
+statement if line 4 condition 4:13-4:14 @135-136 [a]
+offsets: 2 spans and 3 conditions, every one the same text by offsets and by line and column
 statements not measured: 0
 spans: 2, every one a complete expression
 == src/Iface.cfc
+offsets: 0 spans and 0 conditions, every one the same text by offsets and by line and column
 spans: 0, every one a complete expression
 == src/Lit.cfc
 ternary line 2 reached=2 then=0 else=2
 elvis line 4 reached=2 left=2 right=0
-  span 4:29-4:30 hits=2 [a]
+  span 4:29-4:30 @136-137 hits=2 [a]
 ternary line 5 reached=2 then=1 else=1
 ternary line 6 reached=2 then=1 else=1
 ternary line 8 reached=2 then=0 else=2
@@ -477,147 +686,245 @@ ternary line 9 reached=2 then=1 else=1
 ternary line 10 reached=2 then=1 else=1
 ternary line 11 reached=2 then=1 else=1
 and line 11 reached=2 left true=1 left false=1
-  span 11:30-11:48 hits=2 [(a ? true : false)]
+  condition 11:30-11:53 @473-496 [(a ? true : false) && a]
+  span 11:30-11:48 @473-491 hits=2 [(a ? true : false)]
 and line 11 reached=1 right true=1 right false=0
-  span 11:52-11:53 hits=1 [a]
+  condition 11:30-11:53 @473-496 [(a ? true : false) && a]
+  span 11:52-11:53 @495-496 hits=1 [a]
 ternary line 12 reached=2 then=1 else=1
 ternary line 13 reached=2 then=1 else=1
 ternary line 14 reached=2 then=2 else=0
 elvis line 15 reached=1 left=1 right=0
-  span 15:30-15:31 hits=1 [a]
-  span 15:35-15:36 hits=0 [0]
+  condition 15:30-15:36 @710-716 [a ?: 0]
+  span 15:30-15:31 @710-711 hits=1 [a]
+  span 15:35-15:36 @715-716 hits=0 arm=right [0]
 elvis line 16 reached=1 left=1 right=0
-  span 16:30-16:31 hits=1 [a]
-  span 16:35-16:37 hits=0 [""]
+  condition 16:30-16:37 @749-756 [a ?: ""]
+  span 16:30-16:31 @749-750 hits=1 [a]
+  span 16:35-16:37 @754-756 hits=0 arm=right [""]
 elvis line 17 reached=1 left=1 right=0
-  span 17:30-17:31 hits=1 [a]
-  span 17:35-17:37 hits=0 [[]]
+  condition 17:30-17:37 @789-796 [a ?: []]
+  span 17:30-17:31 @789-790 hits=1 [a]
+  span 17:35-17:37 @794-796 hits=0 arm=right [[]]
 elvis line 18 reached=1 left=1 right=0
-  span 18:30-18:31 hits=1 [a]
-  span 18:35-18:40 hits=0 [now()]
+  condition 18:30-18:40 @829-839 [a ?: now()]
+  span 18:30-18:31 @829-830 hits=1 [a]
+  span 18:35-18:40 @834-839 hits=0 arm=right [now()]
 elvis line 19 reached=1 left=1 right=0
-  span 19:30-19:31 hits=1 [a]
-  span 19:35-19:39 hits=0 [true]
+  condition 19:30-19:39 @872-881 [a ?: true]
+  span 19:30-19:31 @872-873 hits=1 [a]
+  span 19:35-19:39 @877-881 hits=0 arm=right [true]
+statement if line 13 condition 13:27-13:43 @586-602 [a ? true : false]
+offsets: 13 spans and 8 conditions, every one the same text by offsets and by line and column
 statements not measured: 1
   line 7: 1 jumps expected, 2 found
 spans: 13, every one a complete expression
 == src/Multi.cfc
 ternary line 3 reached=2 then=1 else=1
 and line 9 reached=2 left true=2 left false=0
-  span 10:13-10:14 hits=2 [a]
+  condition 10:13-10:19 @170-176 [a && b]
+  span 10:13-10:14 @170-171 hits=2 [a]
 and line 9 reached=2 right true=1 right false=1
-  span 10:18-10:19 hits=2 [b]
+  condition 10:13-10:19 @170-176 [a && b]
+  span 10:18-10:19 @175-176 hits=2 [b]
 or line 9 reached=2 left true=2 left false=0
-  span 11:13-11:14 hits=2 [a]
+  condition 11:13-11:19 @190-196 [a || b]
+  span 11:13-11:14 @190-191 hits=2 [a]
 or line 9 reached=0 right true=0 right false=0
-  span 11:18-11:19 hits=0 [b]
+  condition 11:13-11:19 @190-196 [a || b]
+  span 11:18-11:19 @195-196 hits=0 [b]
 and line 14 reached=2 left true=1 left false=1
-  span 14:33-14:34 hits=2 [x]
+  condition 14:33-14:39 @246-252 [x && y]
+  span 14:33-14:34 @246-247 hits=2 [x]
 and line 14 reached=1 right true=1 right false=0
-  span 14:38-14:39 hits=1 [y]
+  condition 14:33-14:39 @246-252 [x && y]
+  span 14:38-14:39 @251-252 hits=1 [y]
 ternary line 19 reached=2 then=1 else=1
 and line 19 reached=3 left true=2 left false=1
-  span 20:13-20:19 hits=3 [a == 2]
+  condition 20:13-21:31 @486-526 [a == 2 &&⏎            (b ? true : false)]
+  span 20:13-20:19 @486-492 hits=3 [a == 2]
 and line 19 reached=2 right true=1 right false=1
-  span 21:13-21:31 hits=2 [(b ? true : false)]
+  condition 20:13-21:31 @486-526 [a == 2 &&⏎            (b ? true : false)]
+  span 21:13-21:31 @508-526 hits=2 [(b ? true : false)]
 or line 29 reached=3 left true=1 left false=2
-  span 29:16-29:24 hits=3 [(a == 1)]
+  condition 29:16-32:10 @771-848 [(a == 1) || (⏎            // is b set?⏎            b == 2 && a == 3⏎        )]
+  span 29:16-29:24 @771-779 hits=3 [(a == 1)]
 or line 29 reached=2 right true=0 right false=2
-  span 29:28-32:10 hits=2 [(⏎            // is b set?⏎            b == 2 && a == 3⏎        )]
+  condition 29:16-32:10 @771-848 [(a == 1) || (⏎            // is b set?⏎            b == 2 && a == 3⏎        )]
+  span 29:28-32:10 @783-848 hits=2 [(⏎            // is b set?⏎            b == 2 && a == 3⏎        )]
 and line 29 reached=2 left true=1 left false=1
-  span 31:13-31:19 hits=2 [b == 2]
+  condition 31:13-31:29 @822-838 [b == 2 && a == 3]
+  span 31:13-31:19 @822-828 hits=2 [b == 2]
 and line 29 reached=1 right true=0 right false=1
-  span 31:23-31:29 hits=1 [a == 3]
+  condition 31:13-31:29 @822-838 [b == 2 && a == 3]
+  span 31:23-31:29 @832-838 hits=1 [a == 3]
 or line 35 reached=3 left true=1 left false=2
-  span 35:16-35:22 hits=3 [a == 1]
+  condition 35:16-38:10 @895-957 [a == 1 || (⏎            // it's b⏎            b == 2⏎        )]
+  span 35:16-35:22 @895-901 hits=3 [a == 1]
 or line 35 reached=2 right true=1 right false=1
-  span 35:26-38:10 hits=2 [(⏎            // it's b⏎            b == 2⏎        )]
+  condition 35:16-38:10 @895-957 [a == 1 || (⏎            // it's b⏎            b == 2⏎        )]
+  span 35:26-38:10 @905-957 hits=2 [(⏎            // it's b⏎            b == 2⏎        )]
+statement if line 17 condition 17:13-17:19 @422-428 [a == 1]
+statement if line 19 condition 20:13-21:31 @486-526 [a == 2 &&⏎            (b ? true : false)]
+offsets: 14 spans and 16 conditions, every one the same text by offsets and by line and column
 statements not measured: 0
 spans: 14, every one a complete expression
 == src/Odd.cfc
 and line 3 reached=3 left true=3 left false=0
-  span 3:29-3:35 hits=3 [s.name]
+  condition 3:29-3:44 @188-203 [s.name && a.k.y]
+  span 3:29-3:35 @188-194 hits=3 [s.name]
 and line 3 reached=0 right true=0 right false=0
-  span 3:39-3:44 hits=0 [a.k.y]
+  condition 3:29-3:44 @188-203 [s.name && a.k.y]
+  span 3:39-3:44 @198-203 hits=0 [a.k.y]
 ternary line 4 reached=3 then=3 else=0
 or line 5 reached=2 left true=1 left false=1
-  span 5:29-5:31 hits=2 [!a]
+  condition 5:29-5:41 @292-304 [!a || s.f(a)]
+  span 5:29-5:31 @292-294 hits=2 [!a]
 or line 5 reached=1 right true=1 right false=0
-  span 5:35-5:41 hits=1 [s.f(a)]
+  condition 5:29-5:41 @292-304 [!a || s.f(a)]
+  span 5:35-5:41 @298-304 hits=1 [s.f(a)]
 ternary line 6 reached=2 then=1 else=1
 elvis line 7 reached=3 left=0 right=3
-  span 7:29-7:33 hits=3 [s?.x]
-  span 7:37-7:40 hits=3 [a.y]
+  condition 7:29-7:40 @387-398 [s?.x ?: a.y]
+  span 7:29-7:33 @387-391 hits=3 [s?.x]
+  span 7:37-7:40 @395-398 hits=3 arm=right [a.y]
 ternary line 8 reached=2 then=1 else=1
 ternary line 9 reached=2 then=1 else=1
 and line 10 reached=2 left true=1 left false=1
-  span 10:29-10:30 hits=2 [a]
+  condition 10:29-10:50 @549-570 [a && s.f(s.g(1), "(")]
+  span 10:29-10:30 @549-550 hits=2 [a]
 and line 10 reached=1 right true=1 right false=0
-  span 10:34-10:50 hits=1 [s.f(s.g(1), "(")]
+  condition 10:29-10:50 @549-570 [a && s.f(s.g(1), "(")]
+  span 10:34-10:50 @554-570 hits=1 [s.f(s.g(1), "(")]
 ternary line 12 reached=2 then=1 else=1
 elvis line 18 reached=3 left=3 right=0
-  span 18:30-18:35 hits=3 [s.a.k]
-  span 18:39-18:44 hits=0 [a.f()]
+  condition 18:30-18:44 @678-692 [s.a.k ?: a.f()]
+  span 18:30-18:35 @678-683 hits=3 [s.a.k]
+  span 18:39-18:44 @687-692 hits=0 arm=right [a.f()]
 ternary line 19 reached=2 then=1 else=1
 ternary line 20 reached=2 then=2 else=0
 and line 20 reached=2 left true=2 left false=0
-  span 20:30-20:40 hits=2 [(a || s.k)]
+  condition 20:30-20:60 @784-814 [(a || s.k) && (s.name ? 1 : 2)]
+  span 20:30-20:40 @784-794 hits=2 [(a || s.k)]
 or line 20 reached=2 left true=1 left false=1
-  span 20:31-20:32 hits=2 [a]
+  condition 20:31-20:39 @785-793 [a || s.k]
+  span 20:31-20:32 @785-786 hits=2 [a]
 or line 20 reached=1 right true=1 right false=0
-  span 20:36-20:39 hits=1 [s.k]
+  condition 20:31-20:39 @785-793 [a || s.k]
+  span 20:36-20:39 @790-793 hits=1 [s.k]
 and line 20 reached=2 right true=2 right false=0
-  span 20:44-20:60 hits=2 [(s.name ? 1 : 2)]
+  condition 20:30-20:60 @784-814 [(a || s.k) && (s.name ? 1 : 2)]
+  span 20:44-20:60 @798-814 hits=2 [(s.name ? 1 : 2)]
 ternary line 21 reached=2 then=1 else=1
+offsets: 14 spans and 12 conditions, every one the same text by offsets and by line and column
 statements not measured: 0
 spans: 14, every one a complete expression
 == src/One.cfc
+offsets: 0 spans and 0 conditions, every one the same text by offsets and by line and column
 spans: 0, every one a complete expression
 == src/OneLine.cfc
 and line 4 reached=2 left true=1 left false=1
-  span 4:14-4:15 hits=2 [a]
+  condition 4:14-4:21 @192-199 [a && !a]
+  span 4:14-4:15 @192-193 hits=2 [a]
 and line 4 reached=1 right true=0 right false=1
-  span 4:19-4:21 hits=1 [!a]
+  condition 4:14-4:21 @192-199 [a && !a]
+  span 4:19-4:21 @197-199 hits=1 [!a]
 or line 9 reached=2 left true=1 left false=1
-  span 9:14-9:15 hits=2 [a]
+  condition 9:14-9:21 @283-290 [a || !a]
+  span 9:14-9:15 @283-284 hits=2 [a]
 or line 9 reached=1 right true=1 right false=0
-  span 9:19-9:21 hits=1 [!a]
+  condition 9:14-9:21 @283-290 [a || !a]
+  span 9:19-9:21 @288-290 hits=1 [!a]
 and line 15 reached=2 left true=1 left false=1
-  span 15:14-15:15 hits=2 [a]
+  condition 15:14-15:21 @394-401 [a && !a]
+  span 15:14-15:15 @394-395 hits=2 [a]
 and line 15 reached=1 right true=0 right false=1
-  span 15:19-15:21 hits=1 [!a]
+  condition 15:14-15:21 @394-401 [a && !a]
+  span 15:19-15:21 @399-401 hits=1 [!a]
+statement if line 4 condition 4:14-4:21 @192-199 [a && !a]
+statement if line 9 condition 9:14-9:21 @283-290 [a || !a]
+statement if line 15 condition 15:14-15:21 @394-401 [a && !a]
+offsets: 6 spans and 9 conditions, every one the same text by offsets and by line and column
 statements not measured: 0
 spans: 6, every one a complete expression
 == src/Pseudo.cfc
+offsets: 0 spans and 0 conditions, every one the same text by offsets and by line and column
 spans: 0, every one a complete expression
+== src/PseudoExpr.cfc
+ternary line 4 reached=3 then=2 else=1
+and line 5 reached=3 left true=2 left false=1
+  condition 5:16-5:55 @203-242 [variables.a > 0 && variables.b == "pos"]
+  span 5:16-5:31 @203-218 hits=3 [variables.a > 0]
+and line 5 reached=2 right true=2 right false=0
+  condition 5:16-5:55 @203-242 [variables.a > 0 && variables.b == "pos"]
+  span 5:35-5:55 @222-242 hits=2 [variables.b == "pos"]
+or line 6 reached=3 left true=0 left false=3
+  condition 6:7-6:46 @250-289 [variables.a > 5 || variables.b == "pos"]
+  span 6:7-6:22 @250-265 hits=3 [variables.a > 5]
+or line 6 reached=3 right true=2 right false=1
+  condition 6:7-6:46 @250-289 [variables.a > 5 || variables.b == "pos"]
+  span 6:26-6:46 @269-289 hits=3 [variables.b == "pos"]
+elvis line 9 reached=3 left=0 right=3
+  condition 9:16-9:43 @331-358 [request.pcMissing ?: "none"]
+  span 9:16-9:33 @331-348 hits=3 [request.pcMissing]
+  span 9:37-9:43 @352-358 hits=3 arm=right ["none"]
+statement if line 6 condition 6:7-6:46 @250-289 [variables.a > 5 || variables.b == "pos"]
+offsets: 6 spans and 6 conditions, every one the same text by offsets and by line and column
+statements not measured: 0
+spans: 6, every one a complete expression
 == src/Rest.cfc
 or line 20 reached=4 left true=0 left false=4
-  span 20:13-20:22 hits=4 [isNull(m)]
+  condition 20:13-20:41 @459-487 [isNull(m) || !structCount(m)]
+  span 20:13-20:22 @459-468 hits=4 [isNull(m)]
 or line 20 reached=4 right true=4 right false=0
-  span 20:26-20:41 hits=4 [!structCount(m)]
+  condition 20:13-20:41 @459-487 [isNull(m) || !structCount(m)]
+  span 20:26-20:41 @472-487 hits=4 [!structCount(m)]
 ternary line 31 reached=1 then=1 else=0
 or line 31 reached=1 left true=1 left false=0
-  span 35:25-35:61 hits=1 [!structKeyExists(local, "thisSuite")]
+  condition 35:25-35:88 @816-879 [!structKeyExists(local, "thisSuite") || isNull(local.thisSuite)]
+  span 35:25-35:61 @816-852 hits=1 [!structKeyExists(local, "thisSuite")]
 or line 31 reached=0 right true=0 right false=0
-  span 35:65-35:88 hits=0 [isNull(local.thisSuite)]
+  condition 35:25-35:88 @816-879 [!structKeyExists(local, "thisSuite") || isNull(local.thisSuite)]
+  span 35:65-35:88 @856-879 hits=0 [isNull(local.thisSuite)]
 ternary line 47 reached=2 then=1 else=1
 ternary line 55 reached=2 then=2 else=0
 or line 55 reached=2 left true=2 left false=0
-  span 55:22-55:58 hits=2 [!structKeyExists(local, "thisSuite")]
+  condition 55:22-55:85 @1285-1348 [!structKeyExists(local, "thisSuite") || isNull(local.thisSuite)]
+  span 55:22-55:58 @1285-1321 hits=2 [!structKeyExists(local, "thisSuite")]
 or line 55 reached=0 right true=0 right false=0
-  span 55:62-55:85 hits=0 [isNull(local.thisSuite)]
+  condition 55:22-55:85 @1285-1348 [!structKeyExists(local, "thisSuite") || isNull(local.thisSuite)]
+  span 55:62-55:85 @1325-1348 hits=0 [isNull(local.thisSuite)]
 ternary line 63 reached=2 then=2 else=0
 ternary line 67 reached=4 then=4 else=0
 ternary line 68 reached=4 then=4 else=0
 ternary line 188 reached=2 then=1 else=1
 and line 192 reached=2 left true=1 left false=1
-  span 192:18-192:20 hits=2 [!a]
+  condition 192:18-192:28 @4278-4288 [!a && boom]
+  span 192:18-192:20 @4278-4280 hits=2 [!a]
 and line 192 reached=1 right true=1 right false=0
-  span 192:24-192:28 hits=1 [boom]
+  condition 192:18-192:28 @4278-4288 [!a && boom]
+  span 192:24-192:28 @4284-4288 hits=1 [boom]
 ternary line 202 reached=2 then=1 else=1
 ternary line 214 reached=2 then=1 else=1
 ternary line 224 reached=2 then=2 else=0
 ternary line 227 reached=2 then=1 else=1
+statement if line 4 condition 4:13-4:15 @71-73 [!a]
+statement if line 8 condition 8:21-8:49 @166-194 [isNull(m) || !structCount(m)]
+statement if line 20 condition 20:13-20:41 @459-487 [isNull(m) || !structCount(m)]
+statement if line 26 condition 26:13-26:14 @593-594 [a]
+statement if line 75 condition 75:17-75:45 @1814-1842 [isNull(m) || !structCount(m)]
+statement if line 89 condition 89:17-89:45 @2134-2162 [isNull(m) || !structCount(m)]
+statement if line 103 condition 103:17-103:45 @2447-2475 [isNull(m) || !structCount(m)]
+statement if line 115 condition 115:17-115:18 @2716-2717 [a]
+statement if line 127 condition 127:17-127:26 @2949-2958 [a || boom]
+statement if line 139 condition 139:17-139:26 @3190-3199 [a || boom]
+statement if line 151 condition 151:17-151:45 @3431-3459 [isNull(m) || !structCount(m)]
+statement if line 163 condition 163:17-163:26 @3691-3700 [a || boom]
+statement if line 175 condition 175:17-175:26 @3930-3939 [a || boom]
+statement if line 192 condition 192:18-192:28 @4278-4288 [!a && boom]
+statement if line 223 condition 223:13-223:14 @4888-4889 [a]
+statement if line 229 condition 229:30-229:34 @5039-5043 [boom]
+offsets: 8 spans and 24 conditions, every one the same text by offsets and by line and column
 statements not measured: 9
   line 8: 5 jumps expected, 6 found
   line 75: 5 jumps expected, 6 found
@@ -632,75 +939,108 @@ spans: 8, every one a complete expression
 == src/Spread.cfc
 ternary line 11 reached=3 then=2 else=1
 and line 18 reached=5 left true=1 left false=4
-  span 18:13-18:19 hits=5 [a == 1]
+  condition 18:13-19:22 @615-643 [a == 1⏎            && b == 2]
+  span 18:13-18:19 @615-621 hits=5 [a == 1]
 and line 18 reached=1 right true=0 right false=1
-  span 19:16-19:22 hits=1 [b == 2]
+  condition 18:13-19:22 @615-643 [a == 1⏎            && b == 2]
+  span 19:16-19:22 @637-643 hits=1 [b == 2]
 ternary line 26 reached=10 then=8 else=2
 ternary line 32 reached=5 then=3 else=2
 or line 37 reached=5 left true=1 left false=4
-  span 39:13-39:19 hits=5 [a == 1]
+  condition 39:13-39:29 @1018-1034 [a == 1 || b == 1]
+  span 39:13-39:19 @1018-1024 hits=5 [a == 1]
 or line 37 reached=4 right true=2 right false=2
-  span 39:23-39:29 hits=4 [b == 1]
+  condition 39:13-39:29 @1018-1034 [a == 1 || b == 1]
+  span 39:23-39:29 @1028-1034 hits=4 [b == 1]
+statement if line 6 condition 6:13-6:19 @377-383 [a == 1]
+statement if line 8 condition 8:20-8:26 @428-434 [a == 2]
+statement if line 11 condition 10:20-12:20 @479-519 [b⏎            ? true⏎            : false]
+statement if line 18 condition 18:13-19:22 @615-643 [a == 1⏎            && b == 2]
+statement loop line 40 condition 40:25-40:31 @1061-1067 [i <= 2]
+offsets: 4 spans and 9 conditions, every one the same text by offsets and by line and column
 statements not measured: 0
 spans: 4, every one a complete expression
 == src/Stat.cfc
+offsets: 0 spans and 0 conditions, every one the same text by offsets and by line and column
 spans: 0, every one a complete expression
 == src/StaticAccess.cfc
 ternary line 17 reached=2 then=1 else=1
 and line 20 reached=2 left true=1 left false=1
-  span 20:10-20:11 hits=2 [a]
+  condition 20:10-20:30 @729-749 [a && fixture.Stat::z]
+  span 20:10-20:11 @729-730 hits=2 [a]
 and line 20 reached=1 right true=0 right false=1
-  span 20:15-20:30 hits=1 [fixture.Stat::z]
+  condition 20:10-20:30 @729-749 [a && fixture.Stat::z]
+  span 20:15-20:30 @734-749 hits=1 [fixture.Stat::z]
 or line 23 reached=2 left true=0 left false=2
-  span 23:10-23:25 hits=2 [fixture.Stat::z]
+  condition 23:10-23:30 @781-801 [fixture.Stat::z || a]
+  span 23:10-23:25 @781-796 hits=2 [fixture.Stat::z]
 or line 23 reached=2 right true=1 right false=1
-  span 23:29-23:30 hits=2 [a]
+  condition 23:10-23:30 @781-801 [fixture.Stat::z || a]
+  span 23:29-23:30 @800-801 hits=2 [a]
 elvis line 26 reached=2 left=2 right=0
-  span 26:10-26:11 hits=2 [a]
-  span 26:15-26:30 hits=0 [fixture.Stat::v]
+  condition 26:10-26:30 @833-853 [a ?: fixture.Stat::v]
+  span 26:10-26:11 @833-834 hits=2 [a]
+  span 26:15-26:30 @838-853 hits=0 arm=right [fixture.Stat::v]
 elvis line 29 reached=2 left=2 right=0
-  span 29:10-29:27 hits=2 [fixture.Stat::s.c]
-  span 29:31-29:32 hits=0 [a]
+  condition 29:10-29:32 @885-907 [fixture.Stat::s.c ?: a]
+  span 29:10-29:27 @885-902 hits=2 [fixture.Stat::s.c]
+  span 29:31-29:32 @906-907 hits=0 arm=right [a]
 elvis line 32 reached=2 left=2 right=0
-  span 32:10-32:27 hits=2 [fixture.Stat::f()]
-  span 32:31-32:32 hits=0 [a]
+  condition 32:10-32:32 @939-961 [fixture.Stat::f() ?: a]
+  span 32:10-32:27 @939-956 hits=2 [fixture.Stat::f()]
+  span 32:31-32:32 @960-961 hits=0 arm=right [a]
 ternary line 35 reached=2 then=1 else=1
 elvis line 40 reached=2 left=2 right=0
-  span 40:10-40:17 hits=2 [Stat::v]
-  span 40:21-40:22 hits=0 [a]
+  condition 40:10-40:22 @1056-1068 [Stat::v ?: a]
+  span 40:10-40:17 @1056-1063 hits=2 [Stat::v]
+  span 40:21-40:22 @1067-1068 hits=0 arm=right [a]
 and line 43 reached=2 left true=2 left false=0
-  span 43:10-43:27 hits=2 [fixture.Stat::s.c]
+  condition 43:10-43:32 @1101-1123 [fixture.Stat::s.c && a]
+  span 43:10-43:27 @1101-1118 hits=2 [fixture.Stat::s.c]
 and line 43 reached=2 right true=1 right false=1
-  span 43:31-43:32 hits=2 [a]
+  condition 43:10-43:32 @1101-1123 [fixture.Stat::s.c && a]
+  span 43:31-43:32 @1122-1123 hits=2 [a]
 ternary line 46 reached=2 then=1 else=1
 elvis line 49 reached=2 left=0 right=2
-  span 49:16-49:32 hits=2 [arguments.k::f()]
-  span 49:36-49:37 hits=2 [a]
+  condition 49:16-49:37 @1255-1276 [arguments.k::f() ?: a]
+  span 49:16-49:32 @1255-1271 hits=2 [arguments.k::f()]
+  span 49:36-49:37 @1275-1276 hits=2 arm=right [a]
 elvis line 52 reached=2 left=2 right=0
-  span 52:10-52:38 hits=2 [java.lang.Integer::MAX_VALUE]
+  span 52:10-52:38 @1339-1367 hits=2 [java.lang.Integer::MAX_VALUE]
 elvis line 55 reached=2 left=2 right=0
-  span 55:10-55:11 hits=2 [a]
+  span 55:10-55:11 @1408-1409 hits=2 [a]
+offsets: 18 spans and 11 conditions, every one the same text by offsets and by line and column
 statements not measured: 2
   line 8: 3 jumps expected, 5 found
   line 13: 3 jumps expected, 5 found
 spans: 18, every one a complete expression
 == src/Str.cfc
+statement loop line 4 condition 4:22-4:40 @130-148 [n lt 3 and n gt -1]
+statement loop line 7 condition 7:22-7:28 @199-205 [n lt 6]
+offsets: 0 spans and 2 conditions, every one the same text by offsets and by line and column
 spans: 0, every one a complete expression
 == src/TagEmpty.cfc
+offsets: 0 spans and 0 conditions, every one the same text by offsets and by line and column
 spans: 0, every one a complete expression
 == src/Ternary.cfc
 ternary line 12 reached=4 then=2 else=2
 and line 12 reached=4 left true=4 left false=0
-  span 12:33-12:44 hits=4 [(c ? 1 : 2)]
+  condition 12:33-12:49 @897-913 [(c ? 1 : 2) && a]
+  span 12:33-12:44 @897-908 hits=4 [(c ? 1 : 2)]
 and line 12 reached=4 right true=2 right false=2
-  span 12:48-12:49 hits=4 [a]
+  condition 12:33-12:49 @897-913 [(c ? 1 : 2) && a]
+  span 12:48-12:49 @912-913 hits=4 [a]
 ternary line 18 reached=4 then=2 else=2
 and line 18 reached=4 left true=2 left false=2
-  span 18:32-18:43 hits=4 [(c ? a : b)]
+  condition 18:32-18:48 @1339-1355 [(c ? a : b) && a]
+  span 18:32-18:43 @1339-1350 hits=4 [(c ? a : b)]
 and line 18 reached=2 right true=2 right false=0
-  span 18:47-18:48 hits=2 [a]
+  condition 18:32-18:48 @1339-1355 [(c ? a : b) && a]
+  span 18:47-18:48 @1354-1355 hits=2 [a]
 ternary line 20 reached=4 then=2 else=2
 ternary line 20 reached=4 then=2 else=2
+statement if line 18 condition 18:32-18:48 @1339-1355 [(c ? a : b) && a]
+offsets: 4 spans and 5 conditions, every one the same text by offsets and by line and column
 statements not measured: 5
   line 6: 4 jumps expected, 5 found
   line 8: 1 jumps expected, 3 found
@@ -716,81 +1056,144 @@ ternary line 29 reached=2 then=1 else=1
 ternary line 38 reached=2 then=1 else=1
 ternary line 50 reached=2 then=1 else=1
 elvis line 72 reached=2 left=2 right=0
-  span 72:20-72:28 hits=2 [e.detail]
-  span 72:32-72:34 hits=0 [""]
+  condition 72:20-72:34 @1441-1455 [e.detail ?: ""]
+  span 72:20-72:28 @1441-1449 hits=2 [e.detail]
+  span 72:32-72:34 @1453-1455 hits=0 arm=right [""]
 ternary line 77 reached=2 then=1 else=1
 ternary line 97 reached=4 then=2 else=2
 ternary line 104 reached=4 then=2 else=2
 ternary line 140 reached=2 then=1 else=1
+statement if line 58 condition 58:17-58:18 @1154-1155 [a]
+statement loop line 94 condition 94:25-94:31 @1909-1915 [i <= 2]
+statement if line 96 condition 96:21-96:27 @1962-1968 [i == 2]
+statement if line 115 condition 115:17-115:18 @2353-2354 [a]
+statement if line 126 condition 126:17-126:26 @2571-2580 [a && boom]
+statement loop line 136 condition 136:29-136:35 @2774-2780 [i <= 2]
+statement if line 143 condition 143:30-143:34 @2932-2936 [boom]
+offsets: 2 spans and 8 conditions, every one the same text by offsets and by line and column
 statements not measured: 4
   line 61: 2 jumps expected, 1 found
   line 90: 1 jumps expected, 2 found
   line 117: 2 jumps expected, 1 found
   line 126: 3 jumps expected, 4 found
 spans: 2, every one a complete expression
+== src/Unlogged.cfc
+ternary line 28 reached=1 then=1 else=0
+and line 29 reached=1 left true=1 left false=0
+  condition 29:19-29:55 @928-964 [variables.a == 1 && variables.b == 1]
+  span 29:19-29:35 @928-944 hits=1 [variables.a == 1]
+and line 29 reached=1 right true=1 right false=0
+  condition 29:19-29:55 @928-964 [variables.a == 1 && variables.b == 1]
+  span 29:39-29:55 @948-964 hits=1 [variables.b == 1]
+ternary line 52 reached=3 then=1 else=2
+statement if line 6 condition 6:9-6:25 @420-436 [variables.a == 1]
+statement if line 8 condition 8:16-8:32 @480-496 [variables.a == 2]
+statement loop line 13 condition 13:17-13:23 @585-591 [i <= 2]
+statement switch line 16 condition 16:13-16:24 @643-654 [variables.a]
+statement if line 32 condition 32:13-32:19 @1021-1027 [n == 1]
+statement if line 34 condition 34:20-34:26 @1079-1085 [n == 2]
+statement loop line 37 condition 37:25-37:31 @1152-1158 [i <= 2]
+statement switch line 40 condition 40:17-40:18 @1222-1223 [n]
+offsets: 2 spans and 10 conditions, every one the same text by offsets and by line and column
+statements not measured: 0
+spans: 2, every one a complete expression
 == src/chain.cfm
 ternary line 3 reached=2 then=1 else=1
 and line 8 reached=2 left true=1 left false=1
-  span 8:7-8:12 hits=2 [url.a]
+  condition 8:7-11:11 @164-193 [url.a⏎	&& n.b⏎		.c⏎		.d(1, 2)]
+  span 8:7-8:12 @164-169 hits=2 [url.a]
 and line 8 reached=1 right true=1 right false=0
-  span 9:5-11:11 hits=1 [n.b⏎		.c⏎		.d(1, 2)]
+  condition 8:7-11:11 @164-193 [url.a⏎	&& n.b⏎		.c⏎		.d(1, 2)]
+  span 9:5-11:11 @174-193 hits=1 [n.b⏎		.c⏎		.d(1, 2)]
 elvis line 14 reached=2 left=1 right=1
-  span 14:13-14:18 hits=2 [url.e]
-  span 15:5-16:5 hits=1 [n.x⏎		.y]
+  condition 14:13-16:5 @231-249 [url.e⏎	?: n.x⏎		.y]
+  span 14:13-14:18 @231-236 hits=2 [url.e]
+  span 15:5-16:5 @241-249 hits=1 arm=right [n.x⏎		.y]
+statement if line 8 condition 8:7-11:11 @164-193 [url.a⏎	&& n.b⏎		.c⏎		.d(1, 2)]
+offsets: 4 spans and 4 conditions, every one the same text by offsets and by line and column
 statements not measured: 0
 spans: 4, every one a complete expression
 == src/comments.cfm
 and line 2 reached=2 left true=1 left false=1
-  span 2:12-2:17 hits=2 [url.a]
+  condition 2:12-2:26 @175-189 [url.a && url.a]
+  span 2:12-2:17 @175-180 hits=2 [url.a]
 and line 2 reached=2 left true=1 left false=1
-  span 2:12-2:26 hits=2 [url.a && url.a]
+  condition 2:12-3:10 @175-211 [url.a && url.a // trailing⏎	&& url.a]
+  span 2:12-2:26 @175-189 hits=2 [url.a && url.a]
 and line 2 reached=2 left true=1 left false=1
-  span 2:12-3:10 hits=2 [url.a && url.a // trailing⏎	&& url.a]
+  condition 2:12-3:34 @175-235 [url.a && url.a // trailing⏎	&& url.a /* block */ && len("a")]
+  span 2:12-3:10 @175-211 hits=2 [url.a && url.a // trailing⏎	&& url.a]
 and line 2 reached=1 right true=1 right false=0
-  span 2:21-2:26 hits=1 [url.a]
+  condition 2:12-2:26 @175-189 [url.a && url.a]
+  span 2:21-2:26 @184-189 hits=1 [url.a]
 and line 2 reached=1 right true=1 right false=0
-  span 3:5-3:10 hits=1 [url.a]
+  condition 2:12-3:10 @175-211 [url.a && url.a // trailing⏎	&& url.a]
+  span 3:5-3:10 @206-211 hits=1 [url.a]
 and line 2 reached=1 right true=1 right false=0
-  span 3:26-3:34 hits=1 [len("a")]
+  condition 2:12-3:34 @175-235 [url.a && url.a // trailing⏎	&& url.a /* block */ && len("a")]
+  span 3:26-3:34 @227-235 hits=1 [len("a")]
 and line 6 reached=2 left true=1 left false=1
-  span 6:7-6:12 hits=2 [url.a]
+  condition 6:7-6:39 @296-328 [url.a && /* inside */ len("abc")]
+  span 6:7-6:12 @296-301 hits=2 [url.a]
 and line 6 reached=2 left true=1 left false=1
-  span 6:7-6:39 hits=2 [url.a && /* inside */ len("abc")]
+  condition 6:7-7:10 @296-357 [url.a && /* inside */ len("abc") && // line comment⏎	len("d")]
+  span 6:7-6:39 @296-328 hits=2 [url.a && /* inside */ len("abc")]
 and line 6 reached=1 right true=1 right false=0
-  span 6:29-6:39 hits=1 [len("abc")]
+  condition 6:7-6:39 @296-328 [url.a && /* inside */ len("abc")]
+  span 6:29-6:39 @318-328 hits=1 [len("abc")]
 and line 6 reached=1 right true=1 right false=0
-  span 7:2-7:10 hits=1 [len("d")]
+  condition 6:7-7:10 @296-357 [url.a && /* inside */ len("abc") && // line comment⏎	len("d")]
+  span 7:2-7:10 @349-357 hits=1 [len("d")]
 ternary line 9 reached=1 then=1 else=0
 or line 10 reached=1 left true=0 left false=1
-  span 10:11-10:16 hits=1 [url.a]
+  condition 10:11-10:49 @414-452 [url.a || /* in a condition */ len("x")]
+  span 10:11-10:16 @414-419 hits=1 [url.a]
 or line 10 reached=1 right true=1 right false=0
-  span 10:41-10:49 hits=1 [len("x")]
+  condition 10:11-10:49 @414-452 [url.a || /* in a condition */ len("x")]
+  span 10:41-10:49 @444-452 hits=1 [len("x")]
 elvis line 14 reached=2 left=2 right=0
-  span 14:6-14:11 hits=2 [url.a]
-  span 14:35-14:43 hits=0 [len("b")]
+  condition 14:6-14:43 @493-530 [url.a ?: /* in a cfscript */ len("b")]
+  span 14:6-14:11 @493-498 hits=2 [url.a]
+  span 14:35-14:43 @522-530 hits=0 arm=right [len("b")]
+statement if line 6 condition 6:7-7:10 @296-357 [url.a && /* inside */ len("abc") && // line comment⏎	len("d")]
+statement if line 10 condition 10:11-10:49 @414-452 [url.a || /* in a condition */ len("x")]
+offsets: 14 spans and 15 conditions, every one the same text by offsets and by line and column
 statements not measured: 0
 spans: 14, every one a complete expression
 == src/hard.cfm
 ternary line 3 reached=2 then=1 else=1
 and line 4 reached=2 left true=1 left false=1
-  span 4:7-4:12 hits=2 [url.a]
+  condition 4:7-4:22 @103-118 [url.a and url.b]
+  span 4:7-4:12 @103-108 hits=2 [url.a]
 and line 4 reached=1 right true=0 right false=1
-  span 4:17-4:22 hits=1 [url.b]
+  condition 4:7-4:22 @103-118 [url.a and url.b]
+  span 4:17-4:22 @113-118 hits=1 [url.b]
 or line 7 reached=2 left true=1 left false=1
-  span 7:7-7:12 hits=2 [url.a]
+  condition 7:7-7:28 @153-174 [url.a or url.b and x1]
+  span 7:7-7:12 @153-158 hits=2 [url.a]
 and line 7 reached=1 left true=1 left false=0
-  span 7:16-7:21 hits=1 [url.b]
+  condition 7:16-7:28 @162-174 [url.b and x1]
+  span 7:16-7:21 @162-167 hits=1 [url.b]
 or line 7 reached=1 right true=1 right false=0
-  span 7:16-7:28 hits=1 [url.b and x1]
+  condition 7:7-7:28 @153-174 [url.a or url.b and x1]
+  span 7:16-7:28 @162-174 hits=1 [url.b and x1]
 and line 7 reached=1 right true=1 right false=0
-  span 7:26-7:28 hits=1 [x1]
+  condition 7:16-7:28 @162-174 [url.b and x1]
+  span 7:26-7:28 @172-174 hits=1 [x1]
 and line 10 reached=2 left true=1 left false=1
-  span 10:13-10:18 hits=2 [url.a]
+  condition 10:13-10:28 @215-230 [url.a and url.b]
+  span 10:13-10:18 @215-220 hits=2 [url.a]
 and line 10 reached=1 right true=0 right false=1
-  span 10:23-10:28 hits=1 [url.b]
+  condition 10:13-10:28 @215-230 [url.a and url.b]
+  span 10:23-10:28 @225-230 hits=1 [url.b]
 elvis line 11 reached=2 left=2 right=0
-  span 11:13-11:18 hits=2 [url.a]
-  span 11:22-11:25 hits=0 ["d"]
+  condition 11:13-11:25 @244-256 [url.a ?: "d"]
+  span 11:13-11:18 @244-249 hits=2 [url.a]
+  span 11:22-11:25 @253-256 hits=0 arm=right ["d"]
+statement if line 4 condition 4:7-4:22 @103-118 [url.a and url.b]
+statement if line 7 condition 7:7-7:28 @153-174 [url.a or url.b and x1]
+statement loop line 13 condition 13:20-13:39 @320-339 [x1 lt 3 and x1 gt 0]
+offsets: 10 spans and 12 conditions, every one the same text by offsets and by line and column
 statements not measured: 2
   line 12: 3 jumps expected, 2 found
   line 13: 4 jumps expected, 0 found
@@ -801,14 +1204,23 @@ ternary line 5 reached=2 then=1 else=1
 ternary line 8 reached=2 then=1 else=1
 ternary line 9 reached=2 then=1 else=1
 ternary line 10 reached=2 then=1 else=1
+offsets: 0 spans and 0 conditions, every one the same text by offsets and by line and column
 statements not measured: 1
   line 7: 2 jumps expected, 9 found
 spans: 0, every one a complete expression
 == src/str.cfm
 and line 9 reached=1 left true=1 left false=0
-  span 9:12-9:19 hits=1 [n lt 20]
+  condition 9:12-9:31 @350-369 [n lt 20 and n gt -1]
+  span 9:12-9:19 @350-357 hits=1 [n lt 20]
 and line 9 reached=1 right true=1 right false=0
-  span 9:24-9:31 hits=1 [n gt -1]
+  condition 9:12-9:31 @350-369 [n lt 20 and n gt -1]
+  span 9:24-9:31 @362-369 hits=1 [n gt -1]
+statement loop line 2 condition 2:20-2:38 @61-79 [n lt 2 and n gt -1]
+statement loop line 3 condition 3:20-3:36 @121-137 [n lt 4 or n gt 9]
+statement loop line 6 condition 6:20-6:37 @181-198 [n lt 6 && n gt -1]
+statement loop line 7 condition 7:20-7:26 @240-246 [n lt 8]
+statement loop line 8 condition 8:20-8:48 @288-316 [n lt 9 and word neq 'a or b']
+offsets: 2 spans and 7 conditions, every one the same text by offsets and by line and column
 statements not measured: 4
   line 2: 4 jumps expected, 0 found
   line 3: 4 jumps expected, 0 found
@@ -818,29 +1230,43 @@ spans: 2, every one a complete expression
 == src/tags.cfm
 ternary line 3 reached=2 then=1 else=1
 and line 4 reached=2 left true=1 left false=1
-  span 4:13-4:18 hits=2 [url.a]
+  condition 4:13-4:26 @130-143 [url.a and s.k]
+  span 4:13-4:18 @130-135 hits=2 [url.a]
 and line 4 reached=2 left true=1 left false=1
-  span 4:13-4:26 hits=2 [url.a and s.k]
+  condition 4:13-4:42 @130-159 [url.a and s.k and len(s.name)]
+  span 4:13-4:26 @130-143 hits=2 [url.a and s.k]
 and line 4 reached=1 right true=1 right false=0
-  span 4:23-4:26 hits=1 [s.k]
+  condition 4:13-4:26 @130-143 [url.a and s.k]
+  span 4:23-4:26 @140-143 hits=1 [s.k]
 and line 4 reached=1 right true=1 right false=0
-  span 4:31-4:42 hits=1 [len(s.name)]
+  condition 4:13-4:42 @130-159 [url.a and s.k and len(s.name)]
+  span 4:31-4:42 @148-159 hits=1 [len(s.name)]
 and line 5 reached=2 left true=1 left false=1
-  span 5:7-5:12 hits=2 [url.a]
+  condition 5:7-5:27 @167-187 [url.a and s.items[1]]
+  span 5:7-5:12 @167-172 hits=2 [url.a]
 and line 5 reached=1 right true=1 right false=0
-  span 5:17-5:27 hits=1 [s.items[1]]
+  condition 5:7-5:27 @167-187 [url.a and s.items[1]]
+  span 5:17-5:27 @177-187 hits=1 [s.items[1]]
 elvis line 6 reached=1 left=1 right=0
-  span 6:21-6:26 hits=1 [url.a]
-  span 6:30-6:31 hits=0 [1]
+  condition 6:21-6:31 @209-219 [url.a ?: 1]
+  span 6:21-6:26 @209-214 hits=1 [url.a]
+  span 6:30-6:31 @218-219 hits=0 arm=right [1]
 or line 8 reached=2 left true=1 left false=1
-  span 8:7-8:17 hits=2 [url.a eq 1]
+  condition 8:7-8:43 @246-282 [url.a eq 1 or len(s.name & "x") gt 5]
+  span 8:7-8:17 @246-256 hits=2 [url.a eq 1]
 or line 8 reached=1 right true=0 right false=1
-  span 8:21-8:43 hits=1 [len(s.name & "x") gt 5]
+  condition 8:7-8:43 @246-282 [url.a eq 1 or len(s.name & "x") gt 5]
+  span 8:21-8:43 @260-282 hits=1 [len(s.name & "x") gt 5]
 ternary line 11 reached=2 then=1 else=1
+statement if line 5 condition 5:7-5:27 @167-187 [url.a and s.items[1]]
+statement if line 8 condition 8:7-8:43 @246-282 [url.a eq 1 or len(s.name & "x") gt 5]
+offsets: 10 spans and 11 conditions, every one the same text by offsets and by line and column
 statements not measured: 0
 spans: 10, every one a complete expression
 == src/ternary.cfm
 ternary line 6 reached=2 then=1 else=1
+statement if line 7 condition 7:7-7:51 @306-350 [url.c ? (url.a and url.b) : (url.b or url.a)]
+offsets: 0 spans and 1 conditions, every one the same text by offsets and by line and column
 statements not measured: 2
   line 5: 4 jumps expected, 5 found
   line 7: 5 jumps expected, 6 found
@@ -873,3 +1299,4 @@ spans: 0, every one a complete expression
 [a && // it's (
  b] ok
 [f(a /* ) */, 'x // y')] ok
+== offsets of all the files: 333 spans, 360 conditions, 1386 points, 0 problems

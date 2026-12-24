@@ -61,6 +61,11 @@ final class ElseIf {
         return Character.isLetterOrDigit(c) || c == '_' || c == '$';
     }
 
+    /** The text of the file as the parser read it (null when there is neither a text nor a path). */
+    String text() {
+        return source();
+    }
+
     private String source() {
         if (text == null) {
             if (path == null) {

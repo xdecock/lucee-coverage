@@ -2,7 +2,7 @@
 
 **Design (decided before the port).**
 1. *Where.* `io.github.xdecock.luceecoverage.BranchAnalysis` (facade, in the exported package) and the package `...analysis` (`Ast`, `Decisions`, `Branches`,
-   `Expressions`, `Spans`, `StringExpressions`, `LoggedStatements`) are part of `src/main`: they ship in **both** jars (the bundle and the agent, like `Coverage`), so CFML reaches them with the same `createObject("java", ...)`.
+   `Expressions`, `Spans`, `StringExpressions`, `LoggedStatements`, `PartialLines`) are part of `src/main`: they ship in **both** jars (the bundle and the agent, like `Coverage`), so CFML reaches them with the same `createObject("java", ...)`.
 2. *Reaching Lucee.* No compile-time dependency and no new type linked: the only Lucee class used is `lucee.runtime.util.AstUtil` (public static `astFromPath(Object)`, Lucee 7.0.0.296+), found
    by reflection in the class loader of a Lucee class the caller hands in (`getPageContext().getClass()`, or the page class), then the context class loader. The agent cannot link Lucee types (it is on the boot classpath), so reflection is the
    one way for both jars; `Probes`/`Hook` already work like that. The jumps come from `Probes.jumps` (via `Coverage.jumps`), the offsets from `PageHits`, as before.
@@ -17,6 +17,9 @@
 
 ## What is ported, what is left to the CFML
 
+`PartialLines` (`partialLines(path)`, [docs/usage.md](usage.md#partial-lines)) is the one part that needs no parse of the source: the statements' own offsets and counts and the text of the file are enough, so `PartialLines.cfc` and `PartialLines.java` do the same on every engine, with or without `astFromPath`.
+`Coverage.cfc` calls the Java one when the Java analysis is in use (`analysis` `"java"`) and the CFML one otherwise.
+
 Everything the CFML analysis does is ported: the decisions of the statements (if / else if / else chains, switch, the loops with the do-while rule `reached = -1`, catch, the tag forms), the counts (`Branches.cfc`), the expressions and their match with the jumps
 (`Expressions.cfc`: the model V/T, tries, loops, dead code, null literals, `unmeasured`), the spans (`Spans.cfc`: UTF-16, trimmed, the completion algorithm), the string expressions (`string-expression`), the sort of the decisions, the lines added for an else if,
 the `analysis-failed` fallback of the expressions and the `not-instrumented` rule (`LoggedStatements`). Left in CFML: the orchestration of `Coverage.cfc` (`analysisOf`, `analyseFile`, the CRC check, `measureFile`), and the whole analysis on an engine that cannot parse from Java (the fallback).
@@ -27,10 +30,15 @@ the `analysis-failed` fallback of the expressions and the `not-instrumented` rul
 - Ties in the order of two statements that start on the same line but end on different ones (the keys of an unordered struct in CFML, insertion order in Java) are broken by the later sort on the span position; no case where they differ was found.
 - The message of `expressionError` and of an `unanalysed` reason is the one of the Java exception, not of the CFML one (the cases they cover are `for (;;)` above, a source that cannot be read or parsed). Nothing reads them but `summary.txt`.
 
+## Offsets and conditions
+
+`Spans` gives every point `{line, column, offset}` and the two implementations also give a decision its `condition` (the tested expression: `Spans.condition()` for the statements, the union of the operand spans for `&&`, `||`, `?:` and ternaries, `Spans.attribute()` for the quoted attribute of a `cfloop` or `cfswitch`; rules in [usage.md](usage.md#asking-for-one-file)). The Java analysis gives
+also on the engines whose tree comes from the compiler (Lucee 5.3 to 7.0.1.50), where the statements listing (`statements/expected-offsets.txt`: 52 conditions, 104 points) and the spans and conditions of the expression fixtures are the same as on 7.1 and 8.0. The equivalence run compares them like the rest (the canonical text has every key).
+
 ## Equivalence
 
 `test/branches/equivalence/run.sh [image] [testbox-dir]` (Docker, the agent with `expressions`): `compare.cfm` records the fixtures, measures every file twice, analyses them with `analysis = "cfml"` and with `analysis = "java"`, and compares the files after `analyzeBranches()`
-(branches, spans, counts, the lines added, `expressionUnmeasured`, `expressionLinesNotMeasured`, `expressionError`) and the API of each file (`lines`, `branches`, `getBranchesNotMeasured`), as canonical text. Corpora: `test/branches/src` (8 files), `test/branches/expressions/src` (24),
+(branches, spans, counts, the lines added, `expressionUnmeasured`, `expressionLinesNotMeasured`, `expressionError`) and the API of each file (`lines`, `branches`, `getBranchesNotMeasured`, `partialLines`), as canonical text. Corpora: `test/branches/src` (8 files), `test/branches/expressions/src` (24),
 `test/branches/equivalence/edge` (4: shapes the fixtures lack, a `for (;;)`, BOM, tags and script mixed) and, when a directory is given, a checkout with a `system` folder (TestBox 2.4.8: 163 files). Result on Lucee 7.1: **199 files** (+ the 8 fixtures again with full null support), 3,617 decisions of statements and expressions, **0 differences**.
 The expected listings of `run.sh` and `expressions.sh` pass unchanged with the Java path on (they run `analysis = "auto"`).
 

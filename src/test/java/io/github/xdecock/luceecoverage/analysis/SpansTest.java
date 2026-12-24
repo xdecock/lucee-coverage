@@ -206,4 +206,109 @@ class SpansTest {
         String source = "x = a || (\n  // it's b\n  b == 2 );";
         assertArrayEquals(new int[] {source.indexOf('('), source.indexOf(')') + 1}, complete(source, "b == 2"));
     }
+
+    // ---- offsets and conditions ----
+
+    private static String condition(String source, String test) {
+        int from = source.indexOf(test);
+        Spans spans = new Spans(source);
+        Spans.Span span = spans.condition(from, from + test.length());
+        return span == null ? null : source.substring(span.from.offset, span.to.offset);
+    }
+
+    @Test
+    void aPositionCarriesItsOffset() {
+        Spans spans = new Spans("ab\n\ud83d\ude00c d");
+        Spans.Position p = spans.position(7);
+        assertEquals(7, p.offset);
+        assertEquals(0, spans.position(0).offset);
+    }
+
+    @Test
+    void theOffsetsAndTheLinesAndColumnsOfASpanAgree() {
+        String source = "if (a) {\r\n\tx = \ud83d\ude00 ? bb : (c || d);\r\n}\r\n";
+        Spans spans = new Spans(source);
+        int from = source.indexOf("c || d");
+        Spans.Span span = spans.close(from, from + 6);
+        assertEquals("(c || d)", source.substring(span.from.offset, span.to.offset));
+        assertEquals(2, span.from.line);
+        assertEquals(source.indexOf('(', from - 2) - (source.indexOf('\n') + 1) + 1, span.from.column);
+    }
+
+    @Test
+    void theConditionOfAnIfLeavesTheBracketsOfTheStatementOut() {
+        assertEquals("a && b", condition("if (a && b) {}", "a && b"));
+        assertEquals("a", condition("if ( a ) {}", "a"));
+        assertEquals("a", condition("IF (a) {}", "a"));
+        assertEquals("a", condition("else if(a){}", "a"));
+    }
+
+    @Test
+    void theConditionKeepsTheBracketsOfTheExpression() {
+        // the parser reports a) && (b for (a) && (b)
+        String source = "if ((a) && (b)) {}";
+        assertEquals("(a) && (b)", condition(source, "a) && (b"));
+        assertEquals("(a && b)", condition("if ((a && b)) {}", "a && b"));
+        assertEquals("!(a)", condition("if (!(a)) {}", "!(a)"));
+    }
+
+    @Test
+    void theCommentsInsideTheBracketsOfTheStatementAreNotInTheCondition() {
+        assertEquals("a", condition("if ( /* x */ a /* y */ ) {}", "a"));
+        assertEquals("a && // c\n  b", condition("if (\n  a && // c\n  b\n) {}", "a && // c\n  b"), "several lines, a comment inside");
+        // a comment inside the expression is part of it
+        assertEquals("a && /* c */ b", condition("while (a && /* c */ b) {}", "a && /* c */ b"));
+    }
+
+    @Test
+    void theConditionOfAWhileASwitchAndADoWhile() {
+        assertEquals("a.b(1)", condition("while (a.b(1)) { }", "a"));
+        assertEquals("a.b", condition("switch (a.b) { }", "a"));
+        assertEquals("x < 3", condition("do { x++; } while (x < 3);", "x < 3"));
+    }
+
+    @Test
+    void aForTestHasNoBracketsOfTheStatement() {
+        assertEquals("i < 3", condition("for (var i = 0; i < 3; i++) {}", "i < 3"));
+        assertEquals("(i < 3)", condition("for (var i = 0; (i < 3); i++) {}", "i < 3"));
+    }
+
+    @Test
+    void aConditionThatCannotBeClosedIsNotGiven() {
+        assertNull(new Spans("if (a &&) {}").condition(4, 8));
+        assertNull(new Spans("if (a) {}").condition(40, 50));
+    }
+
+    private static String attribute(String source, String name) {
+        Spans.Span span = new Spans(source).attribute(source.indexOf('<'), name);
+        return span == null ? null : source.substring(span.from.offset, span.to.offset);
+    }
+
+    @Test
+    void theValueOfAQuotedAttributeIsGivenWithoutItsQuotes() {
+        assertEquals("x lt 3", attribute("<cfloop condition=\"x lt 3\" index=\"i\">", "condition"));
+        assertEquals("x lt 3", attribute("<CFLOOP index='i' CONDITION = ' x lt 3 '>", "condition"));
+        assertEquals("#a#", attribute("<cfswitch expression=\"#a#\">", "expression"));
+        assertEquals("a is \"\"\"\"x", attribute("<cfloop condition=\"a is \"\"\"\"x\">", "condition"), "a doubled quote is part of the text, as written");
+        assertEquals("a > b", attribute("<cfloop index=\"i\" condition=\"a > b\">", "condition"), "a > in the value is not the end of the tag");
+        assertEquals("a\nand b", attribute("<cfloop condition=\"a\nand b\">", "condition"));
+    }
+
+    @Test
+    void anAttributeThatIsNotThereIsNotGiven() {
+        assertNull(attribute("<cfloop index=\"i\">", "condition"));
+        assertNull(attribute("<cfloop condition=x>", "condition"), "not in quotes");
+        assertNull(attribute("<cfloop condition=\"\">", "condition"), "blank");
+        assertNull(attribute("<cfloop condition=\"a", "condition"), "not closed");
+        assertNull(attribute("<cfloop index=\"condition\">", "condition"), "the text of another attribute is not an attribute");
+    }
+
+    @Test
+    void theOffsetOfAnAttributeCountsAnAstralCharacterAsTwoUnits() {
+        String source = "\ud83d\ude00 <cfloop condition=\"a\">";
+        Spans.Span span = new Spans(source).attribute(3, "condition");
+        assertEquals(source.indexOf("a\">"), span.from.offset);
+        assertEquals(1, span.from.line);
+        assertEquals(source.indexOf("a\">") + 1, span.from.column);
+    }
 }

@@ -31,7 +31,7 @@ for tag in "${tags[@]}"; do
   fi
   actual=$(curl -s -m 120 "${base}statements/run.cfm")
   caps=$(curl -s -m 120 "${base}statements/run.cfm?capabilities=1")
-  offs=""
+  offs=$(curl -s -m 120 "${base}statements/run.cfm?offsets=1")
   probe=""
   # the server judges its own answers, before it is removed (a failure is reported below)
   judged=0
@@ -63,5 +63,21 @@ for tag in "${tags[@]}"; do
     echo "FAIL: ${tag}: ${verdict}: the decisions differ from ${expected#${here}/} (< actual, > expected)"; head -40 "/tmp/statements-diff.$$"; failed=1
   fi
   rm -f "/tmp/statements-diff.$$"
+  # the conditions (where the tested expression of a decision is) and the offsets of every span and condition: the listing of the engines that have offsets, nothing where capabilities().offsets is false
+  if [ "$(tail -1 <<< "${offs}" | cut -c1-19)" != "TOTAL offsets=false" ]; then
+    wantOffsets="${here}/statements/expected-offsets.txt"
+    [ -f "${here}/statements/expected-offsets-${series}.txt" ] && wantOffsets="${here}/statements/expected-offsets-${series}.txt"
+    if [ "${first_offsets:-1}" = 1 ] && [ "${UPDATE:-}" = 1 ] && [ "${series}" != 7.0 ]; then printf '%s\n' "${offs}" > "${here}/statements/expected-offsets.txt"; echo "statements: expected-offsets.txt rewritten from ${tag}"; first_offsets=0; fi
+    if diff <(printf '%s\n' "${offs}") "${wantOffsets}" > "/tmp/statements-diff.$$"; then
+      echo "${tag}: the conditions and the offsets are the expected ones ($(tail -1 <<< "${offs}"))"
+    else
+      echo "FAIL: ${tag}: the conditions differ from ${wantOffsets#${here}/} (< actual, > expected)"; head -40 "/tmp/statements-diff.$$"; failed=1
+    fi
+    rm -f "/tmp/statements-diff.$$"
+  elif [ "$(tail -1 <<< "${offs}")" = "TOTAL offsets=false spans=0 conditions=0 points=0 problems=0" ]; then
+    echo "${tag}: no offsets, no conditions (capabilities().offsets false)"
+  else
+    echo "FAIL: ${tag}: an engine without offsets gave: $(tail -3 <<< "${offs}" | cut -c1-300)"; failed=1
+  fi
 done
 exit "${failed}"

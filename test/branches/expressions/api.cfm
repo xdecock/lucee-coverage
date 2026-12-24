@@ -11,7 +11,7 @@ if ((url.after ?: "") == "measure") {
 }
 root = getDirectoryFromPath(getCurrentTemplatePath());
 caps = cov.capabilities();
-writeOutput("capabilities apiVersion=" & caps.apiVersion & " branches=" & caps.branches & " expressions=" & caps.expressions & " spans=" & caps.spans & " exactCounts=" & caps.exactCounts & chr(10));
+writeOutput("capabilities apiVersion=" & caps.apiVersion & " branches=" & caps.branches & " expressions=" & caps.expressions & " spans=" & caps.spans & " exactCounts=" & caps.exactCounts & " pseudoConstructorLogged=" & caps.pseudoConstructorLogged & " partialLines=" & caps.partialLines & " offsets=" & caps.offsets & chr(10));
 // the version string differs per engine: only its stable forms are listed
 writeOutput("capabilities lucee=" & (len(caps.lucee) ? "set" : "empty") & " analysis=" & caps.analysis & " version=" & (len(caps.version) && caps.version != "unknown" ? "set" : "missing") & " expressionsReason=[" & caps.expressionsReason & "] limits=[" & arrayToList(caps.limits) & "]" & chr(10));
 function show(label, path) {
@@ -34,9 +34,10 @@ function show(label, path) {
         for (var arm in d.arms) arms.append(arm.label & ":" & arm.hits);
         writeOutput(d.kind & " line " & d.line & " reached=" & d.reached & " " & arrayToList(arms, ",") & " spans=" & arrayLen(d.spans) & chr(10));
     }
+    for (var p in cov.partialLines(path)) writeOutput("partial line " & p.line & " " & p.reason & " statements=" & p.statements & " notRun=" & p.notRun & chr(10));
     for (var n in cov.getBranchesNotMeasured(path)) writeOutput("not measured: line " & n.line & " " & n.reason & chr(10));
 }
-for (name in ["Hard.cfc", "Fin.cfc", "Idle.cfc", "Iface.cfc", "Empty.cfc", "Pseudo.cfc", "Multi.cfc", "Hollow.cfc", "TagEmpty.cfc", "One.cfc", "hard.cfm", "str.cfm", "DoWhile.cfc", "Broken.cfc", "Nothing.cfc"]) {
+for (name in ["Hard.cfc", "Fin.cfc", "Idle.cfc", "Iface.cfc", "Empty.cfc", "Pseudo.cfc", "PseudoExpr.cfc", "Unlogged.cfc", "Multi.cfc", "Hollow.cfc", "TagEmpty.cfc", "One.cfc", "hard.cfm", "str.cfm", "DoWhile.cfc", "Broken.cfc", "Nothing.cfc"]) {
     show(name, root & "src/" & name);
 }
 show("outside the source folder", root & "Application.cfc");

@@ -192,7 +192,7 @@ public final class BranchAnalysis {
      * @param offsets the statement offsets Lucee logs for the file (the keys are used)
      */
     public static Prepared prepare(Class<?> hint, String path, Map<?, ?> offsets, boolean expressions) {
-        Object ast;
+                Object ast;
         try {
             ast = parse(hint, path);
         } catch (RuntimeException | StackOverflowError e) {
@@ -200,14 +200,19 @@ public final class BranchAnalysis {
             failed.decisionsError = message(e);
             return failed;
         }
-        return prepare(ast, path, null, offsets, expressions);
+        return prepare(ast, path, null, offsets, expressions, true);
     }
 
     /** As above, from a parse that is there already (a converted one); {@code source} is the text under the spans, read from the path when null. */
     public static Prepared prepare(Object ast, String path, String source, Map<?, ?> offsets, boolean expressions) {
+        return prepare(ast, path, source, offsets, expressions, true);
+    }
+
+    /** As above; {@code conditions} says whether the tested expression of the statements is located (the offsets of the tree can be used). */
+    public static Prepared prepare(Object ast, String path, String source, Map<?, ?> offsets, boolean expressions, boolean conditions) {
         Prepared prepared = new Prepared(expressions);
         try {
-            prepared.decisions = Decisions.find(ast, offsetSet(offsets), path, source);
+            prepared.decisions = Decisions.find(ast, offsetSet(offsets), path, source, conditions);
         } catch (RuntimeException | StackOverflowError e) {
             prepared.decisionsError = message(e);
             return prepared;
@@ -248,6 +253,17 @@ public final class BranchAnalysis {
         return hits;
     }
 
+    /**
+     * The lines where a statement ran and another that starts on the same line did not (see {@link io.github.xdecock.luceecoverage.analysis.PartialLines}).
+     * Needs no parse, so it is the same on every engine.
+     *
+     * @param offsets statement offset -> hits
+     * @param source  the text of the file as the recorder reads it
+     */
+    public static List<Map<String, Object>> partialLines(Map<?, ?> offsets, String source) {
+        return io.github.xdecock.luceecoverage.analysis.PartialLines.find(offsets, source);
+    }
+
     // ---- counting ----
 
     /**
@@ -261,7 +277,7 @@ public final class BranchAnalysis {
      * @param countsJumps whether the agent counts jumps (then the string expressions are listed too)
      * @param cached      what {@link #prepare} gave for this source and these offsets, or null
      * @return a map: {@code error} (the reason, when the statements could not be analysed: nothing else is there) or {@code branches}
-     *         (sorted), {@code branchCovered}, {@code branchTotal}, {@code lineCandidates} (array of {line, hits}, in order: the lines of
+     *         (sorted), {@code branchCovered}, {@code branchTotal}, {@code unloggedLines} (the lines of the decisions in the pseudo-constructor, which Lucee never logs: not measured), {@code lineCandidates} (array of {line, hits}, in order: the lines of
      *         the decisions that have no statement of their own, to add as executable when they are not lines yet), and, when the
      *         file has them, {@code expressionUnmeasured}, {@code expressionLinesNotMeasured}, {@code expressionError}
      */
@@ -299,7 +315,8 @@ public final class BranchAnalysis {
             return result;
         }
         List<Map<String, Object>> decisions = new ArrayList<>();
-        for (Branches.Counted counted : Branches.count(prepared.decisions, offsetHits(offsets))) {
+        List<Branches.Counted> all = Branches.count(prepared.decisions, offsetHits(offsets));
+        for (Branches.Counted counted : Branches.measurable(all)) {
             decisions.add(counted.toMap());
         }
         List<Map<String, Object>> unmeasured = null;
@@ -366,6 +383,7 @@ public final class BranchAnalysis {
         result.put("branchCovered", covered);
         result.put("branchTotal", total);
         result.put("lineCandidates", candidates);
+        result.put("unloggedLines", Branches.unloggedLines(all));
         if (unmeasured != null) {
             result.put("expressionUnmeasured", unmeasured);
         }
@@ -416,7 +434,8 @@ public final class BranchAnalysis {
     /**
      * Whether a page that logs nothing has statements that Lucee logs when the execution log is on: a statement in the body of a
      * function (a function, a closure, a lambda, a cffunction), or, in a page that is not a component or an interface, any content that is
-     * not whitespace. When the page cannot be parsed, true: nothing proves that it is empty.
+     * not whitespace; and, when the agent logs them ({@link Coverage#pseudoConstructorLogged()}), a statement of a component outside its
+     * functions (the pseudo-constructor). When the page cannot be parsed, true: nothing proves that it is empty.
      */
     public static boolean hasLoggedStatements(Class<?> hint, String path) {
         Object ast;
@@ -430,6 +449,6 @@ public final class BranchAnalysis {
 
     /** As above, for a parse that is there already (a converted one). */
     public static boolean hasLoggedStatements(Object ast) {
-        return LoggedStatements.has(ast);
+        return LoggedStatements.has(ast, Coverage.pseudoConstructorLogged());
     }
 }

@@ -328,6 +328,7 @@ component {
                 file.branches = one.branches;
                 file.branchCovered = one.branchCovered;
                 file.branchTotal = one.branchTotal;
+                file.unloggedLines = one.unloggedLines;
                 for (var candidate in one.lineCandidates) {
                     if (!structKeyExists(file.lines, candidate.line)) {
                         file.lines[toString(candidate.line)] = candidate.hits;
@@ -339,7 +340,9 @@ component {
             }
             try {
                 var parsed = current && found.statements == structKeyList(file.offsets) ? found.decisions : finder.find(file.path, file.offsets);
-                var decisions = counter.count(parsed, file.offsets);
+                var counted = counter.count(parsed, file.offsets);
+                var decisions = counter.measurable(counted);
+                file.unloggedLines = counter.unloggedLines(counted);
             } catch (any e) {
                 unanalysed.append({"file": file.file, "reason": left(e.message, 160)});
                 continue;
@@ -405,17 +408,32 @@ component {
         }
     }
 
+    /** A flag the recorder gives, false for a recorder that predates it (an older agent) or for the bundle. */
+    private boolean function recorderFlag(required string name) {
+        try {
+            return isObject(variables.java) && invoke(variables.java, arguments.name) == true;
+        } catch (any e) {
+            return false;
+        }
+    }
+
     /**
      * What this installation can answer, for a caller that decides what to ask or to show.
      *
      * @return struct: apiVersion (1), branches (the engine parses sources: branches(path) is meaningful; known before a capture),
      *         expressions (the agent counts the jumps, so decisions of &&, ||, ?: and ternaries are there: a fact of the running JVM),
      *         spans (the decisions carry the parts of the source they tell about),
+     *         offsets (the spans and the conditions carry offsets, in the coordinates of pageHits().getOffsets(): same as spans, false where branches is false),
      *         exactCounts (false: the counts of expression arms may be low when threads share a jump; hits > 0 is exact),
      *         and, informational and additive (apiVersion stays 1): lucee (the engine's version string), astFromPath (the engine has the
      *         astFromPath function: not a promise that its tree is the one used, see parser), parser ("compiler": the sources are parsed by the engine's own
      *         compiler, Lucee 5.3 to 7.0.1.50; "astFromPath": by the tree of astFromPath, Lucee 7.0.1.100 and later; "none": branches is false) and analysis ("java" or "cfml": the implementation this instance
      *         uses, "auto" resolved when it was created),
+     *         pseudoConstructorLogged (the agent logs the statements of a component outside its functions - this.x = 1, variables.x = 1,
+     *         property, an if or a cfset in a cfcomponent - so that lines() lists them: true for the agent of this version, false for the bundle, for an
+     *         agent started with pseudoconstructor=off, for an engine whose compiler the rewrite did not recognise, and for an older agent, which
+     *         never logs them; a pseudo-constructor line counts instantiations, an extends child credits its parent, so it is not comparable with
+     *         the count of a function's line; static blocks and default argument values are never logged),
      *         version (the build version of lucee-coverage, "unknown" with a recorder that predates it) and expressionsReason ("" when
      *         expressions is true; else "agent-not-started-with-expressions", "bundle-mode", "no-agent", "engine-without-ast" or "recorder-blocked": why it is false),
      *         recorder ("ok"; "absent": no recorder classes, neither the bundle nor the agent; "blocked": the pages of the engine cannot load them) and
@@ -437,6 +455,8 @@ component {
             // a decision inside an expression needs the jumps the agent counts (=expressions) and a tree: astFromPath's, or the compiler's on the engines before it
             "expressions": canParse() && isObject(variables.java) && variables.java.countsJumps(),
             "spans": canParse(),
+            // the spans and the conditions carry offsets (0-based UTF-16 units of the file, a byte order mark not counted): wherever the analysis has a tree with positions
+            "offsets": canParse(),
             // the counts of the arms of an expression (and, or, ternary, elvis) are plain stores: hits > 0 is exact, the number may be low under concurrency
             "exactCounts": false,
             "lucee": server.lucee.version,
@@ -444,6 +464,9 @@ component {
             // where the tree of the analysis comes from: "compiler" (the engine's own compiler: Lucee 5.3 to 7.0.1.50, whose astFromPath, if any, has no usable positions), "astFromPath" (7.0.1.100 and later), "none" (branches is false)
             "parser": variables.compilerParse ? "compiler" : (canParse() ? "astFromPath" : "none"),
             "analysis": isObject(variables.javaAnalysis) ? "java" : "cfml",
+            "pseudoConstructorLogged": recorderFlag("pseudoConstructorLogged"),
+            // partialLines( path ) answers: it needs the recorder (the statements' own counts) and nothing of the engine
+            "partialLines": isObject(variables.java),
             "version": recorderText("version", "unknown"),
             "expressionsReason": !canParse() ? "engine-without-ast" : (variables.recorderState == "blocked" ? "recorder-blocked" : (!isObject(variables.java) ? "no-agent" : recorderText("expressionsReason", ""))),
             "recorder": variables.recorderState,
@@ -490,6 +513,32 @@ component {
     }
 
     /**
+     * The lines of a file that lines() reports as run, where a statement that starts on the same line did not: a one-line function, closure
+     * or lambda that was not called (its body is a statement of its own, on the line of the assignment that ran), an if / else or a try /
+     * catch written on one line with an arm that did not run. An array of {line, reason, statements, notRun} by line, empty when there is none:
+     *   line        the line, as a number: a key of lines() with hits above 0
+     *   reason      "statements-not-run" (the only one for now; a consumer ignores a reason it does not know and still has the line)
+     *   statements  how many statements start on the line (2 or more)
+     *   notRun      how many of them never ran (1 or more, fewer than statements)
+     * It says that a statement of the line did not run, not which part of the line it is, and not that the ones that ran ran to their end.
+     * Computed from the hits of each statement, with no parse of the source: the same on every engine and for both analyses. Like branches()
+     * it is [] (never an error) for a file that cannot be analysed or that changed since the capture, for a page that was not instrumented, and for
+     * a capture that dropped hits (the budget of recorded statements was spent: a statement that ran may read 0, so nothing is said).
+     */
+    array function partialLines(required string path) {
+        var found = analysisOf(arguments.path);
+        // a capture that dropped hits (the budget of recorded statements was spent) reads a statement that ran as one that did not: nothing is said
+        if (!structKeyExists(found, "file") || !found.file.instrumented || changedSince(found) || recorder().droppedHits() > 0) {
+            return [];
+        }
+        var source = createObject("java", "java.lang.String").init(fileReadBinary(found.file.path), "UTF-8");
+        if (isObject(variables.javaAnalysis)) {
+            return nativeValue(variables.javaAnalysis.partialLines(found.file.offsets, source));
+        }
+        return new PartialLines().find(found.file.offsets, source);
+    }
+
+    /**
      * What the analysis of a file left out, so that no absence reads as "no branch": an array of {line, reason}, empty when nothing was.
      * The reasons are a fixed list:
      *   jump-count-mismatch  the compiled code of the line has jumps the model does not know (a ternary in a finally block, a construct not checked)
@@ -498,8 +547,11 @@ component {
      *   analysis-failed      the source could not be parsed or walked: every executable line (or every line with a jump) is listed
      *   not-instrumented     the page has statements Lucee would log, but was compiled without the execution log (before the agent, or loaded from
      *                        Lucee's class cache): line 1 stands for the file. A page with nothing executable (an interface, an empty component, a
-     *                        component of empty functions or of pseudo-constructor assignments only) is not in this list: it has nothing to cover (0 of 0)
+     *                        component of empty functions, or, for the bundle, of pseudo-constructor assignments only) is not in this list: it has nothing to cover (0 of 0)
      *   compile-error        the page could not be loaded: line 1 stands for the file
+     *   pseudo-constructor   an if / else if / switch / loop / try with catch directly in the body of a component, outside its functions: Lucee never logs
+     *                        those statements, so the decision has no figure and is not in branches() (its line is not an executable line either); one
+     *                        entry per line. A ternary, && or || there is measured from the jumps and is not listed
      * A file whose source changed since the capture has nothing valid to say: [], like branches().
      */
     array function getBranchesNotMeasured(required string path) {
@@ -532,7 +584,9 @@ component {
     /**
      * Whether a page that logs nothing has statements that Lucee logs when the execution log is on: a statement in the body of a function (a
      * function, a closure, a lambda, a cffunction), or, in a page that is not a component or an interface, any content that is not whitespace.
-     * The statements of a component outside its functions (the pseudo-constructor: this.name = "x") are never logged, so they do not count.
+     * The statements of a component outside its functions (the pseudo-constructor: this.name = "x") count only when the agent logs them
+     * (capabilities().pseudoConstructorLogged: the bundle and an agent started with pseudoconstructor=off do not), except functions, the
+     * whitespace between tags, import and static { } blocks, which stay unlogged.
      * When the page cannot be parsed (or the engine cannot parse), true: nothing proves that it is empty.
      */
     private boolean function hasLoggedStatements(required string path) {
@@ -549,7 +603,23 @@ component {
         }
         var first = arrayLen(ast.body) ? ast.body[1] : {};
         var isClass = (first.type ?: "") == "CFMLTag" && listFindNoCase("component,interface", first.name ?: "");
+        if (isClass && first.name == "component" && recorderFlag("pseudoConstructorLogged") && hasPseudoConstructorStatement(first)) {
+            return true;
+        }
         return isClass ? containsFunctionBody(ast) : hasContent(ast.body);
+    }
+
+    // Whether a component has, directly in its body, a statement the agent logs: anything but a function, whitespace between tags, import and a static { } block.
+    private boolean function hasPseudoConstructorStatement(required struct component) {
+        var block = arguments.component.body ?: {};
+        var statements = isStruct(block) && (block.type ?: "") != "BlockStatement" ? [block] : (isStruct(block) ? block.body ?: [] : []);
+        for (var statement in statements) {
+            var type = statement.type ?: "";
+            if (type == "FunctionDeclaration" || type == "BlockStatement") continue;
+            if (type == "CFMLTag" && listFindNoCase("function,import", statement.name ?: "")) continue;
+            if (hasContent([statement])) return true;
+        }
+        return false;
     }
 
     // Whether some function in the node has a statement in its body. No recursion: an expression can be very deep.
@@ -632,6 +702,9 @@ component {
             copy["spans"] = copy.spans ?: [];
             result.decisions.append(copy);
         }
+        for (var line in file.unloggedLines ?: []) {
+            result.notMeasured.append({"line": line, "reason": "pseudo-constructor"});
+        }
         for (var unmeasured in file.expressionUnmeasured ?: []) {
             result.notMeasured.append({"line": unmeasured.line, "reason": unmeasured.reason ?: "jump-count-mismatch"});
         }
@@ -693,24 +766,108 @@ component {
     }
 
     /**
-     * One template: loads its page and reads what the recorder has for it.
+     * The mappings of the running request that point at a folder: the application's (this.mappings), the server's, and the component and custom
+     * tag ones. The same folder is often reachable through several (/testbox and the webroot's, say), and Lucee compiles a page once per
+     * mapping it is reached through, so a page that ran through one is a different class from the one of another. A mapping with only an
+     * archive, or whose folder is missing, is left out.
      *
-     * @return struct: file ({file, path, lines, offsets, executable, covered, crc32, instrumented, jumps when counted}) or skipped ({file, reason})
+     * @return array of {mapping (the Lucee mapping), virtual, dir (canonical folder with a trailing slash)}, each folder and virtual path once
      */
-    private struct function measureFile(required string path, required string relative) {
+    private array function mappingFolders() {
+        var pc = getPageContext();
+        var config = pc.getConfig();
+        var found = [];
+        var seen = {};
+        var getters = [
+            [pc.getApplicationContext(), "getMappings"], [config, "getMappings"],
+            [pc.getApplicationContext(), "getComponentMappings"], [config, "getComponentMappings"],
+            [pc.getApplicationContext(), "getCustomTagMappings"], [config, "getCustomTagMappings"]
+        ];
+        for (var getter in getters) {
+            var mappings = [];
+            try {
+                mappings = invoke(getter[1], getter[2], []);
+            } catch (any e) {
+                continue; // an engine without this list, or an application without it
+            }
+            if (isNull(mappings)) continue;
+            for (var mapping in mappings) {
+                try {
+                    if (!mapping.hasPhysical()) continue;
+                    var dir = normalize(createObject("java", "java.io.File").init(mapping.getPhysical().getAbsolutePath()).getCanonicalPath());
+                    var key = mapping.getVirtual() & "|" & dir;
+                    if (structKeyExists(seen, key)) continue;
+                    seen[key] = true;
+                    found.append({"mapping": mapping, "virtual": mapping.getVirtual(), "dir": (right(dir, 1) == "/" ? dir : dir & "/")});
+                } catch (any e) {
+                    // a mapping that cannot say where it is is not a candidate
+                }
+            }
+        }
+        return found;
+    }
+
+    /**
+     * The page classes, other than the one given, that Lucee already holds for a file: one per mapping whose folder contains it and that loaded it.
+     * A page that is not loaded cannot have run, so it is not compiled for nothing.
+     *
+     * @return array of {class, virtual}
+     */
+    private array function otherPageClasses(required string path, required array folders, required any known) {
+        var others = [];
+        var seenClasses = {};
+        seenClasses[arguments.known.getName() & arguments.known.hashCode()] = true;
+        for (var folder in arguments.folders) {
+            if (!arguments.path.startsWith(folder.dir)) continue;
+            try {
+                var candidate = folder.mapping.getPageSource("/" & mid(arguments.path, len(folder.dir) + 1));
+                if (!candidate.isLoad()) continue;
+                var cls = candidate.getPage().getClass();
+                var id = cls.getName() & cls.hashCode();
+                if (structKeyExists(seenClasses, id)) continue;
+                seenClasses[id] = true;
+                others.append({"class": cls, "virtual": folder.virtual});
+            } catch (any e) {
+                // not reachable through this mapping (an archive, a case difference): not a candidate
+            }
+        }
+        return others;
+    }
+
+    /**
+     * One template: loads its page and reads what the recorder has for it. When the file's folder is reachable through other mappings of the
+     * request and the file was loaded through them too, what the recorder has for each of those classes is added (see otherPageClasses()).
+     *
+     * @return struct: file ({file, path, lines, offsets, executable, covered, crc32, instrumented, jumps when counted, mappings when several classes}) or skipped ({file, reason})
+     */
+    private struct function measureFile(required string path, required string relative, array folders = mappingFolders()) {
         var psi = createObject("java", "lucee.runtime.PageSourceImpl");
         var pc = getPageContext();
         var path = arguments.path;
         var relative = arguments.relative;
+        var viaMappings = [];
         try {
             var page = psi.best(pc.getPageSources(variables.mapping & "/" & mid(relative, len(sourceFolder()) + 1))).loadPage(pc, false);
-            var pageHits = recorder().pageHits(page.getClass(), path, variables.scriptShift);
+            var classes = [page.getClass()];
+            var others = otherPageClasses(path, arguments.folders, page.getClass());
+            if (arrayLen(others)) {
+                viaMappings = [variables.mapping];
+                for (var other in others) {
+                    classes.append(other.class);
+                    viaMappings.append(other.virtual);
+                }
+            }
+            var pageHits = recorder().pageHitsOf(classes, path, variables.scriptShift);
+            var javaJumps = mergedJumps(classes);
             var javaOffsets = pageHits.getOffsets();
             var javaLines = pageHits.getLines();
-            var javaJumps = recorder().jumps(page.getClass());
-            var notProbedClass = recorder().jumpsNotProbed(page.getClass());
+            // the jumps of a class the agent could not probe are missing: the file is then not measured inside its expressions
+            var notProbedClass = false;
+            for (var read in classes) {
+                notProbedClass = notProbedClass || recorder().jumpsNotProbed(read);
+            }
         } catch (any e) {
-            // e.g. "Method too large": the instrumented page exceeds the JVM's 64 KB method limit.
+            // e.g. "Method too large": the instrumented page exceeds the JVM's 64 KB method limit; or classes of one file that disagree (mergedJumps, pageHitsOf)
             return {"skipped": {"file": relative, "reason": left(e.message, 160)}};
         }
         // A plain struct: bracket access with a number on the Java map would look for a String key.
@@ -726,17 +883,54 @@ component {
             offsets[toString(entry.getKey())] = entry.getValue();
         }
         var entry = {"file": relative, "path": path, "lines": lines, "offsets": offsets, "executable": structCount(lines), "covered": covered, "crc32": pageHits.getCrc32(), "instrumented": pageHits.isInstrumented()};
-        if (javaJumps.size()) {
+        if (arrayLen(viaMappings)) {
+            entry["mappings"] = viaMappings;
+        }
+        if (arrayLen(javaJumps)) {
             // Only when the agent runs with the "expressions" argument (see Expressions.cfc).
-            entry["jumps"] = [];
-            for (var jump in javaJumps) {
-                entry.jumps.append(jump);
-            }
+            entry["jumps"] = javaJumps;
         }
         if (notProbedClass) {
             entry["expressionsNotProbed"] = true;
         }
         return {"file": entry};
+    }
+
+    /**
+     * The jumps of every class of a file added jump by jump. The classes come from one source, so the lists are the same length and each jump is at
+     * the same line, method and opcode: if they are not, the file is not measured (an exception says so) rather than guessed.
+     * A class with no jump (not transformed) adds nothing.
+     */
+    private array function mergedJumps(required array classes) {
+        var merged = [];
+        for (var cls in arguments.classes) {
+            var jumps = recorder().jumps(cls);
+            if (!jumps.size()) continue;
+            if (!arrayLen(merged)) {
+                for (var jump in jumps) {
+                    merged.append(jump);
+                }
+                continue;
+            }
+            if (jumps.size() != arrayLen(merged)) {
+                throw(type = "lucee.coverage.mappings", message = "the page classes of one file have " & arrayLen(merged) & " and " & jumps.size() & " counted jumps: not compiled from one source");
+            }
+            for (var i = 1; i <= arrayLen(merged); i++) {
+                // bracket access: the maps are Java's, whose keys are case sensitive
+                var jump = jumps[i];
+                if (jump["line"] != merged[i]["line"] || jump["method"] != merged[i]["method"] || jump["opcode"] != merged[i]["opcode"]) {
+                    throw(type = "lucee.coverage.mappings", message = "the jump " & i & " of the page classes of one file is not at the same place (line " & merged[i]["line"] & " and " & jump["line"] & ")");
+                }
+                var sum = {};
+                sum["line"] = merged[i]["line"];
+                sum["method"] = merged[i]["method"];
+                sum["opcode"] = merged[i]["opcode"];
+                sum["fall"] = merged[i]["fall"] + jump["fall"];
+                sum["taken"] = merged[i]["taken"] + jump["taken"];
+                merged[i] = sum;
+            }
+        }
+        return merged;
     }
 
     /**
@@ -751,6 +945,7 @@ component {
         var measured = [];
         var skipped = [];
         var seen = {};
+        var folders = mappingFolders();
 
         for (var file in directoryList(variables.root & variables.source, true, "path", function(path) { return reFindNoCase("\.(cfm|cfml|cfc|cfs)$", path) > 0; })) {
             var path = normalize(createObject("java", "java.io.File").init(file).getCanonicalPath());
@@ -760,7 +955,7 @@ component {
                 continue;
             }
             seen[path] = true;
-            var one = measureFile(path, relative);
+            var one = measureFile(path, relative, folders);
             if (structKeyExists(one, "skipped")) {
                 skipped.append(one.skipped);
                 continue;

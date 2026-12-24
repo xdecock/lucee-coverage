@@ -51,6 +51,13 @@ if ((url.mode ?: "") == "unit") {
         if (d.kind == "elvis") { writeOutput("?: after a try on one line: left " & d.arms[1].hits & ", right " & d.arms[2].hits & chr(10)); }
     }
     fileDelete(source);
+    // a decision of a region Lucee never logs (the pseudo-constructor), its else if, and one that has a statement that is logged
+    n = counter.count([
+        {"kind": "if", "line": 1, "offset": 999, "parent": 0, "arms": [{"label": "then", "exact": true, "implicit": false}, {"label": "else", "exact": true, "implicit": true}]},
+        {"kind": "if", "line": 3, "parent": 1, "arms": [{"label": "then", "exact": true, "implicit": false}, {"label": "else", "exact": true, "implicit": true}]},
+        {"kind": "if", "line": 5, "offset": 999, "parent": 0, "arms": [{"label": "then", "offset": 10, "exact": true, "implicit": false}]},
+        {"kind": "loop", "line": 7, "parent": 0, "arms": [{"label": "body", "offset": 10, "exact": false, "implicit": false}]}], {"10": 2});
+    writeOutput("pseudo-constructor: unlogged=" & n.map(function(d) { return d.unlogged; }).toList() & " kept=" & arrayLen(counter.measurable(n)) & " lines=" & counter.unloggedLines(n).toList() & chr(10));
     // every file unanalysed: no branch to count, so the same "0" in cobertura.xml and in summary.txt
     out = getTempDirectory() & "branches-" & createUUID();
     coverage.write(measured.files, [], out, false, false, [{"file": "a.cfc", "reason": "boom"}]);

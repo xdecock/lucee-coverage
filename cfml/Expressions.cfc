@@ -331,10 +331,23 @@ component {
         var spans = [];
         for (var part in arguments.event.parts ?: []) {
             if (!structIsEmpty(part.span)) {
-                spans.append({"from": part.span.from, "to": part.span.to, "hits": hits[part.hits]});
+                var span = {"from": part.span.from, "to": part.span.to, "hits": hits[part.hits]};
+                // the arm this part is evaluated for: the then / else result of a ternary, the right side of ?: . The part that is tested
+                // (an operand of && / ||, the left side of ?:) is evaluated whatever the outcome: it belongs to no arm, there is no key.
+                if (part.hits == "first") {
+                    span["arm"] = first.label;
+                } else if (part.hits == "second") {
+                    span["arm"] = second.label;
+                }
+                spans.append(span);
             }
         }
-        return {"kind": arguments.event.kind, "line": arguments.line, "reached": fall + taken, "arms": arms, "covered": covered, "total": 2, "spans": spans};
+        var decision = {"kind": arguments.event.kind, "line": arguments.line, "reached": fall + taken, "arms": arms, "covered": covered, "total": 2};
+        if (!structIsEmpty(arguments.event.condition ?: {})) {
+            decision["condition"] = arguments.event.condition;
+        }
+        decision["spans"] = spans;
+        return decision;
     }
 
     // ---- compiling the AST in the head ----
@@ -377,6 +390,14 @@ component {
             parts[2].span = {};
         }
         return parts;
+    }
+
+    // The range from the start of a to the end of b (two parts that follow each other), or {} when one is missing or they are not in order.
+    private struct function joinSpans(required struct a, required struct b) {
+        if (structIsEmpty(arguments.a) || structIsEmpty(arguments.b) || arguments.a.from.offset >= arguments.b.to.offset) {
+            return {};
+        }
+        return {"from": arguments.a.from, "to": arguments.b.to};
     }
 
     private boolean function before(required struct a, required struct b) {
@@ -649,8 +670,10 @@ component {
         }
         if (type == "BinaryExpression" && (op == "AND" || op == "OR")) {
             var kind = op == "AND" ? "and" : "or";
-            test(found, arguments.node.left, arguments.skip ? "skip" : "operand", kind, "left", arguments.skip);
-            test(found, arguments.node.right, arguments.skip ? "skip" : "operand", kind, "right", arguments.skip);
+            // the whole expression is told by both of its decisions: from the start of the left operand to the end of the right one
+            var whole = arguments.skip ? {} : joinSpans(spanOf(arguments.node.left), spanOf(arguments.node.right));
+            test(found, arguments.node.left, arguments.skip ? "skip" : "operand", kind, "left", arguments.skip, whole);
+            test(found, arguments.node.right, arguments.skip ? "skip" : "operand", kind, "right", arguments.skip, whole);
             return found;
         }
         if (type == "BinaryExpression" && op == "ELVIS") {
@@ -658,6 +681,7 @@ component {
             // The left side is computed, then tested for null, then the right side is.
             if (!arguments.skip) {
                 elvis["parts"] = partsOf([arguments.node.left, arguments.node.right], ["reached", "second"]);
+                elvis["condition"] = joinSpans(elvis.parts[1].span, elvis.parts[2].span);
             }
             found = [{"walk": arguments.node.left, "skip": arguments.skip}, {"add": elvis}, {"walk": arguments.node.right, "skip": arguments.skip}];
             // A variable is compiled where it stands; anything else (a call, a ternary, an other ?:, new, a literal, a static access) in
@@ -692,6 +716,8 @@ component {
             }
             if (!arguments.skip) {
                 ternary["parts"] = partsOf([arguments.node.consequent, arguments.node.alternate], ["first", "second"]);
+                // the whole: from the start of the test to the end of the alternate (nothing when the results are not told apart)
+                ternary["condition"] = structIsEmpty(ternary.parts[1].span) || structIsEmpty(ternary.parts[2].span) ? {} : joinSpans(spanOf(arguments.node.test), ternary.parts[2].span);
             }
             found.append({"walk": arguments.node.consequent, "skip": arguments.skip});
             found.append({"walk": arguments.node.alternate, "skip": arguments.skip});
@@ -887,12 +913,13 @@ component {
     }
 
     // test(x): the jumps that compute x, then the one that tests its value; that one is the decision of the consumer. Adds the two steps.
-    private struct function test(required array steps, any node, required string role, required string kind, required string label, required boolean skip) {
+    private struct function test(required array steps, any node, required string role, required string kind, required string label, required boolean skip, struct condition = {}) {
         arguments.steps.append({"walk": arguments.node, "skip": arguments.skip});
         var decision = event(arguments.role, arguments.kind, isStruct(arguments.node) ? arguments.node : {}, arguments.label);
         // the operand of AND / OR is what the decision tells about (the parts of a ternary are set by its caller)
         if (arguments.role == "operand") {
             decision["parts"] = partsOf([arguments.node], ["reached"]);
+            decision["condition"] = arguments.condition;
         }
         arguments.steps.append({"add": decision});
         return decision;
