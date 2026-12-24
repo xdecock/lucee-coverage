@@ -167,10 +167,11 @@ public final class Probes {
         return count++;
     }
 
-    /** Forgets a class whose transformation failed or found nothing. */
+    /** Forgets a class that is not probed: it failed, has nothing to probe or is left out. */
     static synchronized void discard(ClassLoader loader, String className) {
         Owner owner = OWNERS.get(loader);
         if (owner != null) {
+            owner.notProbed.remove(className);
             release(owner.byClass.remove(className));
         }
     }

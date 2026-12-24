@@ -118,7 +118,11 @@ public final class Transformer implements ClassFileTransformer {
     @Override
     public byte[] transform(ClassLoader loader, String name, Class<?> redefined, ProtectionDomain domain, byte[] bytes) {
         if (expressions && name != null && loader != null && name.contains("$cf")) {
-            return Hook.isLeftOut(name.replace('/', '.')) ? null : probe(loader, name, bytes);
+            if (Hook.isLeftOut(name.replace('/', '.'))) {
+                Probes.discard(loader, name.replace('/', '.')); // what an earlier definition of the class had
+                return null;
+            }
+            return probe(loader, name, bytes);
         }
         if (name == null || !(name.startsWith("lucee/runtime/config/") || name.equals(FACTORY) || name.equals(CFML_TRANSFORMER))) {
             return null;
@@ -232,6 +236,7 @@ public final class Transformer implements ClassFileTransformer {
             java.util.BitSet lines = Probes.takeCandidates(dotted);
             java.util.Set<String> wanted = lines == null ? null : functionsWith(reader, lines);
             if (wanted != null && wanted.isEmpty()) {
+                Probes.discard(loader, dotted); // what an earlier definition of the class had
                 return null; // nothing in this page that can hold a branch of an expression
             }
             Probes.begin(loader, dotted);
