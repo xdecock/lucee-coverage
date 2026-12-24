@@ -51,7 +51,9 @@ public final class EngineTraits {
     /**
      * The words of {@code quirks}: what the engine does that explains a surprising figure without making one wrong. Sorted. A word that the
      * execution probe ({@code ExecQuirks}, the same word) answers is the probe's: "true" puts it in, "false" leaves it out, "unknown", a
-     * missing key or no probe keep what the table of builds says. Only {@code static-blocks-unlogged} and {@code default-arguments-unlogged} are conditional so far: the others go
+     * missing key or no probe keep what the table of builds says. {@code log-compile-failure} is answered the same way, by the agent
+     * rather than a probe: the caller puts "false" for it when the agent's fresh-labels rewrite is in effect
+     * ({@code Coverage.freshLabelsActive()}), nothing otherwise (the bundle, {@code freshlabels=off}, a refused class, an older agent). Only {@code static-blocks-unlogged} and {@code default-arguments-unlogged} are conditional so far: the others go
      * through {@link #probed} the same way when they become so.
      *
      * @param luceeVersion {@code server.lucee.version}
@@ -69,7 +71,8 @@ public final class EngineTraits {
         if (before(luceeVersion, DO_LINE_DROPPED)) {
             found.add("do-statement-logged");
         }
-        if (before(luceeVersion, LOG_COMPILE_FIXED)) {
+        // the table says it for 5.3 to 6.0; the agent's fresh-labels rewrite avoids it (the caller says so with "false"), the bundle cannot
+        if (before(luceeVersion, LOG_COMPILE_FIXED) && probed("log-compile-failure", true, probe)) {
             found.add("log-compile-failure");
         }
         // a static { } block is logged where the agent rewrites Lucee's ExpressionUtil, not with the bundle (no ASM) or pseudoconstructor=off: found by running it, not assumed

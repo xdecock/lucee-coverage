@@ -46,6 +46,13 @@ if line 7 condition 7:9-7:15 @263-269 [i == 2]
 if line 13 condition 13:9-13:24 @387-402 [arguments.n > 1]
 if line 20 condition 20:9-20:24 @486-501 [arguments.n > 2]
 if line 25 condition 25:9-25:24 @609-624 [arguments.n > 5]
+== src/FinallyShapes.cfc
+loop line 11 condition 11:21-11:44 @424-447 [i <= arrayLen( values )]
+loop line 23 condition 23:12-23:21 @627-636 [count > 0]
+loop line 37 condition 39:14-39:23 @863-872 [count > 0]
+if line 62 condition 62:10-62:24 @1201-1215 [how == "throw"]
+if line 78 condition 78:9-78:14 @1653-1658 [!open]
+if line 84 condition 84:9-84:34 @1802-1827 [!isNull( local.resource )]
 == src/OneLine.cfc
 loop line 7 condition 7:20-7:40 @372-392 [i <= arguments.calls]
 if line 18 condition 18:8-18:22 @609-623 [arguments.flag]
@@ -133,4 +140,4 @@ if line 4 condition 4:8-4:27 @96-115 [variables.mode EQ 1]
 == src/oneline.cfm
 if line 1 condition 1:20-1:28 @19-27 [url.flag]
 if line 2 condition 2:7-2:15 @55-63 [url.flag]
-TOTAL offsets=true spans=0 conditions=52 points=104 problems=0
+TOTAL offsets=true spans=0 conditions=58 points=116 problems=0

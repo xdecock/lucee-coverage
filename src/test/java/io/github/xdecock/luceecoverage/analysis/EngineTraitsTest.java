@@ -130,6 +130,32 @@ class EngineTraitsTest {
     }
 
     @Test
+    void theLogCompileWordFollowsTheAgentsFreshLabelsWhereTheTableHasIt() {
+        for (String v : List.of("5.3.12.1", "5.4.8.2", "6.0.4.10")) {
+            // the agent says "false" while its rewrite is in effect: no word, the others unchanged
+            assertEquals(words("default-arguments-unlogged do-statement-logged static-blocks-unlogged"), EngineTraits.quirks(v, Map.of("log-compile-failure", "false")), v);
+            // not in effect ("true"), not known, garbage, no answer: the bundle's truth, what the table says
+            for (Object answer : new Object[] {"true", "unknown", "garbage"}) {
+                assertEquals(words("default-arguments-unlogged do-statement-logged log-compile-failure static-blocks-unlogged"),
+                    EngineTraits.quirks(v, Map.of("log-compile-failure", answer)), v + " " + answer);
+            }
+            assertEquals(words("default-arguments-unlogged do-statement-logged log-compile-failure static-blocks-unlogged"), EngineTraits.quirks(v, Map.of()), v);
+            assertEquals(words("default-arguments-unlogged do-statement-logged log-compile-failure static-blocks-unlogged"), EngineTraits.quirks(v, null), v);
+            assertEquals(words("default-arguments-unlogged do-statement-logged log-compile-failure static-blocks-unlogged"), EngineTraits.quirks(v), v);
+        }
+    }
+
+    @Test
+    void theLogCompileWordIsNeverThereOutsideTheRangeWhateverTheAnswer() {
+        for (String v : List.of("6.1.0.0", "6.2.9.4", "7.1.2.195", "8.0.0.310")) {
+            for (Object answer : new Object[] {"true", "false", "unknown"}) {
+                assertFalse(EngineTraits.quirks(v, Map.of("log-compile-failure", answer)).contains("log-compile-failure"), v + " " + answer);
+            }
+        }
+        assertEquals(words(""), EngineTraits.quirks("unknown", Map.of("log-compile-failure", "true")));
+    }
+
+    @Test
     void theProbeKeepsAllTheVersionBoundWordsAndAddsNothingToAnUnreadableVersion() {
         assertEquals(words("default-arguments-unlogged do-statement-logged"), EngineTraits.quirks("7.1.2.80", Map.of("static-blocks-unlogged", "false")));
         assertEquals(words(""), EngineTraits.quirks("unknown", Map.of("static-blocks-unlogged", "true")));

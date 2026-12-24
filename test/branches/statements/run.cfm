@@ -32,6 +32,8 @@ ol.lambdaNeverCalled(); ol.lambdaCalled(); ol.arrowInCall([1, 2]); ol.arrowInCal
 bom = new extra.OneLineBom(); bom.a(true); bom.b();
 ol.switchCases(2); ol.oneRan();
 try { ol.thrown(); } catch (any ignored) { }
+// a loop or a try in a finally (FinallyShapes): compiled with the log on, which failed with a NullPointerException before the agent wrote fresh labels
+ff = new extra.FinallyShapes(); ff.forInFinally( [1, 2] ); ff.forInFinally( [] ); ff.whileInFinally( 2 ); ff.doWhileInFinally( 2 ); ff.eachInFinally( [1, 2, 3] ); ff.tryInFinally( "ok" ); ff.tryInFinally( "throw" ); ff.guardedCloseInFinally( true ); ff.guardedCloseInFinally( false );
 // the defaults of arguments that are expressions (ArgDefaults*): evaluated by the calls that do not pass the argument, never by a metadata walk or a dump
 ad = new extra.ArgDefaults();
 ad.literal(); ad.literal( "given" ); ad.expression(); ad.expression(); ad.expression( 1 ); ad.alwaysGiven( 1 ); ad.twoOnOneLine(); ad.twoOnOneLine( 1, 2 ); ad.mixed(); ad.mixed( 1, 2, 3 ); ad.containers();

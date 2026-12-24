@@ -145,6 +145,19 @@ public final class Coverage {
     }
 
     /**
+     * Whether this agent's fresh-labels rewrite is in effect (see the agent's {@code freshlabels} option): false for the bundle, for an agent
+     * started with {@code freshlabels=off} and once one of the Lucee classes it rewrites was refused. Before Lucee loads those classes (at its
+     * first page compile) it is the agent's intention. Internal: it feeds the quirk {@code log-compile-failure}, which is left out while it is true.
+     */
+    public static boolean freshLabelsActive() {
+        try {
+            return io.github.xdecock.luceecoverage.agent.Transformer.freshLabelsActive();
+        } catch (NoClassDefFoundError e) {
+            return false;
+        }
+    }
+
+    /**
      * Stops recording. The requests that are still running keep what they counted in their own report, and it is folded into the global counters
      * now (a request is folded once: its end adds nothing more): the global report is complete as of this call except for a hit a running thread
      * was recording at that very moment, which it misses (never counts too much). {@link #requestsRunning()} says whether any request is still running.

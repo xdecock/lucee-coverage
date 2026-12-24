@@ -62,6 +62,26 @@ found from (current template, id, offset). What happens, in the order of the cod
    `State.forget` ran (`recompile`: the capture's epoch, bumped at the end of `forget`, after its counters are gone, and read by the log before it looks anything up). A hit that is already past the check when a `forget` completes adds to a counter that was dropped and is lost, as it always was.
    Memory: a log that has recorded a statement holds about 2.1 KB for the table (about 2.2 KB measured for a full one), allocated at its first remembered statement and let go at its release; nothing per statement (a recorded statement is still the counter and its map entries: 150 bytes measured, with or without the cache).
 
+## A loop or a `try` in a `finally`: fresh labels
+
+With the execution log on, Lucee 5.3 to 8.0 (checked on 5.3.12.1, 5.4.8.2, 6.0.4.10, 6.1.2.47, 6.2.9.4, 7.1.2.195 and 8.0.0.310) fails to compile a page that has a loop or a `try`
+in a `finally` (`try { a(); } finally { for ( i in x ) { b(); } }`, or `finally { try { c(); } catch ( any e ) { } }`): `java.lang.NullPointerException` out of `MethodWriter.visitMaxs`
+(`Cannot read field "outgoingEdges" because "handlerRangeBlock" is null` where the JVM says it), and the page does not load (6.1 and 6.2 say `VerifyError: Inconsistent stackmap frames` for some shapes; a `for` does not fail on 6.1 and later, a `while` and a `do` not on 7.1 and later). TestBox's `TestBox.cfc` is the page known to have the shape on Lucee 5.3 to 6.0 (`testBundle()`): it loads on 6.1 and later, where the same shape in another page fails.
+
+The cause is in Lucee, not in the log. `While`, `DoWhile`, `For`, `ForEach`, `TryCatchFinally` and the two `cftry` statements create their jump labels in their constructor and visit them in
+`_writeOut`; Lucee writes the body of a `finally` up to three times (after the `try`, in the handler for an exception, once more for a jump out of the `try`), so the statements in it are written up
+to three times and their labels visited up to three times. ASM links its basic blocks through the labels, and a label visited twice breaks the chain: nothing notices until an exception range
+encloses such a label, and the log encloses every statement in one (`try { exeLogStart; statement } finally { exeLogEnd }`), whose end `visitMaxs` then looks for past the end of the chain. Without the log the
+same defect shows as wrong code or a `VerifyError` (`while` in a `finally` on Lucee 5.4: "Expecting a stackmap frame at branch target").
+
+The agent makes `_writeOut` of those eight classes start with `this.<label> = new Label()` for each of their label fields, so each writing of a statement has labels of its own. Nothing else is
+added, there is no jump, and every line stays logged (no statement is left out to get the page compiled).
+
+- **Fail closed.** A class is rewritten only when it has a concrete `_writeOut(BytecodeContext)`, at least one label field and none of them final; otherwise it is left as Lucee compiled it, with one line on stderr
+  (`lucee-coverage agent: lucee/transformer/bytecode/statement/While is not as expected (...), left unchanged: ...`). The classes are independent.
+- **Switch it off** with `-javaagent:lucee-coverage-agent.jar=freshlabels=off`. The bundle has no such thing: with the bundle the page still fails to compile (`log-compile-failure`).
+- **`Coverage.freshLabelsActive()`** says whether the rewrite is in effect: `false` for the bundle, with `freshlabels=off` and once one of the eight classes was refused, `true` otherwise. It feeds `capabilities().quirks`: the word `log-compile-failure` (Lucee 5.3 to 6.0) is left out while it is true. Lucee loads the classes at its first page compile, so before that it is the agent's intention (like `pseudoConstructorLogged()`); a refusal turns it to `false` once, later, and the next `capabilities()` says the word. No new field in `capabilities()`.
+
 ## The statements outside the functions of a component
 
 Lucee wraps a statement in `exeLogStart` / `exeLogEnd` only when `ExpressionUtil.doLog(bc)` is true, and `doLog` (like `call_Log`, which

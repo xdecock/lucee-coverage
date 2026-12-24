@@ -161,6 +161,9 @@ public final class Hook {
                     if (key.equals("pseudoconstructor")) {
                         continue; // read by the Agent, see PseudoConstructor
                     }
+                    if (key.equals("freshlabels")) {
+                        continue; // read by the Agent, see FreshLabels
+                    }
                     if (key.equals("defaults")) {
                         String value = option.substring(eq + 1).trim();
                         if (!DefaultProbe.isMode(value)) {
@@ -169,7 +172,7 @@ public final class Hook {
                         continue; // read by DefaultProbe
                     }
                     if (!key.equals("include") && !key.equals("exclude")) {
-                        warn("ignored unknown option '" + key + "' (expected include, exclude, pseudoconstructor or defaults)");
+                        warn("ignored unknown option '" + key + "' (expected include, exclude, pseudoconstructor, freshlabels or defaults)");
                         continue;
                     }
                     for (String path : option.substring(eq + 1).split(";")) {

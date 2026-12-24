@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs the execution probe (cfml/ExecQuirks.cfc) on an engine image and prints what it found, in Docker: one container, the pages of run.cfm.
-# Usage: test/execprobe/run.sh <image> <mode> <scenario>...   mode: agent | expressions (agent with =expressions) | nopseudo (agent with =pseudoconstructor=off) | bundle | none (no recorder)
+# Usage: test/execprobe/run.sh <image> <mode> <scenario>...   mode: agent | expressions (agent with =expressions) | nopseudo (agent with =pseudoconstructor=off) | nofresh (agent with =freshlabels=off) | bundle | none (no recorder)
 #   e.g. test/execprobe/run.sh lucee/lucee:7.1 agent boot live stopped
 # SHARED_URL=http://host:port/<folder>/ asks a server already running in that mode (test/shared/run.sh) instead of starting a container (the image and the mode are then only printed).
 # CHECK=1 compares the answers with test/execprobe/expected-<engine major.minor>.txt (check.cfm, on the same server: the quirk words, the probe's answers, no timings), RECORD=1 writes them there; a mode and its
@@ -17,8 +17,8 @@ port=$(shuf -i 20000-29999 -n 1)
 args=()
 base="${SHARED_URL:-http://127.0.0.1:${port}/}"
 [ -n "${SHARED_URL:-}" ] || case "${mode}" in
-  agent|expressions|nopseudo)
-    opt="-javaagent:/agent/lucee-coverage-agent.jar"; [ "${mode}" = expressions ] && opt="${opt}=expressions"; [ "${mode}" = nopseudo ] && opt="${opt}=pseudoconstructor=off";
+  agent|expressions|nopseudo|nofresh)
+    opt="-javaagent:/agent/lucee-coverage-agent.jar"; [ "${mode}" = expressions ] && opt="${opt}=expressions"; [ "${mode}" = nopseudo ] && opt="${opt}=pseudoconstructor=off"; [ "${mode}" = nofresh ] && opt="${opt}=freshlabels=off"
     args=(-e "LUCEE_JAVA_OPTS=-Xmx512m ${opt}" -v "${repo}/build/libs:/agent:ro") ;;
   bundle)
     . "${repo}/test/lib/config.sh"; bundle_args "${image}" "${repo}/build/libs/lucee-coverage.jar" "${config}"; args=("${BUNDLE_ARGS[@]}") ;;

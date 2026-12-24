@@ -47,6 +47,15 @@ if (corpus == "traits") {
             a = canon(ref.quirks(v, probe)); b = canon(jt.quirks(v, jprobe));
             if (a != b) { different++; writeOutput("DIFFERENT quirks " & v & " probe=" & answer & " cfml=" & a & " java=" & b & chr(10)); }
         }
+        // log-compile-failure is answered by the agent (the flag freshLabelsActive): "false" leaves it out where the table has it, anything else keeps what the table says
+        for (answer in ["true", "false", "unknown", "garbage"]) {
+            n++;
+            probe = {"log-compile-failure": answer, "static-blocks-unlogged": "true"};
+            jprobe = createObject("java", "java.util.HashMap");
+            for (k in probe) { jprobe.put(k, probe[k]); }
+            a = canon(ref.quirks(v, probe)); b = canon(jt.quirks(v, jprobe));
+            if (a != b) { different++; writeOutput("DIFFERENT quirks " & v & " log-compile-failure=" & answer & " cfml=" & a & " java=" & b & chr(10)); }
+        }
     }
     writeOutput("SUMMARY corpus=traits files=" & arrayLen(versions) & " decisions=" & n & " notMeasured=0 different=" & different & chr(10));
     abort;

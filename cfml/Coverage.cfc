@@ -577,7 +577,7 @@ component {
      *         the abort check of a try / finally with the line of the body's last statement, so the decisions of an expression in a return in the try of a try / finally
      *         are not measured, jump-count-mismatch: Lucee before 7.1.2.81), and
      *         quirks (array of fixed words, informational and additive: what the engine does that explains a surprising figure without making one wrong, see docs/usage.md:
-     *         default-arguments-unlogged, do-statement-logged, log-compile-failure, static-blocks-unlogged; a table of builds, EngineTraits, except static-blocks-unlogged and default-arguments-unlogged: present unless the execution probe saw the static block, or the literal default of its control, logged).
+     *         default-arguments-unlogged, do-statement-logged, log-compile-failure, static-blocks-unlogged; a table of builds, EngineTraits, except static-blocks-unlogged and default-arguments-unlogged: present unless the execution probe saw the static block, or the literal default of its control, logged; and log-compile-failure: left out while the agent's fresh-labels rewrite is in effect, see docs/usage.md).
      *         How each is found: branches, parser, recorder and the "ternary-spans" limit are FEATURE tests (the engine parses a tiny source of ours, EngineProbe:
      *         positions on its tree and a ternary whose alternate is its consequent; the recorder's first call), never a version number. The only
      *         version cutoffs are in the messages: the recorder is blocked on Lucee 7.0.0.294 to 7.0.2.97 (an agent jar without the boot delegation), the AST has no usable positions on 7.0.0.296 to 7.0.1.50 (the compiler's tree is used there),
@@ -624,7 +624,7 @@ component {
             "limits": limits(),
             // what the engine does that explains a surprising figure without making one wrong: informational, additive (a table of builds, EngineTraits)
             // static-blocks-unlogged and default-arguments-unlogged are feature tests (the execution probe), the other words a table of builds
-            "quirks": traits().quirks(server.lucee.version, execProbe())
+            "quirks": traits().quirks(server.lucee.version, quirkAnswers())
         };
         // the AST quirks the probe found (informational, additive): only where the probe could run
         var astQuirks = astQuirkLabels();
@@ -657,6 +657,20 @@ component {
         } catch (any e) {
             return;
         }
+    }
+
+    /**
+     * What the quirk words that are not a table of builds alone are answered: the execution probe's, and log-compile-failure's, which the agent answers (not a probe,
+     * nothing is run): "false" while its fresh-labels rewrite is in effect (recorderFlag freshLabelsActive: on, and no Lucee class refused so far; the bundle, an agent
+     * with freshlabels=off, one that refused a class and one that predates the flag say nothing, so the table keeps the word). Read at each call, not kept: it can turn
+     * to false after the first compile, once. A copy: the probe's answer is kept per instance.
+     */
+    private struct function quirkAnswers() {
+        var answers = duplicate(execProbe());
+        if (recorderFlag("freshLabelsActive")) {
+            answers["log-compile-failure"] = "false";
+        }
+        return answers;
     }
 
     /**
