@@ -581,31 +581,44 @@ public final class Requests {
      * the automatic mode is on, else null (the log records globally). Called once per log, on its first event.
      */
     public static Part attach(Holder h) {
-        Part p = h.requestPart();
-        if (p != null) {
+        return attach(h, true);
+    }
+
+    /**
+     * Under the holder's lock: a log gets one part, though the tasks of a page context whose log has none yet attach it too, each from its own
+     * thread (a task then takes its parent's lock under its own: always upwards, so no cycle). {@code own} is false for such a parent, whose part
+     * is not the calling thread's to write: its own thread binds it at its first event.
+     */
+    private static Part attach(Holder h, boolean own) {
+        synchronized (h) {
+            Part p = h.requestPart();
+            if (p != null) {
+                return p;
+            }
+            Request r = null;
+            Holder parent = h.parentHolder();
+            if (parent != null && parent != h) {
+                Part pp = parent.requestPart();
+                if (pp == null && auto) {
+                    pp = attach(parent, false);
+                }
+                if (pp != null && !pp.isEnded() && pp.state == Recorder.state()) {
+                    r = pp.request;
+                }
+            }
+            if (r == null) {
+                if (!auto) {
+                    return null;
+                }
+                r = newAuto();
+            }
+            p = r.newPart(h);
+            h.requestPart(p);
+            if (own) {
+                p.bind();
+            }
             return p;
         }
-        Request r = null;
-        Holder parent = h.parentHolder();
-        if (parent != null && parent != h) {
-            Part pp = parent.requestPart();
-            if (pp == null && auto) {
-                pp = attach(parent);
-            }
-            if (pp != null && !pp.isEnded() && pp.state == Recorder.state()) {
-                r = pp.request;
-            }
-        }
-        if (r == null) {
-            if (!auto) {
-                return null;
-            }
-            r = newAuto();
-        }
-        p = r.newPart(h);
-        h.requestPart(p);
-        p.bind();
-        return p;
     }
 
     // ---- explicit requests ---------------------------------------------------------------------------------------------------------
