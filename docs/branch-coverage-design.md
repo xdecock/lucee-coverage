@@ -22,6 +22,7 @@ statements, so their hit counts say which arms ran:
 | `else if` / `<cfelseif>` | the nested decision | hits of the parent `if` minus the parent's then-arm hits (it has no log entry of its own) |
 | `switch` / `<cfswitch>` | each `case`, `default` | hits of the first statement of its body |
 | `for`, `while`, `<cfloop>` | body entered | hits of the first statement of the body (0 = never entered) |
+| `do { } while (c)` | body | hits of the first statement of the body (the iterations; 0 = never reached). How often the loop was reached is not known |
 | `try` / `catch` | catch body | hits of the first statement of the `catch` body |
 
 An arm is *covered* when its count is above 0; a decision is `covered arms / arms`. The AST gives the structure (which
@@ -85,7 +86,8 @@ Lucee 7.0.0.296 (`astFromPath()`, `astFromString()`), so branch analysis cannot 
 - **Decision level only.** `if (a && b)` is one decision (taken / not taken), not two. Expression branches would
   need a different hook (Lucee's execution log is statement-level) or source rewriting through the AST.
 - **Empty arms** (`else {}`) have no statement to count: they are reported as not measurable, not as uncovered.
-- **Not decisions:** `do`/`while` (the body always runs once and Lucee gives the loop no position) and `finally` produce no decision.
+- **`do`/`while`** has one arm, its body, on the line of the first statement of the body: Lucee gives the loop no position, so how often it was reached is
+  `n/a` and the arm only says whether the loop ran (its hits are the iterations). The `finally` block produces no decision.
 - **An arm that starts inside a do-while** (its first statement runs once per iteration): the arm's hits only say that it ran, so
   the counts derived from them (the implicit else, an `else if`) are reported as not measurable instead of being wrong.
 - **Loops:** "body entered" is known; "ran zero times on some runs" is not (the counts are summed over runs).

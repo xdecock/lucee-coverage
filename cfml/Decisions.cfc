@@ -21,12 +21,15 @@ component {
      * @path    the source file
      * @offsets struct whose keys are the statement offsets Lucee can log for the file (offsets.json, "offsets"); an arm
      *          starts at the first of its statements that is in there
+     * @ast     the parse of the file when the caller has it already (it is shared with Expressions.find()); parsed here when not given
      * @return array of decisions, an else if after the decision it belongs to
      */
-    array function find(required string path, required struct offsets) {
+    array function find(required string path, required struct offsets, any ast) {
         variables.logged = arguments.offsets;
         variables.decisions = [];
-        walk(astFromPath(arguments.path));
+        variables.chains = new ChainLimit();
+        var tree = isNull(arguments.ast) ? astFromPath(arguments.path) : arguments.ast;
+        walk(tree);
         return variables.decisions;
     }
 
@@ -40,6 +43,10 @@ component {
         if (!isStruct(arguments.node)) {
             return;
         }
+        if (variables.chains.isOperator(arguments.node)) {
+            operators(arguments.node);
+            return;
+        }
         var type = typeOf(arguments.node);
         switch (type) {
             case "IfStatement":
@@ -50,6 +57,9 @@ component {
                 break;
             case "ForStatement": case "ForOfStatement": case "ForInStatement": case "WhileStatement":
                 add("loop", arguments.node, [arm("body", statements(arguments.node, "body"))]);
+                break;
+            case "DoWhileStatement":
+                scriptDoWhile(arguments.node);
                 break;
             case "TryStatement":
                 scriptTry(arguments.node);
@@ -76,6 +86,28 @@ component {
         for (var key in arguments.node) {
             if (key != "start" && key != "end" && has(arguments.node, key)) {
                 walk(arguments.node[key]);
+            }
+        }
+    }
+
+    // What an expression holds, in order, without recursing over the operators (a chain is as deep as it is long).
+    private void function operators(required struct node) {
+        var todo = [arguments.node];
+        while (arrayLen(todo)) {
+            var current = todo[arrayLen(todo)];
+            arrayDeleteAt(todo, arrayLen(todo));
+            if (!variables.chains.isOperator(current)) {
+                walk(current);
+                continue;
+            }
+            var held = [];
+            for (var key in current) {
+                if (key != "start" && key != "end" && has(current, key)) {
+                    held.append(current[key]);
+                }
+            }
+            for (var i = arrayLen(held); i >= 1; i--) {
+                todo.append(held[i]);
             }
         }
     }
@@ -174,6 +206,19 @@ component {
         if (arrayLen(arms)) {
             add("catch", arguments.node, arms);
         }
+    }
+
+    /**
+     * do { ... } while (c): the node has no position, so Lucee logs nothing for the loop itself and how often it was reached is
+     * unknown (n/a). Its body arm is the first statement of the body, whose hits are the iterations: covered when the loop ran.
+     * The decision is put on the line of that statement (the line of the while is not a statement, so it would add a line
+     * that is not executable).
+     */
+    private void function scriptDoWhile(required struct node) {
+        var arms = [arm("body", statements(arguments.node, "body"))];
+        var first = statements(arguments.node, "body");
+        var position = arrayLen(first) && has(first[1], "start") ? first[1].start : arguments.node.test.start;
+        variables.decisions.append({"kind": "loop", "line": position.line, "parent": 0, "arms": arms});
     }
 
     /** Appends a decision and returns its index. A decision with a parent is an else if: it has no offset of its own. */

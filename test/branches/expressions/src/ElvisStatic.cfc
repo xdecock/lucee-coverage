@@ -1,0 +1,3 @@
+component {
+    static { s = "v"; }
+}

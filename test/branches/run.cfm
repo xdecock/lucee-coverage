@@ -8,6 +8,7 @@ coverage.begin();
 c = new fixture.Calc();  c.sign(5); c.sign(5); c.sign(-3);
 m = new fixture.Mix();   m.run("a", 2); m.run("b", 3); m.run("a", 1);
 e = new fixture.Edge();  e.run(1); e.run(7);
+d = new fixture.DoWhile(); d.count(1); d.count(3); d.maybe(false);
 savecontent variable="ignored" {
     url.n = 1; include "/fixture/tags.cfm";
     url.n = 3; include "/fixture/tags.cfm";
@@ -23,6 +24,34 @@ if ((url.mode ?: "") == "unit") {
         {"label": "then", "offset": 10, "exact": true, "implicit": false},
         {"label": "else", "exact": true, "implicit": true}]}], {"10": 2});
     writeOutput("unlogged decision: reached=" & n[1].reached & " then=" & n[1].arms[1].hits & " else measurable=" & n[1].arms[2].measurable & " covered " & n[1].covered & "/" & n[1].total & chr(10));
+    // a string expression whose literal has no position is reported on the line of its tag, not on line 0
+    noPosition = {"type": "Program", "body": [{"type": "CFMLTag", "name": "loop", "start": {"line": 5}, "attributes": [
+        {"type": "Attribute", "name": "condition", "value": {"type": "StringLiteral", "value": "a and b"}}]}]};
+    writeOutput("string expression without a position: lines " & serializeJSON(new luceecoverage.StringExpressions().lines(noPosition)) & chr(10));
+    // The jumps of a ?: inside an if test, as Lucee 5.3 records them (in the order of the code, in the method of the function) and
+    // as 6.0 and later do (the ?: in a method of its own, listed after the statement): the same figures.
+    source = getTempDirectory() & "elvis-" & createUUID() & ".cfc";
+    fileWrite(source, "component {" & chr(10) & "function f(a) { if (g(a) ?: false) { return 1; } return 2; }" & chr(10) & "}");
+    finder = new luceecoverage.Expressions();
+    expected = finder.find(source);
+    ifJump = {"method": "udfCall", "line": 2, "fall": 0, "taken": 2, "opcode": 153};
+    elvisJump = {"method": "udfCall", "line": 2, "fall": 2, "taken": 1, "opcode": 199};
+    for (recorded in [{name: "5.3", jumps: [elvisJump, ifJump]}, {name: "6.0", jumps: [ifJump, {"method": "el1", "line": 2, "fall": 2, "taken": 1, "opcode": 199}]}]) {
+        arms = [];
+        for (d in finder.count(expected, recorded.jumps).decisions) { for (arm in d.arms) { arms.append(d.kind & " " & arm.label & " " & arm.hits); } }
+        arms.sort("text");
+        writeOutput("?: in an if test, jumps of " & recorded.name & ": " & arrayToList(arms, ", ") & chr(10));
+    }
+    // Everything on one line: the three jumps Lucee adds for the try come before the one of the ?: written after it.
+    fileWrite(source, "component {" & chr(10) & "function f(a) { var x = 0; try { x = g(a); } catch (any e) { x = 1; } var y = x ?: 2; return y; }" & chr(10) & "}");
+    recorded = [];
+    for (jump in [[153, 0, 4], [198, 0, 0], [198, 4, 3], [198, 5, 2]]) {
+        recorded.append({"method": "udfCall", "line": 2, "opcode": jump[1], "fall": jump[2], "taken": jump[3]});
+    }
+    for (d in finder.count(finder.find(source), recorded).decisions) {
+        if (d.kind == "elvis") { writeOutput("?: after a try on one line: left " & d.arms[1].hits & ", right " & d.arms[2].hits & chr(10)); }
+    }
+    fileDelete(source);
     // every file unanalysed: no branch to count, so the same "0" in cobertura.xml and in summary.txt
     out = getTempDirectory() & "branches-" & createUUID();
     coverage.write(measured.files, [], out, false, false, [{"file": "a.cfc", "reason": "boom"}]);

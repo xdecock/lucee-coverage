@@ -15,9 +15,9 @@ trap 'docker rm -f "${name}" > /dev/null 2>&1 || true; rm -rf "${tmp}"' EXIT
 args=(-v "${here}:/var/www:ro")
 case ${mode} in
   bundle)
-    cp "${repo}/lucee-config.json" "${tmp}/config.json"
-    args+=(-v "$(cd "$(dirname "${jar}")" && pwd)/$(basename "${jar}"):/opt/lucee/server/lucee-server/bundles/lucee-coverage.jar:ro"
-           -v "${tmp}/config.json:/opt/lucee/server/lucee-server/context/.CFConfig.json");;
+    . "${repo}/test/lib/config.sh"
+    bundle_args "${image}" "$(cd "$(dirname "${jar}")" && pwd)/$(basename "${jar}")" "${tmp}/config.json"
+    args+=("${BUNDLE_ARGS[@]}");;
   agent)
     args+=(-v "$(cd "$(dirname "${jar}")" && pwd)/$(basename "${jar}"):/opt/agent.jar:ro" -e "JAVA_TOOL_OPTIONS=-javaagent:/opt/agent.jar");;
 esac

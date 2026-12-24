@@ -80,11 +80,24 @@ component {
             arguments.into = variables.prepared;
         }
         var finder = new Decisions();
+        var inside = new Expressions(); // its own: the state of a parse lives in the instance, and this runs in a thread
+        var wantsExpressions = variables.java.countsJumps();
         for (var file in measure().files) {
             try {
                 // The stamp is read before the parse: a file edited during it is parsed again later rather than trusted.
                 var stamp = sourceStamp(file.path);
-                arguments.into[file.path] = {"statements": structKeyList(file.offsets), "stamp": stamp, "decisions": finder.find(file.path, file.offsets)};
+                // One parse for both: it is the slow part.
+                var ast = astFromPath(file.path);
+                var entry = {"statements": structKeyList(file.offsets), "stamp": stamp, "decisions": finder.find(file.path, file.offsets, ast)};
+                if (wantsExpressions) {
+                    try {
+                        entry["expressions"] = inside.find(file.path, ast);
+                        entry["stringExpressions"] = new StringExpressions().lines(ast);
+                    } catch (any e) {
+                        // analyzeBranches() runs into the same error and reports the file's expressions as not measured
+                    }
+                }
+                arguments.into[file.path] = entry;
             } catch (any e) {
                 // analyzeBranches() runs into the same error and reports it
             }
@@ -135,6 +148,32 @@ component {
         }
     }
 
+    private void function markNotProbed(required struct file) {
+        var listed = arguments.file.expressionUnmeasured ?: [];
+        for (var unmeasured in listed) {
+            unmeasured["reason"] = unmeasured.reason ?: "not-probed";
+        }
+        if (structKeyExists(arguments.file, "expressionError")) {
+            listed.append({"line": 1, "expected": 0, "actual": 0, "reason": "not-probed"});
+            arguments.file.expressionUnmeasured = listed;
+        }
+    }
+
+    // The string expressions (cfloop condition="a and b") have no jump to count: they are listed as not measured, with their reason.
+    private void function addStringExpressions(required struct file, required array lines) {
+        if (arrayIsEmpty(arguments.lines)) {
+            return;
+        }
+        if (!structKeyExists(arguments.file, "expressionUnmeasured")) {
+            arguments.file.expressionUnmeasured = [];
+        }
+        for (var line in arguments.lines) {
+            arguments.file.expressionUnmeasured.append({"line": line, "expected": 0, "actual": 0, "reason": "string-expression"});
+        }
+        // a line counted by the jumps and listed here is still counted once per entry
+        arguments.file.expressionLinesNotMeasured = (arguments.file.expressionLinesNotMeasured ?: 0) + arrayLen(arguments.lines);
+    }
+
     /**
      * Adds the branch figures to measured files: for every decision (if, else if, switch, loop, catch) which of its arms ran
      * (see docs/branch-coverage-design.md). Needs Lucee 7.0.0.296 or later, which can parse a source file (astFromPath()).
@@ -148,19 +187,53 @@ component {
         awaitPreparation();
         var finder = new Decisions();
         var counter = new Branches();
+        var expressions = new Expressions();
         var unanalysed = [];
         for (var file in arguments.measured) {
             if (!structKeyExists(file, "offsets")) {
                 unanalysed.append({"file": file.file, "reason": "no statement offsets (coverage collected by TestBox)"});
                 continue;
             }
+            var found = structKeyExists(variables, "prepared") ? variables.prepared[file.path] ?: "" : "";
+            var current = isStruct(found) && found.stamp == sourceStamp(file.path);
             try {
-                var found = structKeyExists(variables, "prepared") ? variables.prepared[file.path] ?: "" : "";
-                var parsed = isStruct(found) && found.statements == structKeyList(file.offsets) && found.stamp == sourceStamp(file.path) ? found.decisions : finder.find(file.path, file.offsets);
+                var parsed = current && found.statements == structKeyList(file.offsets) ? found.decisions : finder.find(file.path, file.offsets);
                 var decisions = counter.count(parsed, file.offsets);
             } catch (any e) {
                 unanalysed.append({"file": file.file, "reason": left(e.message, 160)});
                 continue;
+            }
+            // A class the agent could not probe is analysed with no jump at all: the statements with a decision inside an expression are then
+            // the ones that do not match, which is the list of what is missing.
+            var notProbed = file.expressionsNotProbed ?: false;
+            if (notProbed || structKeyExists(file, "jumps")) {
+                // Its own try: a source the expression analysis does not understand keeps the branches of its statements.
+                try {
+                    var expected = current && structKeyExists(found, "expressions") ? found.expressions : expressions.find(file.path);
+                    var inside = expressions.count(expected, notProbed ? [] : file.jumps);
+                    decisions.append(inside.decisions, true);
+                    file.expressionLinesNotMeasured = arrayLen(inside.unmeasured);
+                    file.expressionUnmeasured = inside.unmeasured;
+                } catch (any e) {
+                    // every line that has a jump is a line whose expression branches are not measured
+                    var jumpLines = {};
+                    for (var jump in notProbed ? [] : file.jumps) {
+                        jumpLines[toString(jump["line"])] = true;
+                    }
+                    file.expressionLinesNotMeasured = structCount(jumpLines);
+                    file.expressionUnmeasured = [];
+                    file.expressionError = left(e.message, 160);
+                }
+            }
+            if (notProbed) {
+                markNotProbed(file);
+            }
+            if (variables.java.countsJumps()) {
+                try {
+                    addStringExpressions(file, current && structKeyExists(found, "stringExpressions") ? found.stringExpressions : new StringExpressions().lines(astFromPath(file.path)));
+                } catch (any e) {
+                    // the file keeps the figures of the jumps
+                }
             }
             file.branches = decisions;
             file.branchCovered = 0;
@@ -211,6 +284,8 @@ component {
                 var pageHits = variables.java.pageHits(page.getClass(), path, variables.scriptShift);
                 var javaOffsets = pageHits.getOffsets();
                 var javaLines = pageHits.getLines();
+                var javaJumps = variables.java.jumps(page.getClass());
+                var notProbedClass = variables.java.jumpsNotProbed(page.getClass());
             } catch (any e) {
                 // e.g. "Method too large": the instrumented page exceeds the JVM's 64 KB method limit.
                 skipped.append({"file": relative, "reason": left(e.message, 160)});
@@ -228,7 +303,18 @@ component {
             for (var entry in javaOffsets.entrySet()) {
                 offsets[toString(entry.getKey())] = entry.getValue();
             }
-            measured.append({"file": relative, "path": path, "lines": lines, "offsets": offsets, "executable": structCount(lines), "covered": covered});
+            var entry = {"file": relative, "path": path, "lines": lines, "offsets": offsets, "executable": structCount(lines), "covered": covered, "crc32": pageHits.getCrc32()};
+            if (javaJumps.size()) {
+                // Only when the agent runs with the "expressions" argument (see Expressions.cfc).
+                entry["jumps"] = [];
+                for (var jump in javaJumps) {
+                    entry.jumps.append(jump);
+                }
+            }
+            if (notProbedClass) {
+                entry["expressionsNotProbed"] = true;
+            }
+            measured.append(entry);
         }
         return {"files": measured, "skipped": skipped};
     }
@@ -314,9 +400,15 @@ component {
         var branchCovered = 0;
         var branchTotal = 0;
         var analysed = false;
+        var expressionsCounted = false;
+        var expressionLines = 0;
         for (var file in arguments.measured) {
             executable += file.executable;
             covered += file.covered;
+            if (structKeyExists(file, "expressionLinesNotMeasured")) {
+                expressionsCounted = true;
+                expressionLines += file.expressionLinesNotMeasured;
+            }
             if (structKeyExists(file, "branches")) {
                 analysed = true;
                 branchCovered += file.branchCovered;
@@ -341,6 +433,10 @@ component {
                 "percent": branchTotal ? round(branchCovered / branchTotal * 10000) / 100 : 0,
                 "unanalysed": arguments.unanalysed
             };
+            if (expressionsCounted) {
+                // lines with a ternary, && or ||, whose jumps could not be matched with the source (see Expressions.cfc)
+                summary.branches["expressionLinesNotMeasured"] = expressionLines;
+            }
         }
         return summary;
     }
@@ -351,6 +447,9 @@ component {
         if (structKeyExists(summary, "branches")) {
             text &= "Branch coverage: #numberFormat(summary.branches.percent, '0.00')#%" & chr(10)
                 & "#summary.branches.covered# of #summary.branches.total# branches" & chr(10);
+            if (structKeyExists(summary.branches, "expressionLinesNotMeasured")) {
+                text &= "#summary.branches.expressionLinesNotMeasured# lines with expression branches could not be measured" & chr(10);
+            }
             for (var file in summary.branches.unanalysed) {
                 text &= "BRANCHES NOT ANALYSED #file.file#: #file.reason#" & chr(10);
             }

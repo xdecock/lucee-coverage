@@ -23,6 +23,21 @@ public final class Agent {
         if (args != null && !args.isEmpty()) {
             System.setProperty("io.github.xdecock.luceecoverage.agent.args", args); // spelled out: see the note on this class
         }
-        inst.addTransformer(new Transformer());
+        boolean expressions = false;
+        if (args != null) {
+            for (String option : args.split(",")) {
+                expressions |= option.trim().equals("expressions");
+            }
+        }
+        if (expressions) {
+            // The page classes are loaded by OSGi class loaders that do not delegate to the boot class path for our
+            // package: the counters the probes call (see Probes) must be named in the framework's boot delegation,
+            // which the framework reads when Lucee starts, after this method.
+            String key = "org.osgi.framework.bootdelegation";
+            String delegated = "io.github.xdecock.luceecoverage.agent";
+            String current = System.getProperty(key);
+            System.setProperty(key, current == null || current.isEmpty() ? delegated : current + "," + delegated);
+        }
+        inst.addTransformer(new Transformer(expressions));
     }
 }

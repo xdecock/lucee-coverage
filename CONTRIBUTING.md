@@ -35,12 +35,13 @@ It runs a fixture app (`test/fixtures`) twice: through `Coverage.cfc` alone, and
 `LUCEE_ENGINE` (default `lucee@6.2.3`) and `TESTBOX_VERSION` (default `7.2.2`) select the versions; `SKIP_TESTBOX=1` runs
 only the first scenario (for engines that cannot compile TestBox with the log on). CI runs it once per engine and mode, see the
 `integration` matrix in `.github/workflows/ci.yml`. The checks are in
-`test/check.sh` and `test/check-testbox.sh`, bash and awk only (the CommandBox image has no python).
+`test/check.sh` and `test/check-testbox.sh`, bash and awk only (the CommandBox image has little else).
 
-The recorder under load (closures, a file compiled again, a budget of recorded statements) has its own check: `test/recorder/run.sh [image]` (docker and the jar from `gradle dist`, Lucee 6.2 or later).
+The recorder under load (closures, a file compiled again, a budget of recorded statements) has its own check: `test/recorder/run.sh [image]` (docker, `jq` and the jar from `gradle dist`, Lucee 5.3 or later; `test/lib/config.sh`, which the suites that run the bundle share, prepares the log the way the image reads it: the repo config merged over the image's own `.CFConfig.json` on Lucee 6 and later, so the extensions that define cfdocument, cfmail and cfzip stay, and an `<execution-log>` element inserted in a copy of `lucee-server.xml` on Lucee 5, which ignores `.CFConfig.json`).
 
 The decision finder and branch figures have their own check: `test/branches/run.sh` (docker and the jar from `gradle dist`; `UPDATE=1` rewrites the expected files,
-read the diff) on Lucee 7.1, and `test/branches/engines.sh` (docker and python3) records the fixtures on every engine and joins them with a 7.1 parse.
+read the diff) on Lucee 7.1, and `test/branches/engines.sh` (docker and `jq`) records the fixtures on every engine and joins them with a 7.1 parse.
+`test/branches/chain.sh [image]` checks the limit on a condition chain (`expression-too-long`: chains at the limit, one over and far over are generated, their neighbours stay measured, Java and CFML give the same), `MODE=expressions` (default), `agent` or `bundle`.
 
 When you change the fixtures, a line number in a check is a line of a fixture file.
 

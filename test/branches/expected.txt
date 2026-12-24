@@ -3,11 +3,20 @@ if line 4 offset=65 parent=0 then@92 | else@-(implicit)
   reached=3 then=2 else=1 covered 2/2
 if line 6 offset=- parent=1 then@142 | else@-(implicit)
   reached=1 then=1 else=0 covered 1/2
+== src/DoWhile.cfc
+loop line 7 offset=- parent=0 body@221
+  reached=n/a body=4 covered 1/1
+if line 15 offset=412 parent=0 then@451 | else@-(implicit)
+  reached=1 then=0 else=n/a covered 0/1
+loop line 17 offset=- parent=0 body@451
+  reached=n/a body=0 covered 0/1
 == src/Edge.cfc
 if line 5 offset=83 parent=0 then@90 | else@102
   reached=2 then=2 else=0 covered 1/2
 if line 6 offset=121 parent=0 then@164 | else@-(implicit)
   reached=2 then=2 else=n/a covered 1/1
+loop line 8 offset=- parent=0 body@164
+  reached=n/a body=2 covered 1/1
 switch line 11 offset=223 parent=0 case@- | case@284 | default@351
   reached=2 case=n/a case=1 default=1 covered 2/2
 loop line 19 offset=381 parent=0 body@398

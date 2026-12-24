@@ -6,6 +6,7 @@ coverage.begin();
 c = new fixture.Calc();  c.sign(5); c.sign(5); c.sign(-3);
 m = new fixture.Mix();   m.run("a", 2); m.run("b", 3); m.run("a", 1);
 e = new fixture.Edge();  e.run(1); e.run(7);
+d = new fixture.DoWhile(); d.count(1); d.count(3); d.maybe(false);
 savecontent variable="ignored" {
     url.n = 1; include "/fixture/tags.cfm";
     url.n = 3; include "/fixture/tags.cfm";

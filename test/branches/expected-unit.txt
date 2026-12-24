@@ -1,7 +1,11 @@
 unlogged decision: reached=-1 then=2 else measurable=false covered 1/1
+string expression without a position: lines [5]
+?: in an if test, jumps of 5.3: elvis left 1, elvis right 2
+?: in an if test, jumps of 6.0: elvis left 1, elvis right 2
+?: after a try on one line: left 5, right 2
 all unanalysed, branch-rate of the root: branch-rate="0" lines-covered
-Total coverage: 72.58%
-45 of 62 executable lines in 7 files
+Total coverage: 73.91%
+51 of 69 executable lines in 8 files
 Branch coverage: 0.00%
 0 of 0 branches
 BRANCHES NOT ANALYSED a.cfc: boom

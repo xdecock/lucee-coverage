@@ -36,8 +36,14 @@ check(hitCount(shapes) > 0 && hitCount(part) > 0, "closures and the include ran"
 check(structCount(shapes) > hitCount(shapes), "never() is measurable and not run");
 
 // 2. A file edited and compiled again inside one capture: the offsets of the first compilation are not statements of the second.
+// Lucee before 6.1 may keep the page of a file it already checked whatever inspectTemplate the application sets (seen on 5.3, 5.4 and 6.0), so there the pool is cleared to make
+// the edit compile again; 6.1 and later compile it by themselves and the clear is not made (the check stays the one that tests inspectTemplate = "always").
+engineVersion = listToArray(server.lucee.version, ".");
+engineBefore61 = engineVersion[1] < 6 || (engineVersion[1] == 6 && engineVersion[2] < 1);
+function recompileNeeded() { if (engineBefore61) pagePoolClear(); }
 function variant(padding) {
     fileWrite(root & "/src/Edited.cfc", "component {" & chr(10) & repeatString(" ", padding) & "function a() { var x = 1; return x; }" & chr(10) & "}");
+    recompileNeeded();
 }
 gen = new luceecoverage.Coverage(root = root, mapping = "/gen", source = "src");
 gen.begin();
@@ -53,6 +59,7 @@ if (arrayLen(reported)) {
 }
 // ... and again, with another number of statements: it is the latest compilation that is measured.
 fileWrite(root & "/src/Edited.cfc", "component {" & chr(10) & "function a() { var x = 1; var y = 2; var z = 3; return x + y + z; }" & chr(10) & "}");
+recompileNeeded();
 new gen.Edited().a();
 reported = gen.measure().files.filter(function(f) { return f.file == "src/Edited.cfc"; });
 check(arrayLen(reported) == 1 && structCount(reported[1].offsets) == 4 && hitCount(reported[1].offsets) == 4, "a second recompile is measured as the latest one: " & (arrayLen(reported) ? structCount(reported[1].offsets) & " statements (hit " & hitCount(reported[1].offsets) & ")" : "skipped"));
@@ -133,6 +140,7 @@ checkLines("Nested.cfc", [3, 5, 7, 9, 11, 12, 16, 18, 20, 22, 23], [13]);
 
 // 6. What every tag and every statement reports, line by line (tags.json, written from what Lucee 6.1, 6.2 and 7.1 report: the three agree).
 // One character a source line: + the line is reported and ran, 0 it is reported and did not run, - it is not reported, ? it differs by engine.
+// A snippet whose lines differ on the engines before 6.1 has a "linesBefore61" next to its "lines".
 // Lucee logs the literal text between two tags (a newline, a space, a line of HTML) as a statement. Whitespace is not code and is left out of
 // the report; a line of HTML is counted on the line of its first visible character, so an HTML block that is skipped is an uncovered line.
 function patternOf(file, lines) {
@@ -176,7 +184,9 @@ for (n in names) {
     found = measured.files.filter(function(f) { return f.file == "src/" & n; });
     if (!arrayLen(found)) { mismatch.append(n & " is not measured"); continue; }
     actual = patternOf(tagRoot & "/src/" & n, found[1].lines);
-    if (!sameAs(actual, spec.tags[n].lines)) mismatch.append("#n# is #actual#, expected #spec.tags[n].lines#");
+    // a snippet may carry its own lines for the engines before 6.1 ("linesBefore61"); 6.1 and later keep "lines"
+    expected = engineBefore61 && structKeyExists(spec.tags[n], "linesBefore61") ? spec.tags[n].linesBefore61 : spec.tags[n].lines;
+    if (!sameAs(actual, expected)) mismatch.append("#n# is #actual#, expected #expected#");
     if (structKeyExists(spec.tags[n], "offsets") && serializeJSON(structKeyArray(found[1].offsets).sort("numeric").map(function(k) { return val(k); })) != serializeJSON(spec.tags[n].offsets)) {
         mismatch.append(n & " has the statements at " & arrayToList(structKeyArray(found[1].offsets).sort("numeric")) & ", expected " & arrayToList(spec.tags[n].offsets));
     }
