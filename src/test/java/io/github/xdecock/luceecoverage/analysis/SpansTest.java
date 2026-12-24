@@ -26,6 +26,32 @@ class SpansTest {
         assertArrayEquals(new int[] {4, 13}, complete(source, "a.f"));
     }
 
+    // A call whose end the parser gives short, wherever it stops among the tokens of the call: the opening bracket taken after the callee is
+    // followed by the rest of its group, so the span is the whole call (or chain), never "a.f(" and never a shorter one.
+    @Test
+    void aCallIsCompletedFromAnyEndBetweenItsCalleeAndItsLastBracket() {
+        String[][] calls = {
+            {"a.f", "a.f()"}, {"a.f", "a.f(1)"}, {"a.f", "a.f(1, 2)"}, {"f", "f(a, b, c)"},
+            {"a.f", "a.f(g(1, h(2)), 3)"}, {"a.f", "a.f((1 + 2) * (3), [4, [5]], {k: {j: 1}})"},
+            {"a.f", "a.f(\")\", \"(\", 'a'')b', \"q\"\"(\")"}, {"a.f", "a.f(\"#g(\")\")#\", 2)"},
+            {"a.f", "a.f(1 /* ) ( */, // ) (\n\t\t2)"}, {"a.f", "a.f(1 <!--- ) <!--- ( ---> ) --->, 2)"},
+            {"a.b", "a.b(1).c().d(2, 3)"}, {"a.b", "a.b(1)\n\t\t.c(2)"}, {"a.b", "a.b(1)?.c(2)"}, {"a.f", "a.f(1)[2](3, 4)"},
+            {"f", "f(function(x) { return x; }, (y) => y)"},
+        };
+        for (String[] call : calls) {
+            String source = "x = " + call[1] + " && z;";
+            Spans spans = new Spans(source);
+            for (int to = 4 + call[0].length(); to <= 4 + call[1].length(); to++) {
+                // a parser ends a node at the end of a token: not inside a name, and not on the dot of a member access
+                if (Character.isLetterOrDigit(source.charAt(to - 1)) && Character.isLetterOrDigit(source.charAt(to))
+                    || source.charAt(to - 1) == '.') {
+                    continue;
+                }
+                assertArrayEquals(new int[] {4, 4 + call[1].length()}, spans.complete(4, to), call[1] + " from the end " + source.substring(4, to));
+            }
+        }
+    }
+
     @Test
     void whitespaceAtTheEndsIsTrimmed() {
         assertArrayEquals(new int[] {4, 5}, complete("x = a  ", " a "));
