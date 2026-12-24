@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 
 /**
@@ -45,6 +46,7 @@ public final class Expressions {
         int reportLine;
         int statement; // the id while walking, 0 outside a statement
         List<Part> parts;
+        int method; // the method of its own it is compiled in (see visitElvis()), 0 when it is compiled where it stands
     }
 
     /** The first and last line of a statement. */
@@ -58,9 +60,12 @@ public final class Expressions {
         }
     }
 
-    /** What {@link #find} gives: the expected jumps of each statement ("first:last") in code order, and the ranges. */
+    /** What {@link #find} gives: the expected jumps of each statement ("first:last"), and the ranges. */
     public static final class Expected {
+        // in the order Lucee 6.0 and later lists them: those of a ?: compiled in a method of its own after the others
         final Map<String, List<Event>> events = new LinkedHashMap<>();
+        // in the order of the code (Lucee 5), only for the statements where that differs
+        final Map<String, List<Event>> inline = new HashMap<>();
         final Map<String, Range> ranges = new LinkedHashMap<>();
     }
 
@@ -76,8 +81,9 @@ public final class Expressions {
     private int statementId;
     private int statementCount;
     private int tryDepth;
+    private int hoisted; // how many methods of their own have been opened
     private final Map<Integer, Range> ranges = new LinkedHashMap<>();
-    private final List<int[]> noise = new ArrayList<>(); // {line, count}
+    private final List<int[]> noise = new ArrayList<>(); // {line, count, how many events were recorded before it}
     private final String sourcePath;
     private final ElseIf elseIf;
     private Spans spans;
@@ -111,31 +117,57 @@ public final class Expressions {
             finalKey.put(entry.getKey(), key);
             expected.ranges.put(key, new Range(range.first, range.last));
         }
-        for (Event event : events) {
+        // The jumps of a ?: that Lucee compiles in a method of its own (see visitElvis()) come after all those of the statement, the try's
+        // included, one method after the other: the outer ?: of two nested ones first. Lucee 5 compiles them where they stand: count()
+        // takes the order of the code, unless the jumps are from such a method.
+        Map<String, Map<Integer, List<Event>>> methods = new LinkedHashMap<>();
+        // The jumps Lucee adds around a try are at lines: the statement that has the line gets them (the same rule that gives it the jumps
+        // of the page, so that both agree whatever the lines of a statement are), where the try is in the order of the code: after the
+        // events recorded before them, before those of what follows on the same line.
+        Map<Integer, String> owner = ownersOf(expected.ranges);
+        int next = 0;
+        for (int index = 0; index <= events.size(); index++) {
+            while (next < noise.size() && noise.get(next)[2] <= index) {
+                int[] n = noise.get(next++);
+                String key = owner.get(n[0]);
+                if (key == null) {
+                    continue;
+                }
+                List<Event> list = expected.events.computeIfAbsent(key, k -> new ArrayList<>());
+                List<Event> inOrder = expected.inline.computeIfAbsent(key, k -> new ArrayList<>());
+                for (int i = 1; i <= n[1]; i++) {
+                    Event skip = new Event();
+                    skip.role = "skip";
+                    skip.kind = "try";
+                    skip.label = "";
+                    skip.line = n[0];
+                    skip.reportLine = n[0];
+                    list.add(skip);
+                    inOrder.add(skip);
+                }
+            }
+            if (index == events.size()) {
+                break;
+            }
+            Event event = events.get(index);
             String key = finalKey.get(event.statement);
             if (key == null) {
                 throw new IllegalStateException("a jump is expected outside any statement");
             }
-            expected.events.computeIfAbsent(key, k -> new ArrayList<>()).add(event);
-        }
-        // The jumps Lucee adds around a try are at lines, in code order: the statement that has the line gets them after its own.
-        Map<Integer, String> owner = ownersOf(expected.ranges);
-        for (int[] n : noise) {
-            String key = owner.get(n[0]);
-            if (key == null) {
-                continue;
-            }
             List<Event> list = expected.events.computeIfAbsent(key, k -> new ArrayList<>());
-            for (int i = 1; i <= n[1]; i++) {
-                Event skip = new Event();
-                skip.role = "skip";
-                skip.kind = "try";
-                skip.label = "";
-                skip.line = n[0];
-                skip.reportLine = n[0];
-                list.add(skip);
+            expected.inline.computeIfAbsent(key, k -> new ArrayList<>()).add(event);
+            if (event.method != 0) {
+                methods.computeIfAbsent(key, k -> new TreeMap<>()).computeIfAbsent(event.method, k -> new ArrayList<>()).add(event);
+            } else {
+                list.add(event);
             }
         }
+        for (Map.Entry<String, Map<Integer, List<Event>>> entry : methods.entrySet()) {
+            for (List<Event> method : entry.getValue().values()) {
+                expected.events.get(entry.getKey()).addAll(method);
+            }
+        }
+        expected.inline.keySet().retainAll(methods.keySet());
         return expected;
     }
 
@@ -226,6 +258,11 @@ public final class Expressions {
         for (String key : keys) {
             List<Event> want = expected.events.get(key);
             List<Map<String, Object>> got = actual.containsKey(key) ? actual.get(key) : Collections.<Map<String, Object>>emptyList();
+            // Lucee 6.0 and later names the method of such a ?: el…: without one, the jumps are in the order of the code
+            if (expected.inline.containsKey(key)
+                && got.stream().noneMatch(jump -> String.valueOf(jump.get("method")).regionMatches(true, 0, "el", 0, 2))) {
+                want = expected.inline.get(key);
+            }
             boolean decides = false;
             for (Event event : want) {
                 decides = decides || !event.role.equals("skip");
@@ -639,12 +676,7 @@ public final class Expressions {
                     return;
                 }
                 if (op.equalsIgnoreCase("ELVIS")) {
-                    Event elvis = event(skip ? "skip" : "elvis", "elvis", map, "");
-                    if (!skip) {
-                        elvis.parts = partsOf(Arrays.asList(map.get("left"), map.get("right")), "reached", "second");
-                    }
-                    events.add(elvis);
-                    walk(map.get("right"), events, skip, false);
+                    visitElvis(map, events, skip);
                     return;
                 }
                 if (isCompare(op)) {
@@ -737,6 +769,39 @@ public final class Expressions {
         }
     }
 
+    // The left side of a ?: is computed, then tested for null, then the right side is. A variable is compiled where it stands; anything
+    // else (a call, a ternary, an other ?:, new, a literal, a static access) in a method of its own, whose jumps are listed after those
+    // of the statement.
+    private void visitElvis(Map<String, Object> node, List<Event> events, boolean skip) {
+        Event elvis = event(skip ? "skip" : "elvis", "elvis", node, "");
+        if (!skip) {
+            elvis.parts = partsOf(Arrays.asList(node.get("left"), node.get("right")), "reached", "second");
+        }
+        int method = isVariable(node.get("left")) ? 0 : ++hoisted;
+        int statement = statementId;
+        int from = events.size();
+        walk(node.get("left"), events, skip, false);
+        events.add(elvis);
+        walk(node.get("right"), events, skip, false);
+        if (method != 0) {
+            // what was added, in this statement (not in a function written in the expression) and not in an inner method
+            for (Event event : events.subList(from, events.size())) {
+                if (event.statement == statement && event.method == 0) {
+                    event.method = method;
+                }
+            }
+        }
+    }
+
+    // Whether Lucee reads the node as a variable made of names only: a, a.b, a[x], a?.b and the scopes, whatever x is.
+    private static boolean isVariable(Object node) {
+        Object current = node;
+        while (Ast.typeOf(current).equals("MemberExpression") && !Ast.isTrue(Ast.get(current, "static"))) {
+            current = Ast.get(current, "object");
+        }
+        return Ast.typeOf(current).equals("Identifier");
+    }
+
     private static boolean isCompare(String op) {
         for (String candidate : COMPARE) {
             if (candidate.equalsIgnoreCase(op)) {
@@ -799,16 +864,16 @@ public final class Expressions {
         try {
             walk(node.get("body"), events, skip, false);
             if (Ast.isStruct(lastOfBody)) {
-                addNoise(endLineOf(lastOfBody), 1);
+                addNoise(endLineOf(lastOfBody), 1, events);
             }
             for (Object handler : handlers) {
                 if (isTyped(handler)) {
-                    addNoise(catchLine(handler), 1);
+                    addNoise(catchLine(handler), 1, events);
                 }
                 walk(Ast.get(handler, "body"), events, skip, false);
             }
             if (Ast.isStruct(lastHandler)) {
-                addNoise(endLineOf(lastHandler), reachable ? 2 : 1);
+                addNoise(endLineOf(lastHandler), reachable ? 2 : 1, events);
             }
         } finally {
             tryDepth--;
@@ -816,9 +881,9 @@ public final class Expressions {
     }
 
     // jumps that Lucee adds, at a line of the source
-    private void addNoise(int line, int count) {
+    private void addNoise(int line, int count, List<Event> events) {
         if (line > 0 && count > 0) {
-            noise.add(new int[] {line, count});
+            noise.add(new int[] {line, count, events.size()});
         }
     }
 

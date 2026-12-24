@@ -173,4 +173,9 @@ public final class ChainLimit {
         }
         return leaf;
     }
+
+    /** Whether a node is an expression made of others: what a walker goes through with a list of its own instead of recursing. */
+    static boolean isOperator(Object node) {
+        return isExpression(node) || Ast.typeOf(node).equals("ConditionalExpression");
+    }
 }

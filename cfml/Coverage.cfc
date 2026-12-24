@@ -210,7 +210,8 @@ component {
             unmeasured["reason"] = unmeasured.reason ?: "not-probed";
         }
         if (structKeyExists(arguments.file, "expressionError")) {
-            listed.append({"line": 1, "expected": 0, "actual": 0, "reason": "not-probed"});
+            // before what is listed already (the string expressions, with the Java analysis)
+            listed.prepend({"line": 1, "expected": 0, "actual": 0, "reason": "not-probed"});
             arguments.file.expressionUnmeasured = listed;
         }
     }
@@ -254,14 +255,18 @@ component {
             }
             var found = structKeyExists(variables, "prepared") ? variables.prepared[file.path] ?: "" : "";
             var current = isStruct(found) && found.stamp == sourceStamp(file.path);
+            // A class the agent could not probe is analysed with no jump at all: the statements with a decision inside an expression are then
+            // the ones that do not match, which is the list of what is missing.
+            var notProbed = file.expressionsNotProbed ?: false;
+            var withJumps = notProbed || structKeyExists(file, "jumps");
+            var jumpList = withJumps && !notProbed ? file.jumps : [];
             if (isObject(variables.javaAnalysis)) {
                 var one = {};
-                var jumpList = structKeyExists(file, "jumps") ? file.jumps : [];
                 try {
                     if (current && structKeyExists(found, "java") && found.statements == structKeyList(file.offsets)) {
-                        one = nativeValue(variables.javaAnalysis.analyse(variables.hint, file.path, file.offsets, jumpList, structKeyExists(file, "jumps"), jumpsCounted, found.java));
+                        one = nativeValue(variables.javaAnalysis.analyse(variables.hint, file.path, file.offsets, jumpList, withJumps, jumpsCounted, found.java));
                     } else {
-                        one = nativeValue(variables.javaAnalysis.analyse(variables.hint, file.path, file.offsets, jumpList, structKeyExists(file, "jumps"), jumpsCounted));
+                        one = nativeValue(variables.javaAnalysis.analyse(variables.hint, file.path, file.offsets, jumpList, withJumps, jumpsCounted));
                     }
                 } catch (any e) {
                     unanalysed.append({"file": file.file, "reason": left(e.message, 160)});
@@ -275,6 +280,9 @@ component {
                     if (structKeyExists(one, key)) {
                         file[key] = one[key];
                     }
+                }
+                if (notProbed) {
+                    markNotProbed(file);
                 }
                 file.branches = one.branches;
                 file.branchCovered = one.branchCovered;
@@ -295,21 +303,18 @@ component {
                 unanalysed.append({"file": file.file, "reason": left(e.message, 160)});
                 continue;
             }
-            // A class the agent could not probe is analysed with no jump at all: the statements with a decision inside an expression are then
-            // the ones that do not match, which is the list of what is missing.
-            var notProbed = file.expressionsNotProbed ?: false;
-            if (notProbed || structKeyExists(file, "jumps")) {
+            if (withJumps) {
                 // Its own try: a source the expression analysis does not understand keeps the branches of its statements.
                 try {
                     var expected = current && structKeyExists(found, "expressions") ? found.expressions : expressions.find(file.path);
-                    var inside = expressions.count(expected, notProbed ? [] : file.jumps);
+                    var inside = expressions.count(expected, jumpList);
                     decisions.append(inside.decisions, true);
                     file.expressionLinesNotMeasured = arrayLen(inside.unmeasured);
                     file.expressionUnmeasured = inside.unmeasured;
                 } catch (any e) {
                     // every line that has a jump is a line whose expression branches are not measured
                     var jumpLines = {};
-                    for (var jump in notProbed ? [] : file.jumps) {
+                    for (var jump in jumpList) {
                         jumpLines[toString(jump["line"])] = true;
                     }
                     file.expressionLinesNotMeasured = structCount(jumpLines);

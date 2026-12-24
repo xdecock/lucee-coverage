@@ -106,4 +106,45 @@ class ExpressionsTest {
         assertEquals(0, counted.unmeasured.get(0).get("actual"));
     }
 
+
+    // x = [f() ?: d, p ? q : r];   the left of the ?: is a call, not a variable
+    private static Expressions.Expected elvisOfACallThenATernary() {
+        Map<String, Object> call = at(node("CallExpression", "callee", Nodes.id("f", 1, 5, 1), "arguments", list()), 1, 5, 5, 1, 8, 8);
+        Map<String, Object> elvis = at(node("BinaryExpression", "operator", "ELVIS", "left", call, "right", Nodes.id("d", 1, 12, 1)), 1, 5, 5, 1, 13, 13);
+        Map<String, Object> ternary = at(node("ConditionalExpression", "test", Nodes.id("p", 1, 15, 1),
+            "consequent", Nodes.id("q", 1, 19, 1), "alternate", Nodes.id("r", 1, 23, 1)), 1, 15, 15, 1, 24, 24);
+        Map<String, Object> array = at(node("ArrayExpression", "elements", list(elvis, ternary)), 1, 4, 4, 1, 25, 25);
+        Map<String, Object> assign = at(node("AssignmentExpression", "operator", "ASSIGN", "left", Nodes.id("x", 1, 0, 1), "right", array), 1, 0, 0, 1, 25, 25);
+        return Expressions.find(program(at(node("ExpressionStatement", "expression", assign), 1, 0, 0, 1, 26, 26)), null, "x = [f() ?: d, p ? q : r];\n");
+    }
+
+    private static Map<String, Object> jump(String method, int opcode, long fall, long taken) {
+        Map<String, Object> jump = jump(1, opcode, fall, taken);
+        jump.put("method", method);
+        return jump;
+    }
+
+    private static Object reached(Expressions.Counted counted, String kind) {
+        return counted.decisions.stream().filter(d -> d.get("kind").equals(kind)).findFirst().get().get("reached");
+    }
+
+    @Test
+    void theElvisOfACallIsListedAfterTheStatementByTheEnginesThatGiveItAMethod() {
+        List<Map<String, Object>> jumps = new ArrayList<>();
+        jumps.add(jump("udfCall", 153, 1L, 1L));
+        jumps.add(jump("el1", 198, 3L, 2L));
+        Expressions.Counted counted = Expressions.count(elvisOfACallThenATernary(), jumps);
+        assertEquals(2L, reached(counted, "ternary"));
+        assertEquals(5L, reached(counted, "elvis"));
+    }
+
+    @Test
+    void withoutSuchAMethodTheJumpsAreInTheOrderOfTheCode() {
+        List<Map<String, Object>> jumps = new ArrayList<>();
+        jumps.add(jump("udfCall", 198, 3L, 2L));
+        jumps.add(jump("udfCall", 153, 1L, 1L));
+        Expressions.Counted counted = Expressions.count(elvisOfACallThenATernary(), jumps);
+        assertEquals(5L, reached(counted, "elvis"));
+        assertEquals(2L, reached(counted, "ternary"));
+    }
 }

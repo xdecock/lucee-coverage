@@ -1,5 +1,7 @@
 package io.github.xdecock.luceecoverage.analysis;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 
@@ -11,7 +13,6 @@ public final class LoggedStatements {
 
     /** @param ast the (converted) parse of a page that logged nothing */
     public static boolean has(Object ast) {
-        ChainLimit.apply(ast);
         List<Object> body = Ast.listOrEmpty(Ast.get(ast, "body"));
         Object first = body.isEmpty() ? null : body.get(0);
         boolean isClass = Ast.isType(first, "CFMLTag")
@@ -19,34 +20,29 @@ public final class LoggedStatements {
         return isClass ? containsFunctionBody(ast) : hasContent(body);
     }
 
-    // Whether some function in the node has a statement in its body.
-    private static boolean containsFunctionBody(Object node) {
-        if (node instanceof List) {
-            for (Object child : (List<?>) node) {
-                if (containsFunctionBody(child)) {
-                    return true;
+    // Whether some function in the node has a statement in its body. No recursion: an expression can be very deep.
+    private static boolean containsFunctionBody(Object root) {
+        Deque<Object> todo = new ArrayDeque<>();
+        todo.push(root);
+        while (!todo.isEmpty()) {
+            Object node = todo.pop();
+            Iterable<?> children = node instanceof List ? (List<?>) node : ((Map<?, ?>) node).values();
+            for (Object child : children) {
+                if (child instanceof Map || child instanceof List) {
+                    todo.push(child);
                 }
             }
-            return false;
-        }
-        if (!Ast.isStruct(node)) {
-            return false;
-        }
-        String type = Ast.typeOf(node); // a parameter's type is a node
-        boolean function = type.equals("CFMLTag") ? Ast.text(node, "name", "").equalsIgnoreCase("function")
-            : (type.contains("Function") || type.contains("Closure") || type.contains("Lambda") || type.contains("Arrow"));
-        if (function) {
-            Object body = Ast.get(node, "body");
-            if (Ast.isStruct(body) && !Ast.isType(body, "BlockStatement") && !((Map<?, ?>) body).isEmpty()) {
-                return true; // a lambda's expression
-            }
-            if (Ast.isStruct(body) && hasContent(Ast.listOrEmpty(Ast.get(body, "body")))) {
-                return true;
-            }
-        }
-        for (Object child : ((Map<?, ?>) node).values()) {
-            if ((child instanceof Map || child instanceof List) && containsFunctionBody(child)) {
-                return true;
+            String type = Ast.typeOf(node); // a parameter's type is a node
+            boolean function = type.equals("CFMLTag") ? Ast.text(node, "name", "").equalsIgnoreCase("function")
+                : (type.contains("Function") || type.contains("Closure") || type.contains("Lambda") || type.contains("Arrow"));
+            if (function) {
+                Object body = Ast.get(node, "body");
+                if (Ast.isStruct(body) && !Ast.isType(body, "BlockStatement") && !((Map<?, ?>) body).isEmpty()) {
+                    return true; // a lambda's expression
+                }
+                if (Ast.isStruct(body) && hasContent(Ast.listOrEmpty(Ast.get(body, "body")))) {
+                    return true;
+                }
             }
         }
         return false;

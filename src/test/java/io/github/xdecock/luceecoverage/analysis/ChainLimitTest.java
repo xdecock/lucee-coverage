@@ -126,4 +126,19 @@ class ChainLimitTest {
         assertEquals("if", decisions.get(0).kind);
         assertEquals(Integer.valueOf(2000), decisions.get(0).arms.get(0).offset);
     }
+
+    // x = a && ... && function() { if (a) { a; } };   over the limit: the expression is not measured, the if of the closure is a decision
+    @Test
+    void aClosureInsideAnExpressionOverTheLimitKeepsItsDecisions() {
+        Map<String, Object> ifStatement = at(node("IfStatement", "test", id(1, 9000),
+            "consequent", node("BlockStatement", "body", Nodes.list(statement(id(1, 9010), 1, 9010, 9012)))), 1, 8990, 8990, 1, 9020, 9020);
+        Map<String, Object> closure = at(node("FunctionExpression", "body", node("BlockStatement", "body", Nodes.list(ifStatement))), 1, 8900, 8900, 1, 9030, 9030);
+        Map<String, Object> expression = node("BinaryExpression", "operator", "AND", "left", chain("and", MAX + 1, 1, 0), "right", closure);
+        Map<String, Object> program = program(statement(at(expression, 1, 0, 0, 1, 9031, 9031), 1, 0, 9032));
+
+        assertEquals(1, Decisions.find(program, Collections.singleton(9010)).size());
+        Map<String, Object> component = program(node("CFMLTag", "name", "component",
+            "body", node("BlockStatement", "body", Nodes.list(program.get("body")))));
+        assertTrue(LoggedStatements.has(component));
+    }
 }

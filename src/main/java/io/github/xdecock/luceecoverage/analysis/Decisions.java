@@ -1,7 +1,9 @@
 package io.github.xdecock.luceecoverage.analysis;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -69,7 +71,7 @@ public final class Decisions {
      */
     public static List<Decision> find(Object ast, Set<Integer> logged, String path, String text) {
         Decisions finder = new Decisions(logged, new ElseIf(path, text));
-        ChainLimit.apply(ast);
+        // No ChainLimit here: a closure inside an expression over the limit keeps its decisions, see operators()
         finder.walk(ast);
         return finder.decisions;
     }
@@ -83,6 +85,10 @@ public final class Decisions {
         }
         Map<String, Object> map = Ast.map(node);
         if (map == null) {
+            return;
+        }
+        if (ChainLimit.isOperator(map)) {
+            operators(map);
             return;
         }
         String type = Ast.typeOf(map);
@@ -126,6 +132,29 @@ public final class Decisions {
         for (Map.Entry<String, Object> entry : map.entrySet()) {
             if (!Ast.isPositionKey(entry.getKey())) {
                 walk(entry.getValue());
+            }
+        }
+    }
+
+    // What an expression holds, in order, without recursing over the operators (a chain is as deep as it is long).
+    private void operators(Object node) {
+        Deque<Object> todo = new ArrayDeque<>();
+        todo.push(node);
+        while (!todo.isEmpty()) {
+            Object current = todo.pop();
+            if (!ChainLimit.isOperator(current)) {
+                walk(current);
+                continue;
+            }
+            List<Object> held = new ArrayList<>();
+            for (Map.Entry<String, Object> entry : Ast.map(current).entrySet()) {
+                Object value = entry.getValue();
+                if (!Ast.isPositionKey(entry.getKey()) && (value instanceof Map || value instanceof List)) {
+                    held.add(value);
+                }
+            }
+            for (int i = held.size() - 1; i >= 0; i--) {
+                todo.push(held.get(i));
             }
         }
     }
