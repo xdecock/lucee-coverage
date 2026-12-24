@@ -109,6 +109,11 @@ public final class Probes {
     private static final int CHUNK_BITS = 11;
     private static final int CHUNK = 1 << CHUNK_BITS;
     private static final VarHandle CELL = MethodHandles.arrayElementVarHandle(long[].class);
+    /**
+     * What the requests that ended counted, in chunks like {@link #chunks} and added to them when read. Only written under the lock of this class:
+     * {@code count()} reads a cell and writes it back without one, which could put back the value from before a whole request was added to it.
+     */
+    private static volatile long[][] folded = new long[8][];
 
     private Probes() {
     }
@@ -187,6 +192,11 @@ public final class Probes {
                     long[][] all = chunks;
                     all[chunk] = null;
                     chunks = all;
+                    long[][] sums = folded;
+                    if (chunk < sums.length) {
+                        sums[chunk] = null;
+                        folded = sums;
+                    }
                 }
             }
         }
@@ -226,15 +236,24 @@ public final class Probes {
         }
     }
 
-    /** Adds the jump cells of a part that ended (or that stop() folds) to the global ones. */
+    /** Adds the jump cells of a part that ended (or that stop() folds) to the global ones, in {@link #folded}. */
     public static synchronized void fold(Requests.Part part) {
         part.forEachJump((id, taken, n) -> {
-            long[][] all = chunks;
+            long[][] live = chunks;
             int chunk = id >>> CHUNK_BITS;
-            if (chunk < all.length && all[chunk] != null) {
-                int cell = ((id & (CHUNK - 1)) << 1) | (taken ? 1 : 0);
-                CELL.setOpaque(all[chunk], cell, (long) CELL.getOpaque(all[chunk], cell) + n);
+            if (chunk >= live.length || live[chunk] == null) {
+                return;
             }
+            long[][] all = folded;
+            if (chunk >= all.length) {
+                all = java.util.Arrays.copyOf(all, live.length);
+            }
+            if (all[chunk] == null) {
+                all[chunk] = new long[CHUNK * 2];
+            }
+            folded = all;
+            int cell = ((id & (CHUNK - 1)) << 1) | (taken ? 1 : 0);
+            CELL.setOpaque(all[chunk], cell, (long) CELL.getOpaque(all[chunk], cell) + n);
         });
     }
 
@@ -267,7 +286,12 @@ public final class Probes {
     /** Forgets the counts (a new capture), not the jumps. */
     public static synchronized void reset() {
         purge();
-        for (long[] chunk : chunks) {
+        zero(chunks);
+        zero(folded);
+    }
+
+    private static void zero(long[][] all) {
+        for (long[] chunk : all) {
             if (chunk != null) {
                 for (int i = 0; i < chunk.length; i++) {
                     CELL.setOpaque(chunk, i, 0L);
@@ -277,9 +301,24 @@ public final class Probes {
     }
 
     private static long counter(int id, boolean taken) {
-        long[] cells = chunks[id >>> CHUNK_BITS];
+        return read(chunks, id, taken) + read(folded, id, taken);
+    }
+
+    private static long read(long[][] all, int id, boolean taken) {
+        int chunk = id >>> CHUNK_BITS;
         // a chunk can be released after its sites were copied (see jumpsOf): the class was replaced during the read
+        long[] cells = chunk < all.length ? all[chunk] : null;
         return cells == null ? 0L : (long) CELL.getOpaque(cells, ((id & (CHUNK - 1)) << 1) | (taken ? 1 : 0));
+    }
+
+    /** For the tests: the cell count() reads and writes back. */
+    static long liveCell(int id, boolean taken) {
+        return read(chunks, id, taken);
+    }
+
+    /** For the tests: the write of a count() that read its cell earlier. */
+    static void liveCell(int id, boolean taken, long value) {
+        CELL.setOpaque(chunks[id >>> CHUNK_BITS], ((id & (CHUNK - 1)) << 1) | (taken ? 1 : 0), value);
     }
 
     /** For the tests: whether the counters of the chunk that holds the id are kept. */
