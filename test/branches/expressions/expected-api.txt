@@ -1,5 +1,6 @@
-capabilities apiVersion=1 branches=true expressions=true spans=true exactCounts=false pseudoConstructorLogged=true partialLines=true
-capabilities lucee=set astFromPath=true analysis=java version=set expressionsReason=[]
+
+capabilities apiVersion=1 branches=true expressions=true spans=true exactCounts=false
+capabilities lucee=set astFromPath=true analysis=cfml version=set expressionsReason=[]
 == Hard.cfc
 lines 3=8 5=8 6=8 7=8 8=8 9=4 10=12 11=16 12=9 13=8 14=12 15=4 16=12 17=6 18=4 19=5 20=1 21=4 22=4 23=1 24=8
 ternary line 5 reached=4 then:2,else:2 spans=2
