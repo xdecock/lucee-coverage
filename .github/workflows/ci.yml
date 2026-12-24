@@ -136,3 +136,17 @@ jobs:
           name: lucee-coverage-${{ needs.build.outputs.version }}
           path: build
       - run: bash test/branches/engines.sh
+
+  # The branches of the statements on every engine from Lucee 5.3 (the agent, the API of Coverage.cfc): the engines without astFromPath
+  # (before 7.0.0.296) parse with their own compiler, and the decisions and the counts must be the ones of 7.1 (test/branches/statements.sh).
+  branches-statements:
+    needs: build
+    runs-on: ubuntu-latest
+    name: branch coverage of the statements (Lucee 5.3 to 8.0)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lucee-coverage-${{ needs.build.outputs.version }}
+          path: build
+      - run: bash test/branches/statements.sh

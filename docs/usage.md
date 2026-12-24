@@ -195,7 +195,7 @@ What this gives, and what it does not:
 
 ## Branch coverage
 
-Supported Lucee: 7.1 and 8.0 (8.0.0.310 verified, same results as 7.1); 7.0 is partial (see below), and before 7.0.0.296 only line coverage exists.
+Supported Lucee: 7.1 and 8.0 (8.0.0.310 verified, same results as 7.1): statements and expressions. 7.0 is partial (see below). On **Lucee 5.3 to 7.0.0.295** (no `astFromPath`) the decisions of the **statements** are analysed too, with the engine's own compiler (5.3.12.1, 5.4.8.2, 6.0.4.10, 6.1.2.47, 6.2.9.4 with the agent, 7.0.0.294 and 5.3 in bundle mode, verified: the same decisions and counts as 7.1 on the fixtures, see [java-analysis.md](java-analysis.md#engines-without-astfrompath)); the branches inside expressions (`&&`, `||`, `?:`, ternary) need Lucee 7.0.0.296 or later: there `expressions` is false with `expressionsReason` `engine-without-ast`.
 
 Coverage has two levels, chosen when you create `Coverage`: `level = "line"` (the default) and `level = "full"`, which adds the
 branch figures. Recording is the same at both, so the level only decides what `report()` does at the end:
@@ -211,13 +211,13 @@ the case of Lucee 7.0.0.296 and later: over TestBox's 163-file `system/` folder 
 thread that loads the pages and parses them while the tests run, and `report()` (or `analyzeBranches()`) waits for it and only counts the
 arms of each decision, which is quick: on TestBox's `system/` folder (90 files) the analysis after a 10 second run took 27 to 65 ms instead of
 3.8 s. A file the thread did not reach, or whose statements changed, is parsed at report time. Without time between `begin()` and
-`report()` there is nothing to hide the parse behind, and it costs what it did. Keep `line` where the report time matters. `init()` throws `lucee.coverage.branches` on an engine older than 7.0.0.296
+`report()` there is nothing to hide the parse behind, and it costs what it did. Keep `line` where the report time matters. `init()` throws `lucee.coverage.branches` when the sources cannot be parsed (an engine without `astFromPath` and the Java analysis not in the bundle or agent, or `analysis = "cfml"` there)
 rather than letting the run record and fail afterwards. `report(outputDir, withOffsets, withBranches)` follows the level unless the call
 passes `withBranches` itself.
 
 `report(outputDir, withOffsets = false, withBranches = true)` adds branch figures: for every decision (`if`/`else if`/`else`,
 `switch`, loops, `catch`, script and tag forms) how many of its arms ran. It parses the sources, so it needs **Lucee
-7.0.0.296 or later** (`astFromPath()`); on an older engine it throws before the recording is stopped, so nothing is lost.
+7.0.0.296 or later** (`astFromPath()`) or, for the statements only, the Java analysis of the bundle or the agent on Lucee 5.3 and later; where neither can parse it throws before the recording is stopped, so nothing is lost.
 `offsets.json` is the data to analyse elsewhere (`Coverage.cfc`'s analysis on a Lucee 7.1+; there is no ready-made
 script for it yet, `test/branches/join.cfm` is the example).
 
@@ -253,7 +253,7 @@ absolute path of a source under the root and source folder given to `init()`.
 
 | call | answer |
 |---|---|
-| `capabilities()` | `{apiVersion: 1, branches, expressions, spans, exactCounts, lucee, astFromPath, analysis, version, expressionsReason}`. `branches`: the engine can parse sources (`astFromPath`, Lucee 7.0.0.296+; known before a capture). `expressions`: the agent counts the jumps (`Coverage.countsJumps()`), so `and`, `or`, `ternary` and `elvis` decisions exist; a fact of the running JVM, not to be cached across runs. `spans`: the decisions carry spans. `exactCounts`: `false` while the jump counters are plain stores (the counts of expression arms may be low under concurrency, `hits > 0` is exact; a report can say "counts may be low"). `lucee`, `astFromPath`, `analysis`, `version` and `expressionsReason` are informational and optional: `version` is the build version of lucee-coverage, `expressionsReason` is `""` when `expressions` is true and otherwise `agent-not-started-with-expressions` (the agent runs without `=expressions`), `bundle-mode` (the bundle has no jump probes) or `no-agent`; and the engine's version string, whether the engine has `astFromPath` (what `branches` tests), and the implementation this instance runs (`"java"` or `"cfml"`, `auto` resolved when `Coverage.cfc` was created). Before 7.0.0.296 only line coverage exists. |
+| `capabilities()` | `{apiVersion: 1, branches, expressions, spans, exactCounts, lucee, astFromPath, analysis, version, expressionsReason}`. `branches`: the sources can be parsed (`astFromPath`, Lucee 7.0.0.296+, or on Lucee 5.3 to 7.0.0.295 the Java analysis with the engine's compiler, for the statements only; known before a capture). `expressions`: the agent counts the jumps (`Coverage.countsJumps()`), so `and`, `or`, `ternary` and `elvis` decisions exist; a fact of the running JVM, not to be cached across runs. `spans`: the decisions carry spans. `exactCounts`: `false` while the jump counters are plain stores (the counts of expression arms may be low under concurrency, `hits > 0` is exact; a report can say "counts may be low"). `lucee`, `astFromPath`, `analysis`, `version` and `expressionsReason` are informational and optional: `version` is the build version of lucee-coverage, `expressionsReason` is `""` when `expressions` is true and otherwise `agent-not-started-with-expressions` (the agent runs without `=expressions`), `bundle-mode` (the bundle has no jump probes), `no-agent` or `engine-without-ast` (Lucee before 7.0.0.296: only the decisions of the statements exist there, `spans` is false too); and the engine's version string, whether the engine has `astFromPath` (what `branches` tests), and the implementation this instance runs (`"java"` or `"cfml"`, `auto` resolved when `Coverage.cfc` was created). Before 7.0.0.296 the decisions of the statements exist, not the ones inside expressions (`expressions` is false, `expressionsReason` is `engine-without-ast`). |
 | `lines(path)` | struct, line number (as a string) -> hits: exactly the executable lines, 0 when never run. A line with a decision but no statement of its own is a key too. Empty for a page that was not instrumented. Throws `lucee.coverage.page` when the page cannot be loaded. |
 | `branches(path)` | array of decisions, sorted by line then by where the first span starts (decisions of statements and of expressions interleaved). `[]`, never an error, when the file cannot be analysed, when the engine cannot parse, and when the source is not the one that was recorded (its CRC-32 differs: checked at each call). A file that never ran gives its decisions with 0 hits. |
 | `getBranchesNotMeasured(path)` | array of `{line, reason}`: what the analysis left out, so that an absent decision is not read as "no branch". |
@@ -375,5 +375,5 @@ a datasource or a file), and the tags that end or rewrite the response (`cfabort
 | Executable lines are shifted, or an unrun branch is missing, in script components (`.cfc`) | An engine whose offsets need a correction `Coverage.cfc` does not know: see [how it works](how-it-works.md#engine-differences) |
 | `HTTP 000` on the report request | The server is not running any more: request the report earlier (step 4) |
 | `No matching function [HTML]` or similar from `Coverage.cfc` | An old release: update, `write()` now takes `withHtml` and `unanalysed` |
-| `lucee.coverage.branches` from `init()` or `report()` | Branch coverage parses the sources with Lucee 7.0.0.296+ (`astFromPath`); use `level = "line"` on an older engine, or analyse the `offsets.json` export on a 7.x |
+| `lucee.coverage.branches` from `init()` or `report()` | Branch coverage parses the sources with Lucee 7.0.0.296+ (`astFromPath`), or with the Java analysis of the bundle or agent on Lucee 5.3 to 7.0.0.295 (statements only): this is an old bundle or agent, or `analysis = "cfml"` on an engine without `astFromPath`; update the jar, or use `level = "line"`, or analyse the `offsets.json` export on a 7.x |
 | `lucee.coverage.level` from `init()` | `level` must be `line` or `full` |
