@@ -62,10 +62,9 @@ class RequestTasksTest {
 
     /** A request {@code id} whose task has counted position 7 and is still running when the request is ended. */
     private static Box outlivingTask(String id) {
-        StatementLogTest.Log parent = new StatementLogTest.Log(new StatementLogTest.Source(PATH));
-        Box task = new Box(parent);
-        Requests.begin(id, parent.pc);
-        parent.hit(5, "a");
+        Page parent = new Page();
+        Box task = new Box(parent.log);
+        Requests.begin(id, parent);
         Requests.attach(task).cell(PATH, 7).inc();
         Requests.end(id);
         return task;
@@ -88,7 +87,7 @@ class RequestTasksTest {
         outlivingTask("r");
         Requests.release("r");
         outlivingTask("s");
-        Requests.begin("s", new StatementLogTest.Log(new StatementLogTest.Source(PATH)).pc);
+        Requests.begin("s", new Page());
         Coverage.stop();
         assertEquals(2, global(7));
     }
@@ -98,12 +97,21 @@ class RequestTasksTest {
         System.setProperty("lucee.coverage.maxLiveRequests", "2");
         try {
             outlivingTask("a");
-            Requests.begin("b", new StatementLogTest.Log(new StatementLogTest.Source(PATH)).pc);
+            Requests.begin("b", new Page());
             Requests.Part b = Requests.current();
-            Requests.begin("c", new StatementLogTest.Log(new StatementLogTest.Source(PATH)).pc);
+            Requests.begin("c", new Page());
             assertEquals(false, b.isEnded(), "b is one of two open requests: not ended to make room");
         } finally {
             System.clearProperty("lucee.coverage.maxLiveRequests");
+        }
+    }
+
+    /** A page context as Requests sees one: what gives its execution log. */
+    public static final class Page {
+        private final Box log = new Box(null);
+
+        public Object getExecutionLog() {
+            return log;
         }
     }
 
