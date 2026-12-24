@@ -11,38 +11,46 @@ image="${1:-lucee/lucee:7.1}"
 jar="${repo}/build/libs/lucee-coverage.jar"
 [ -f "${jar}" ] || { echo "ERROR: ${jar} not found: run gradle dist" >&2; exit 1; }
 config=$(mktemp)
-cp "${repo}/lucee-config.json" "${config}"
-name="lucee-coverage-branches-$$"
+. "${repo}/test/lib/config.sh"
+[ -n "${SHARED_URL:-}" ] || bundle_args "${image}" "${jar}" "${config}"   # SHARED_URL (with a trailing /): a server already running with the bundle (test/shared/run.sh)
+name="${NAME_PREFIX:-lucee-coverage-branches}-$$"
 trap 'docker rm -f "${name}" > /dev/null 2>&1 || true; rm -f "${config}"' EXIT
 port=$(shuf -i 20000-29999 -n 1)
+if [ -n "${SHARED_URL:-}" ]; then base="${SHARED_URL%/}"; else
 # The execution log is read at startup: the config and the bundle are in place before the first start.
 docker run -d --name "${name}" -p "127.0.0.1:${port}:8888" \
   -v "${repo}/cfml:/cfml:ro" -v "${here}:/var/www:ro" \
-  -v "${jar}:/opt/lucee/server/lucee-server/bundles/lucee-coverage.jar:ro" \
-  -v "${config}:/opt/lucee/server/lucee-server/context/.CFConfig.json" \
-  "${image}" > /dev/null
+  "${BUNDLE_ARGS[@]}" "${image}" > /dev/null
 for _ in $(seq 60); do curl -s -o /dev/null "http://127.0.0.1:${port}/" && break; sleep 2; done
-actual=$(curl -s -m 120 "http://127.0.0.1:${port}/run.cfm")
-report=$(curl -s -m 120 "http://127.0.0.1:${port}/run.cfm?mode=report")
-nsc=$(curl -s -m 120 "http://127.0.0.1:${port}/run.cfm?nsc=1")
-nscReport=$(curl -s -m 120 "http://127.0.0.1:${port}/run.cfm?mode=report&nsc=1")
-prepared=$(curl -s -m 120 "http://127.0.0.1:${port}/run.cfm?mode=prepared")
-unit=$(curl -s -m 120 "http://127.0.0.1:${port}/run.cfm?mode=unit")
-plain=$(curl -s -m 120 "http://127.0.0.1:${port}/run.cfm?mode=plain")
+base="http://127.0.0.1:${port}"
+fi
+sfx=""
+actual=$(curl -s -m 120 "${base}/run.cfm")
+report=$(curl -s -m 120 "${base}/run.cfm?mode=report")
+nsc=$(curl -s -m 120 "${base}/run.cfm?nsc=1")
+nscReport=$(curl -s -m 120 "${base}/run.cfm?mode=report&nsc=1")
+prepared=$(curl -s -m 120 "${base}/run.cfm?mode=prepared")
+unit=$(curl -s -m 120 "${base}/run.cfm?mode=unit")
+plain=$(curl -s -m 120 "${base}/run.cfm?mode=plain")
+for page in "${actual}" "${report}" "${nsc}" "${nscReport}" "${unit}" "${plain}"; do
+  if grep -q 'lucee-err' <<< "${page}"; then
+    echo "FAIL: a page failed: $(sed -n '/>Message</,/<\/td>/p' <<< "${page}" | sed 's/<[^>]*>//g' | tr -s ' \t\n' ' ' | cut -c1-300)" >&2; exit 1
+  fi
+done
 if [ "${UPDATE:-}" = 1 ]; then
-  echo "${plain}" > "${here}/expected-plain.txt"
-  echo "${unit}" > "${here}/expected-unit.txt"
-  echo "${actual}" > "${here}/expected.txt"
-  echo "${report}" > "${here}/expected-report.txt"
+  echo "${plain}" > "${here}/expected-plain${sfx}.txt"
+  echo "${unit}" > "${here}/expected-unit${sfx}.txt"
+  echo "${actual}" > "${here}/expected${sfx}.txt"
+  echo "${report}" > "${here}/expected-report${sfx}.txt"
   echo "branches: expected.txt, expected-report.txt, expected-plain.txt and expected-unit.txt rewritten"
   exit 0
 fi
 failed=0
-diff <(echo "${actual}") "${here}/expected.txt" || { echo "FAIL: the decisions differ from test/branches/expected.txt (< actual, > expected)"; failed=1; }
-diff <(echo "${report}") "${here}/expected-report.txt" || { echo "FAIL: the reports differ from test/branches/expected-report.txt (< actual, > expected)"; failed=1; }
-diff <(echo "${plain}") "${here}/expected-plain.txt" || { echo "FAIL: the reports without branches differ from test/branches/expected-plain.txt (< actual, > expected)"; failed=1; }
-diff <(echo "${nsc}") "${here}/expected.txt" || { echo "FAIL: with full null support the decisions differ from expected.txt (< actual, > expected)"; failed=1; }
-diff <(echo "${nscReport}") "${here}/expected-report.txt" || { echo "FAIL: with full null support the reports differ from expected-report.txt (< actual, > expected)"; failed=1; }
+diff <(echo "${actual}") "${here}/expected${sfx}.txt" || { echo "FAIL: the decisions differ from test/branches/expected${sfx}.txt (< actual, > expected)"; failed=1; }
+diff <(echo "${report}") "${here}/expected-report${sfx}.txt" || { echo "FAIL: the reports differ from test/branches/expected-report.txt (< actual, > expected)"; failed=1; }
+diff <(echo "${plain}") "${here}/expected-plain${sfx}.txt" || { echo "FAIL: the reports without branches differ from test/branches/expected-plain.txt (< actual, > expected)"; failed=1; }
+diff <(echo "${nsc}") "${here}/expected${sfx}.txt" || { echo "FAIL: with full null support the decisions differ from expected.txt (< actual, > expected)"; failed=1; }
+diff <(echo "${nscReport}") "${here}/expected-report${sfx}.txt" || { echo "FAIL: with full null support the reports differ from expected-report.txt (< actual, > expected)"; failed=1; }
 diff <(echo "${prepared}" | head -n 1) <(echo "prepared files: 7 of 7") || { echo "FAIL: the thread started by begin() did not parse every file"; failed=1; }
 diff <(echo "${prepared}" | tail -n +2) "${here}/expected-report.txt" || { echo "FAIL: with the sources parsed in the background the reports differ from expected-report.txt (< actual, > expected)"; failed=1; }
 diff <(echo "${unit}") "${here}/expected-unit.txt" || { echo "FAIL: the edge cases differ from test/branches/expected-unit.txt (< actual, > expected)"; failed=1; }

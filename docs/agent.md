@@ -78,6 +78,32 @@ of every page that was compiled with the calls: there is no moment where the bun
 Lucee 5.3 to 7.1 (the integration matrix has an `agent-include` mode that checks that a component outside the folders has no
 statement, and that the others still have).
 
+## Branches inside expressions
+
+`-javaagent:/path/to/lucee-coverage-agent.jar=expressions` also counts the branches Lucee's execution log cannot see: the
+test of a ternary (`a ? b : c`), each operand of `&&` and `||`, and the left side of `?:`. They are one statement for the
+log, so nothing else can tell their arms apart. With the argument, the agent rewrites every compiled page: before each
+conditional jump of the bytecode it writes a call that gets a copy of the jump's operands and counts which way the jump
+goes. The jump itself, the stack frames and the behaviour of the page are untouched.
+
+What it costs and what it does not do:
+
+- **Time.** The specs of TestBox ran about twice as long, and the report 3 times (it parses every file); use it for the coverage run only.
+- **Only functions that can have such a branch are probed.** When Lucee compiles a page, the agent reads its source for a `?`, `&&`, `||`, `and` or `or`
+  (a text search: it also finds them in a string or a comment, which only costs probes). A function with a conditional jump on none of those lines gets no probes,
+  one that has is probed whole (the analysis compares the jumps of a statement with the source's), and a page that cannot be read keeps all its probes. The figure above was
+  measured before this; the cost on ordinary code is now within the noise of a benchmark, but it was not measured again on the specs of TestBox.
+- **The counts of a jump are not atomic.** Two threads going through one jump at the same moment can lose a count: a way that was taken is never reported as not taken, but
+  the number can be low under concurrency. The statements' counts are exact.
+- **`include` and `exclude` apply.** `=expressions,include=/app/src` puts the calls only in the pages of those folders (the filter that leaves
+  a page out of the execution log leaves it out of this too: the probes of vendor code and of the test framework would only cost time and memory).
+  As for the log calls, the filter is applied when Lucee compiles a page: clear the compiled classes after changing it.
+- **Memory.** Every jump costs about 100 bytes (not counted in the recorder's budget). They are released when a page is compiled again, and with the class loader that defined them.
+- **64 KB methods.** A page that grows past the JVM limit with the calls in it is left as Lucee compiled it (its expressions are not measured; the statements still are).
+- **Not measured:** `?.` (a runtime lookup, there is no jump), expressions in string attributes (`<cfloop condition="...">`), the
+  header of a `for`. Lucee 7.0's AST is wrong for a nested ternary, so those lines are left out there.
+- **Bundle mode** does not count them: it needs the agent.
+
 ## What was verified
 
 The integration test (`MODE=agent`, see [CONTRIBUTING.md](../CONTRIBUTING.md)) runs the fixture app through the agent

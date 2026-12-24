@@ -20,7 +20,21 @@ public final class Coverage {
     /** Clears what was recorded and starts recording. */
     public static void start() {
         Recorder.reset();
+        io.github.xdecock.luceecoverage.agent.Probes.reset();
         Recorder.active = true;
+    }
+
+    /**
+     * The conditional jumps of a page, with how often each fell through and was taken (the agent started with the
+     * {@code expressions} argument counts them): maps with line, method, opcode, fall and taken, in code order.
+     */
+    public static java.util.List<Map<String, Object>> jumps(Class<?> pageClass) {
+        return io.github.xdecock.luceecoverage.agent.Probes.jumps(pageClass);
+    }
+
+    /** Whether the agent counts the jumps of the pages (it was started with the {@code expressions} argument). */
+    public static boolean countsJumps() {
+        return io.github.xdecock.luceecoverage.agent.Probes.enabled();
     }
 
     public static void stop() {
@@ -94,10 +108,17 @@ public final class Coverage {
     public static final class PageHits {
         private final Map<Integer, Long> offsets;
         private final Map<Integer, Long> lines;
+        private final String crc32;
 
-        PageHits(Map<Integer, Long> offsets, Map<Integer, Long> lines) {
+        PageHits(Map<Integer, Long> offsets, Map<Integer, Long> lines, String crc32) {
             this.offsets = offsets;
             this.lines = lines;
+            this.crc32 = crc32;
+        }
+
+        /** CRC-32 (8 hex digits) of the source bytes these figures were read with: what offsets.json says the figures belong to. */
+        public String getCrc32() {
+            return crc32;
         }
 
         /** Source offset of a statement -> executions, see {@link Coverage#offsetHits}. */
@@ -113,12 +134,15 @@ public final class Coverage {
 
     /** The offsets and the lines of a page, for a caller that wants both. */
     public static PageHits pageHits(Class<?> pageClass, String path, int scriptShift) throws Exception {
-        String source = read(path);
+        byte[] bytes = Files.readAllBytes(Paths.get(path));
+        String source = new String(bytes, StandardCharsets.UTF_8);
+        java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+        crc.update(bytes);
         Map<Integer, Long> measured = measure(pageClass, path, source, scriptShift);
         int[] lineStarts = lineStarts(source);
         TreeMap<Integer, Long> lines = new TreeMap<>();
         measured.forEach((offset, hits) -> lines.merge(lineOf(lineStarts, offset), hits, Long::sum));
-        return new PageHits(measured, lines);
+        return new PageHits(measured, lines, String.format("%08x", crc.getValue()));
     }
 
     /**

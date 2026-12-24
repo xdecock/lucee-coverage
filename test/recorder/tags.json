@@ -163,6 +163,7 @@
   },
   "c_loop_continue.cfm": {
    "lines": "++---",
+   "linesBefore61": "++0--",
    "src": "<cfloop from=\"1\" to=\"3\" index=\"i\">\n    <cfcontinue>\n    <cfset x = 1>\n</cfloop>\n"
   },
   "c_loop_oneline.cfm": {
