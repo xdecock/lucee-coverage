@@ -115,7 +115,7 @@ class CoverageTest {
         Recorder.record(Recorder.canonical(path), 14);
         Recorder.record(Recorder.canonical(path), 27);
 
-        Coverage.PageHits hits = Coverage.pageHits(page, path, 0);
+        Coverage.PageHits hits = Coverage.pageHitsOf(java.util.List.of(page), path, 0);
 
         assertEquals(Map.of(0, 1L, 14, 1L), hits.getOffsets());
         // one hit a line, not two: the newline that follows a tag is not counted with it
@@ -130,7 +130,7 @@ class CoverageTest {
         Coverage.start();
         Recorder.record(Recorder.canonical(path), 0);
 
-        Coverage.PageHits hits = Coverage.pageHits(page, path, 0);
+        Coverage.PageHits hits = Coverage.pageHitsOf(java.util.List.of(page), path, 0);
 
         // the skipped HTML is line 2, not covered; before, its 0 was added to the line of the <cfif>
         assertEquals(Map.of(1, 1L, 2, 0L), hits.getLines());
@@ -171,13 +171,13 @@ class CoverageTest {
     }
 
     @Test
-    void pageHitsGiveTheOffsetsAndTheLinesFromOneRead() throws Exception {
+    void pageHitsOfGiveTheOffsetsAndTheLinesFromOneRead() throws Exception {
         String path = source("a.cfm", SOURCE);
         Class<?> page = PageClasses.page("pages.PageHits", 11, 36);
         Coverage.start();
         Recorder.record(Recorder.canonical(path), 36);
 
-        Coverage.PageHits hits = Coverage.pageHits(page, path, 0);
+        Coverage.PageHits hits = Coverage.pageHitsOf(java.util.List.of(page), path, 0);
 
         assertEquals(Map.of(11, 0L, 36, 1L), hits.getOffsets());
         assertEquals(Map.of(2, 0L, 5, 1L), hits.getLines());
@@ -196,7 +196,7 @@ class CoverageTest {
         Recorder.record(viaB, 36);
         Recorder.record(Recorder.canonical(path), 36); // recorded by path: counted once, not once per class
 
-        assertEquals(Map.of(11, 2L, 36, 1L), Coverage.pageHits(viaA, path, 0).getOffsets()); // the path-keyed hit is in every read
+        assertEquals(Map.of(11, 2L, 36, 1L), Coverage.pageHitsOf(java.util.List.of(viaA), path, 0).getOffsets()); // the path-keyed hit is in every read
         Coverage.PageHits both = Coverage.pageHitsOf(java.util.List.of(viaA, viaB), path, 0);
 
         assertEquals(Map.of(11, 3L, 36, 2L), both.getOffsets());
@@ -211,7 +211,7 @@ class CoverageTest {
         Coverage.start();
         Recorder.record(page, 36);
 
-        assertEquals(Coverage.pageHits(page, path, 0).getOffsets(), Coverage.pageHitsOf(java.util.List.of(page), path, 0).getOffsets());
+        assertEquals(Coverage.pageHitsOf(java.util.List.of(page), path, 0).getOffsets(), Coverage.pageHitsOf(java.util.List.of(page), path, 0).getOffsets());
     }
 
     @Test
@@ -248,9 +248,9 @@ class CoverageTest {
         Coverage.start();
 
         // compiled while the log was on: it calls exeLogStart (even for a statement that never ran)
-        assertTrue(Coverage.pageHits(PageClasses.page("pages.Logged", 11, 36), path, 0).isInstrumented());
+        assertTrue(Coverage.pageHitsOf(java.util.List.of(PageClasses.page("pages.Logged", 11, 36)), path, 0).isInstrumented());
         // compiled before the agent, or taken from Lucee's class cache: no call, so no executable line, and not "0 of 0"
-        Coverage.PageHits plain = Coverage.pageHits(PageClasses.page("pages.Plain"), path, 0);
+        Coverage.PageHits plain = Coverage.pageHitsOf(java.util.List.of(PageClasses.page("pages.Plain")), path, 0);
         assertFalse(plain.isInstrumented());
         assertEquals(Map.of(), plain.getLines());
     }

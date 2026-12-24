@@ -1,6 +1,7 @@
 package io.github.xdecock.luceecoverage;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -103,8 +104,8 @@ class RecorderTest {
     }
 
     @Test
-    void canonicalKeepsAPathItCannotResolve() {
-        assertEquals("bad\0path", Recorder.canonical("bad\0path"));
+    void canonicalRefusesAPathItCannotResolve() {
+        assertThrows(java.io.UncheckedIOException.class, () -> Recorder.canonical("bad\0path"));
     }
 
     @Test

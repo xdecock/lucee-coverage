@@ -223,6 +223,15 @@ counters. [Usage](usage.md#per-request-coverage) has the calls; this is how the 
 - **Limits.** A request that begins and ends on different threads is not supported (explicit `begin`/`end`; automatic is unaffected: the part is found through the log). Lucee 5.3 and 6.x have no `getExecutionLog()`: the private field is read. A page context that a request creates
   and that is not a child (a new request to itself through `cfhttp`) is another request.
 
+## Reading one file's hits, and recompiling it
+
+`Coverage.fileHits(path)` and `Coverage.recompile(path)` work the same with the agent and the bundle: they look the file's pages up in the mappings of the calling
+request (no page class to give) and read or reset what the recorder holds, see [usage.md](usage.md#reading-the-hits-of-a-file-without-a-page-class-filehits-and-recompile).
+With the agent, `recompile` also relies on the per-source caches of the hook: it drops every remembered counter of the capture (they are rebuilt by the next hit of each
+statement, one stack walk each), because the cache is keyed by the template that ran, which a recompilation keeps. A file recompiled this way is recorded by its new page
+class from the first request (the hook still remembers the old class of the template, so the statements of the new page are recorded by class, which `fileHits` adds). Verified
+with the agent on Lucee 5.3 to 8.0 (`test/filehits/run.sh`, `MODE=agent`).
+
 ## What was verified
 
 The integration test (`MODE=agent`, see [CONTRIBUTING.md](../CONTRIBUTING.md)) runs the fixture app through the agent

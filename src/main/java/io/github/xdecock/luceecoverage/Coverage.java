@@ -284,7 +284,70 @@ public final class Coverage {
      *                    before the file. Tag components, templates and script blocks inside templates are exact.
      */
     public static Map<Integer, Long> lineHits(Class<?> pageClass, String path, int scriptShift) throws Exception {
-        return pageHits(pageClass, path, scriptShift).getLines();
+        return pageHitsOf(java.util.Collections.singletonList(pageClass), path, scriptShift).getLines();
+    }
+
+    /**
+     * What the recorder has for one source file, whichever page classes hold it, in one call that needs no page class: the lookup of the
+     * pages (Lucee's mappings, as the calling request sees them) happens inside. A struct, {@code {offsets: {"<offset>": hits, ...}, crc32,
+     * instrumented}}: one key per counted statement (0 when it did not run), the offset in 0-based UTF-16 units from the start of the file with
+     * a byte order mark not counted (what {@code pageHitsOf(...).getOffsets()} says), {@code crc32} the 8 lowercase hex digits of the CRC-32 of
+     * the raw bytes of the file, a BOM included, and {@code instrumented} false (with {@code offsets} empty) for a file with no statement the
+     * log reports (an interface, an empty component) or whose page was compiled before the agent. The hits of every class that holds statements
+     * of the file are added (one per mapping that reaches it; an inherited component's and a closure's statements sit on the page class of their
+     * own file), as {@link #pageHitsOf} does.
+     *
+     * <p>Callable from CFML ({@code createObject("java", "io.github.xdecock.luceecoverage.Coverage").fileHits(path)}) in a request thread, with
+     * or without a capture: it reads what {@link #start()} has recorded so far, still moving while the capture runs, and frozen after
+     * {@link #stop()} until the next {@code start()}. Before any capture it answers with every statement at 0.
+     *
+     * @param path the file, absolute (a symbolic link or a {@code ..} is resolved as for {@code lines()}). It must be a regular file with an
+     *        extension the engine runs as CFML, under the physical folder of a mapping of the request once resolved (a link that leads out of it
+     *        is refused); within that, any readable file is read, so it is to be chosen by trusted code, not taken from request input
+     * @throws RuntimeException of type {@code lucee.coverage.page} for CFML (a {@code PageError} for Java) when the path is not a regular file,
+     *         not a CFML file, is under no mapping of the request, does not compile, or the call is not made from a Lucee request
+     */
+    public static Map<String, Object> fileHits(String path) {
+        return PageFiles.fileHits(path);
+    }
+
+    /**
+     * Makes the next request or compile of a file read it again, whatever Lucee's freshness check says (the equivalent of
+     * {@code pagePoolClear()} for one page, and more: that one still trusts the compiled class kept on disk when the modification date is
+     * unchanged): the page sources of the file in every mapping of the request are flushed, and what the recorder holds for the file (hits keyed
+     * by its path and by its old page classes) is dropped, so that {@link #fileHits(String)} then shows the new compilation only. Hits of a
+     * request still running on the old page when it is called may be lost or may land on the new compilation.
+     *
+     * @param path the file: the rules of {@link #fileHits(String)} apply (a regular CFML file under a mapping, resolved; a file that no longer
+     *        exists is accepted), and it is to be chosen by trusted code, not taken from request input
+     * @return how many page sources were flushed
+     * @throws RuntimeException of type {@code lucee.coverage.page} when the path is not a CFML file, is a directory, is under no mapping of the request or the call is not made
+     *         from a Lucee request
+     */
+    public static int recompile(String path) {
+        return PageFiles.recompile(path);
+    }
+
+    /** {@link #recompile(String)} for each path of a list or an array (CFML arrays are lists): the total of the page sources flushed. */
+    public static int recompile(java.util.Collection<?> paths) {
+        int flushed = 0;
+        for (Object path : paths) {
+            flushed += PageFiles.recompile(String.valueOf(path));
+        }
+        return flushed;
+    }
+
+    /** Whether this recorder offers {@link #fileHits(String)}: always, on any engine (the lookup is feature-tested per call). */
+    public static boolean supportsFileHits() {
+        return true;
+    }
+
+    /**
+     * Whether {@link #recompile(String)} can work here: called from a Lucee request whose page sources have {@code flush()} (Lucee 5.3 to 8.0
+     * all do). False outside a request, so ask it from a request (Coverage.cfc's capabilities() does).
+     */
+    public static boolean supportsRecompile() {
+        return PageFiles.canFlush();
     }
 
     /** What a page recorded, as statements and as lines: both come from one read of the source file. */
@@ -326,16 +389,6 @@ public final class Coverage {
         public Map<Integer, Long> getLines() {
             return lines;
         }
-    }
-
-    /** The offsets and the lines of a page, for a caller that wants both. */
-    public static PageHits pageHits(Class<?> pageClass, String path, int scriptShift) throws Exception {
-        return pageHitsOf(java.util.Collections.singletonList(pageClass), path, scriptShift);
-    }
-
-    /** The same, for one request (an empty id is the global counters). */
-    public static PageHits pageHits(Class<?> pageClass, String path, int scriptShift, String requestId) throws Exception {
-        return pageHitsOf(java.util.Collections.singletonList(pageClass), path, scriptShift, requestId);
     }
 
     /**

@@ -43,7 +43,7 @@ public final class Hook {
             }
             Reflection r = REFLECTION.computeIfAbsent((ClassLoader) classLoader, Reflection::new);
             String path = (String) r.displayPath.invoke(pageSource);
-            Boolean accepted = FILTER.isEmpty() || FILTER.accepts(Recorder.canonical(path));
+            Boolean accepted = FILTER.isEmpty() || FILTER.acceptsPath(path);
             if (probes) {
                 String name = className(r, pageSource);
                 if (name != null) {
@@ -120,6 +120,7 @@ public final class Hook {
 
         /** {@code include=/a;/b,exclude=/c}: lists are separated by a semicolon, options by a comma. */
         static Filter parse(String args) {
+            boolean unresolved = false;
             java.util.List<String> include = new java.util.ArrayList<>();
             java.util.List<String> exclude = new java.util.ArrayList<>();
             if (args != null) {
@@ -147,10 +148,19 @@ public final class Hook {
                         if (path.trim().isEmpty()) {
                             continue;
                         }
-                        String folder = Recorder.canonical(path.trim()).replace('\\', '/');
-                        (key.equals("include") ? include : exclude).add(folder);
+                        try {
+                            String folder = Recorder.canonical(path.trim()).replace('\\', '/');
+                            (key.equals("include") ? include : exclude).add(folder);
+                        } catch (RuntimeException e) {
+                            // a filter that cannot be applied as asked must not measure more than was asked
+                            warn("cannot resolve the folder '" + path.trim() + "' of " + key + ": no page is instrumented");
+                            unresolved = true;
+                        }
                     }
                 }
+            }
+            if (unresolved) {
+                return new Filter(new String[] {"\0"}, new String[0]); // no path is under this folder
             }
             return new Filter(include.toArray(new String[0]), exclude.toArray(new String[0]));
         }
@@ -161,6 +171,17 @@ public final class Hook {
 
         boolean isEmpty() {
             return include.length == 0 && exclude.length == 0;
+        }
+
+        /** Whether the page at the path is wanted: not when the path cannot be resolved. */
+        boolean acceptsPath(String path) {
+            String canonical;
+            try {
+                canonical = Recorder.canonical(path);
+            } catch (RuntimeException e) {
+                return false;
+            }
+            return accepts(canonical);
         }
 
         Boolean accepts(String path) {

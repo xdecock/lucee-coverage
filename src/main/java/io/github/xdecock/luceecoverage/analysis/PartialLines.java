@@ -60,7 +60,7 @@ public final class PartialLines {
         return found;
     }
 
-    // the same as the line of an offset in Coverage.pageHits(): the source as read, a byte order mark and all
+    // the same as the line of an offset in Coverage.pageHitsOf(): the source as read, a byte order mark and all
     private static int lineOf(int[] starts, int offset) {
         int index = Arrays.binarySearch(starts, offset);
         return (index >= 0 ? index : -index - 2) + 1;

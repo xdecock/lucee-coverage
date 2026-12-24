@@ -34,7 +34,7 @@ the closure's offsets would be read as offsets of `B.cfc`. The compiled page cla
 of the file that contains the statement (an `include` inside a function has its own page class too). So the recorder compares
 that class with the class of the current template's page: when they are the same, which is nearly always, the statement is
 recorded by the template's path; when they differ, it is recorded by the page class. `Coverage.lineHits`, `offsetHits` and
-`pageHits` add up both for the page they are given.
+`pageHitsOf` add up both for the page they are given.
 
 Limit: a closure's statements are found through the page class, and Lucee compiles one class per page source. A file reached
 through two mappings is two classes, so a closure defined in it and called from another file is only found when the page you

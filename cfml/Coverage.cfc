@@ -542,7 +542,7 @@ component {
      * @return struct: apiVersion (1), branches (the engine parses sources: branches(path) is meaningful; known before a capture),
      *         expressions (the agent counts the jumps, so decisions of &&, ||, ?: and ternaries are there: a fact of the running JVM),
      *         spans (the decisions carry the parts of the source they tell about),
-     *         offsets (the spans and the conditions carry offsets, in the coordinates of pageHits().getOffsets(): same as spans, false where branches is false),
+     *         offsets (the spans and the conditions carry offsets, in the coordinates of fileHits( path ).offsets: same as spans, false where branches is false),
      *         exactCounts (false: the counts of expression arms may be low when threads share a jump; hits > 0 is exact),
      *         and, informational and additive (apiVersion stays 1): lucee (the engine's version string), astFromPath (the engine has the
      *         astFromPath function: not a promise that its tree is the one used, see parser), parser ("compiler": the sources are parsed by the engine's own
@@ -589,6 +589,11 @@ component {
             // per-request coverage: the explicit pair (beginRequest / endRequest) and the automatic mode (perRequestAuto( true )); docs/usage.md
             "perRequest": variables.requestsSupported,
             "perRequestAuto": variables.requestsSupported,
+            // which recorder this is: "java" (this one: the bundle's log or the agent, counting in the JVM; absent means java), see docs/usage.md
+            "recorderProfile": "java",
+            // fileHits(path) and recompile(path) answer (the recorder has them, and for recompile the engine's page sources can be flushed one by one)
+            "fileHits": recorderFlag("supportsFileHits"),
+            "recompile": recorderFlag("supportsRecompile"),
             "version": recorderText("version", "unknown"),
             "expressionsReason": !canParse() ? "engine-without-ast" : (variables.recorderState == "blocked" ? "recorder-blocked" : (!isObject(variables.java) ? "no-agent" : recorderText("expressionsReason", ""))),
             "recorder": variables.recorderState,
@@ -624,6 +629,32 @@ component {
             throw(type = "lucee.coverage.page", message = found.error);
         }
         return duplicate(found.file.lines);
+    }
+
+    /**
+     * What the recorder has for one file, from the pages Lucee holds for it, with no page class to give: {offsets: {"<0-based UTF-16 offset, a BOM not
+     * counted>": hits}, crc32 (8 lowercase hex of the raw bytes, BOM included), instrumented}. One key per counted statement, 0 when it did not run;
+     * the hits of every page class of the file are added (several mappings, an inherited component's and a closure's statements). It reads the recorder
+     * as it is (a capture in progress, or the last one after stop()), it is not cached and not tied to begin(): see Coverage.fileHits in docs/usage.md.
+     * The struct is the recorder's own, with the same keys: this is a thin call so that a CFML caller needs only this component.
+     *
+     * @return struct: offsets (struct, ordered), crc32, instrumented
+     * @throws lucee.coverage.page when the file is not there, is under no mapping, or does not compile
+     */
+    struct function fileHits(required string path) {
+        return recorder().fileHits(arguments.path);
+    }
+
+    /**
+     * Makes the next request of a file read and compile it again whatever Lucee's freshness check says, and drops the hits of its earlier
+     * compilation (see Coverage.recompile in docs/usage.md). A path or an array of paths. Needs capabilities().recompile.
+     *
+     * @return numeric: how many page sources were flushed
+     * @throws lucee.coverage.page when a file is under no mapping
+     */
+    numeric function recompile(required any path) {
+        variables.analysed = {}; // what was analysed from the earlier compilation
+        return isArray(arguments.path) ? recorder().recompile(arguments.path) : recorder().recompile(toString(arguments.path));
     }
 
     /**
