@@ -153,6 +153,21 @@ public final class BranchAnalysis {
                 return known;
             }
         }
+        // concurrent first calls: one parses, the others wait for its answer (two parses at once would only repeat the work, on the engine's own compiler)
+        synchronized (QUIRKS_RUN) {
+            synchronized (QUIRKS) {
+                Map<String, Object> known = key == null ? null : QUIRKS.get(key);
+                if (known != null) {
+                    return known;
+                }
+            }
+            return findAstQuirks(hint, key);
+        }
+    }
+
+    private static final Object QUIRKS_RUN = new Object();
+
+    private static Map<String, Object> findAstQuirks(Class<?> hint, ClassLoader key) {
         String parser = "none";
         Object tree = null;
         String error = null;

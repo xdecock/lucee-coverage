@@ -294,16 +294,24 @@ public final class Requests {
         /** Bumped when the part ends (possibly from another thread): the counters a log remembered for it are not to be used any more. */
         private volatile int epoch;
         private final boolean sink;
+        /** A scratch part ({@link Requests#scratch}): never folded into a capture, not counted as running, not in any list. */
+        private final boolean scratch;
 
         /** The thread of this part started a new capture while bound to it: see {@link #reset}. Written and read by that thread only. */
         private boolean abandoned;
 
         /** Whether this part is of a capture its thread has left: its log records into the new one, and the thread is in no request. */
         public boolean abandoned() {
-            return abandoned;
+            return abandoned && !scratch;
         }
 
         private Part(Request request, Holder holder, boolean sink) {
+            this(request, holder, sink, false);
+        }
+
+        private Part(Request request, Holder holder, boolean sink, boolean scratch) {
+            this.scratch = scratch;
+            this.folded = scratch; // nothing to fold
             this.request = request;
             this.state = request.state;
             this.holder = holder;
@@ -469,6 +477,10 @@ public final class Requests {
             return ended;
         }
 
+        public boolean isScratch() {
+            return scratch;
+        }
+
         /**
          * Adds this part's counters to the global ones of its capture, once, under the write lock (a global read that adds the running parts holds the
          * read lock, so it sees this part folded or running, not both). A part that goes on counting afterwards is only missed.
@@ -548,6 +560,21 @@ public final class Requests {
 
         /** Ends the part: global fold, merge into the report, caches dropped. Safe to call twice, and from another thread than the writer (a timeout). */
         void end() {
+            if (scratch) {
+                // no fold, no report, no RUNNING: the log releasing a scratch part that was not closed ends here too
+                synchronized (request) {
+                    if (ended) {
+                        return;
+                    }
+                    sites = new HashMap<>();
+                    droppedSites = new HashMap<>();
+                    epoch++;
+                    ended = true;
+                }
+                unbind();
+                closedScratch();
+                return;
+            }
             boolean last = false;
             synchronized (request) {
                 if (ended) {
@@ -922,6 +949,85 @@ public final class Requests {
         return new IllegalStateException("no execution log on this page context: Lucee released it");
     }
 
+    // ---- scratch requests: a probe of ours that must leave no trace ---------------------------------------------------------------
+
+    private static final AtomicInteger OPEN_SCRATCH = new AtomicInteger();
+
+    private static void closedScratch() {
+        if (OPEN_SCRATCH.decrementAndGet() <= 0) {
+            Recorder.scratch = false;
+        }
+    }
+
+    /** How many scratch requests are open (for the tests). */
+    static int scratchOpen() {
+        return OPEN_SCRATCH.get();
+    }
+
+    /**
+     * A request that is discarded: what the calling thread's log records from now on goes to a part of its own, recorded even when no capture is
+     * (the log is gated by {@link Recorder#scratch}, and by the part, not by {@link Recorder#active}), and is read back with {@link Scratch#view()}.
+     * It is nowhere else: not in the table of requests ({@link #ids()}, {@link #view(String)}), so no id of the user's can meet it; not folded
+     * into the capture's counters or jumps when it closes, nor by {@code stop()} ({@link #foldRunning}); not in the global reads that add the
+     * running requests ({@link #unfolded}); not counted by {@link #running()} nor by the open explicit requests ({@link #on} is untouched); not
+     * kept among the finished reports (no cap, no TTL). Other threads are untouched: they record into the capture as they did, or nothing.
+     * A thread this one starts (cfthread) is not part of it. Close it on the thread that opened it.
+     *
+     * @throws IllegalStateException when the page context has no execution log
+     */
+    public static Scratch scratch(Object pageContext) {
+        Holder holder = holderOf(pageContext);
+        if (holder == null) {
+            throw new IllegalStateException("no execution log on this page context: is the agent (or the bundle's log) active?");
+        }
+        synchronized (holder) { // as begin(): a task may be attaching this log, and a released one is given nothing
+            if (holder.isReleased()) {
+                throw released();
+            }
+            Request r = new Request("scratch", false);
+            Part p = new Part(r, holder, false, true);
+            r.live.add(p);
+            p.prev = holder.requestPart();
+            OPEN_SCRATCH.incrementAndGet();
+            Recorder.scratch = true;
+            holder.requestPart(p);
+            p.bind();
+            return new Scratch(r, p, holder);
+        }
+    }
+
+    /** An open scratch request: read it, then close it. */
+    public static final class Scratch implements AutoCloseable {
+        private final Request request;
+        private final Part part;
+        private final Holder holder;
+
+        private Scratch(Request request, Part part, Holder holder) {
+            this.request = request;
+            this.part = part;
+            this.holder = holder;
+        }
+
+        /** The counters it recorded, in the shapes of a request's view (still readable after {@link #close}). */
+        public View view() {
+            return new View(request);
+        }
+
+        @Override
+        public void close() {
+            synchronized (holder) {
+                if (holder.requestPart() == part) {
+                    holder.requestPart(unended(part.prev));
+                }
+            }
+            part.end();
+            Part back = unended(part.prev);
+            if (back != null && Thread.currentThread() == back.owner) {
+                CURRENT.set(back);
+            }
+        }
+    }
+
     /** Ends an explicit request: false when the id is unknown (never begun, released, expired). The report stays until {@link #release}. */
     public static boolean end(String id) {
         Request r = REQUESTS.get(id);
@@ -1251,6 +1357,8 @@ public final class Requests {
         ENDED.clear();
         RUNNING_PARTS.clear();
         OPEN_EXPLICIT.set(0);
+        OPEN_SCRATCH.set(0);
+        Recorder.scratch = false;
         RUNNING.set(0);
         auto = false;
         liveRead = false;

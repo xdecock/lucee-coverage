@@ -1,8 +1,10 @@
 #!/bin/bash
-# The "not-instrumented" rule for a page compiled before the agent (Lucee's class cache keeps it), on Lucee 7.1 by default: three runs on one class cache,
-# without the agent (it compiles the pages), with the agent, and with the agent started with pseudoconstructor=off. A component that has nothing but
-# statements outside its functions is not-instrumented for the first agent (it logs them, the cached class does not) and is nothing to report for the
-# second one (it never logs them); a component with nothing Lucee logs (an import, a static block, an empty function) is never reported.
+# The "not-instrumented" rule for a page compiled before the agent (Lucee's class cache keeps it), on Lucee 7.1 by default: four runs on one class cache,
+# without the agent (it compiles the pages), with the agent, with the agent started with pseudoconstructor=off, and with the agent again for the recompile
+# (the last one rewrites a cached class): a page whose only statements are in a static block is not-instrumented, then recompile() and a new class
+# initialisation give its static lines real hits. A component that has nothing but
+# statements outside its functions or in a static block is not-instrumented for the first agent (it logs them, the cached class does not) and is nothing to report for the
+# second one (it never logs them); a component with nothing Lucee logs (an import, an empty static block, an empty function) is never reported.
 # Usage: test/branches/preagent.sh [lucee tag ...]   (default 7.1; needs docker and the agent: gradle dist)
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -14,12 +16,17 @@ expected_on='pseudoConstructorLogged=true
 PseudoOnly: lines [] not measured: line 1 not-instrumented
 TagOnly: lines [] not measured: line 1 not-instrumented
 Func: lines [] not measured: line 1 not-instrumented
-Hollow: lines []'
+Hollow: lines []
+StaticOnly: lines [] not measured: line 1 not-instrumented'
 expected_off='pseudoConstructorLogged=false
 PseudoOnly: lines []
 TagOnly: lines []
 Func: lines [] not measured: line 1 not-instrumented
-Hollow: lines []'
+Hollow: lines []
+StaticOnly: lines []'
+expected_recompile='before recompile: lines [] not measured: line 1 not-instrumented
+recompiled=true
+after recompile: lines [4=1 5=1]'
 names=(); volumes=()
 trap 'for n in "${names[@]}"; do docker rm -f "$n" > /dev/null 2>&1; done; for v in "${volumes[@]}"; do docker volume rm "$v" > /dev/null 2>&1; done' EXIT
 failed=0
@@ -45,8 +52,11 @@ for tag in "${tags[@]}"; do
   [ "${first}" = compiled ] || { echo "FAIL: ${tag}: the pages were not compiled without the agent: ${first:0:200}"; failed=1; continue; }
   on=$(run "${tag}" "" "") || { failed=1; continue; }
   off=$(run "${tag}" "=pseudoconstructor=off" "") || { failed=1; continue; }
+  # last: it recompiles StaticOnly, so the class cache no longer holds the page compiled before the agent
+  rec=$(run "${tag}" "" "?phase=recompile") || { failed=1; continue; }
   diff <(printf '%s\n' "${on}") <(printf '%s\n' "${expected_on}") > "/tmp/preagent-diff.$$" || { echo "FAIL: ${tag}: with the agent (< actual, > expected)"; cat "/tmp/preagent-diff.$$"; failed=1; continue; }
   diff <(printf '%s\n' "${off}") <(printf '%s\n' "${expected_off}") > "/tmp/preagent-diff.$$" || { echo "FAIL: ${tag}: with pseudoconstructor=off (< actual, > expected)"; cat "/tmp/preagent-diff.$$"; failed=1; continue; }
+  diff <(printf '%s\n' "${rec}") <(printf '%s\n' "${expected_recompile}") > "/tmp/preagent-diff.$$" || { echo "FAIL: ${tag}: recompile of a page compiled before the agent (< actual, > expected)"; cat "/tmp/preagent-diff.$$"; failed=1; continue; }
   echo "${tag}: a page compiled before the agent is not-instrumented when it has a statement the agent logs, and only then"
 done
 rm -f "/tmp/preagent-diff.$$"

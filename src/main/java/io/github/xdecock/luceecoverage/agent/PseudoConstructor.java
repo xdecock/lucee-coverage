@@ -7,7 +7,7 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 /**
- * Makes Lucee log the statements of a component's pseudo-constructor.
+ * Makes Lucee log the statements of a component's pseudo-constructor and of its {@code static { }} blocks.
  * <p>
  * Lucee writes {@code exeLogStart}/{@code exeLogEnd} around a statement only when {@code ExpressionUtil.doLog(bc)} (and
  * {@code call_Log}, which writes the call) say so, and both ask that the name of the generated method contains "call":
@@ -15,7 +15,10 @@ import org.objectweb.asm.Opcodes;
  * emitted in {@code initComponent(PageContext, ComponentImpl, boolean)}, which has no "call" in its name, so they are never
  * logged. Here the test {@code indexOf(name, "call")} becomes {@code indexOf(name, "call") & (name.equals("initComponent") - 1)}:
  * {@code -1} (not found) stays {@code -1} for every other method, and becomes {@code 0} for {@code initComponent}, which then
- * passes the test. There is no jump in the added instructions, so the stack map frames of the class stay valid.
+ * passes the test. The body of a {@code static { }} block is the page method {@code staticConstructor(PageContext, ComponentImpl)}
+ * (no "call" in its name either, so never logged), and the same test lets it through: {@code (equals(initComponent) | equals(staticConstructor)) - 1}.
+ * Only these two exact names are added: the other methods without "call" (the default values of the arguments, {@code udfDefaultValue*}) stay as they are.
+ * There is no jump in the added instructions, so the stack map frames of the class stay valid.
  * <p>
  * The rewrite is all or nothing: {@code doLog} and {@code call_Log} must each hold exactly one
  * {@code ldc "call"} followed at once by a {@code StringUtil.indexOfIgnoreCase*(String, String)I} call. Anything else (a Lucee
@@ -29,6 +32,8 @@ final class PseudoConstructor {
     private static final String STRING_UTIL = "lucee/commons/lang/StringUtil";
     private static final String INDEX_DESC = "(Ljava/lang/String;Ljava/lang/String;)I";
     private static final String COMPONENT_INIT = "initComponent";
+    /** the method of the page that holds the body of a {@code static { }} block (PageImpl.writeOutStaticConstructor), run by ComponentImpl.init in the request */
+    private static final String STATIC_INIT = "staticConstructor";
 
     private PseudoConstructor() {
     }
@@ -99,10 +104,15 @@ final class PseudoConstructor {
                                 pending = false;
                                 counts[index]++;
                                 if (rewrite && mv != null) {
-                                    // stack: name -> (name.equals("initComponent") - 1), name, "call" -> indexOf & (that)
+                                    // stack: name -> ((name.equals("initComponent") | name.equals("staticConstructor")) - 1), name, "call" -> indexOf & (that)
                                     super.visitInsn(Opcodes.DUP);
                                     super.visitLdcInsn(COMPONENT_INIT);
                                     super.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/String", "equals", "(Ljava/lang/Object;)Z", false);
+                                    super.visitInsn(Opcodes.SWAP);
+                                    super.visitInsn(Opcodes.DUP_X1);
+                                    super.visitLdcInsn(STATIC_INIT);
+                                    super.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/String", "equals", "(Ljava/lang/Object;)Z", false);
+                                    super.visitInsn(Opcodes.IOR);
                                     super.visitInsn(Opcodes.ICONST_1);
                                     super.visitInsn(Opcodes.ISUB);
                                     super.visitInsn(Opcodes.SWAP);

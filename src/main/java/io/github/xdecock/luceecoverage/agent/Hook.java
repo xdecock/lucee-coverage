@@ -377,7 +377,7 @@ public final class Hook {
         public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
             switch (method.getName()) {
                 case "start":
-                    if (Recorder.active) {
+                    if (Recorder.active || Recorder.scratch) {
                         try {
                             hit(r.currentPageSource.invoke(pageContext), (Integer) args[0], (String) args[1]);
                         } catch (Throwable t) {

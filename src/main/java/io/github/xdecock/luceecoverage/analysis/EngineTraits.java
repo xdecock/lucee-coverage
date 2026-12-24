@@ -2,6 +2,7 @@ package io.github.xdecock.luceecoverage.analysis;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * What {@code capabilities().limits} and {@code capabilities().quirks} say about an engine, as a function of its version string and of
@@ -42,12 +43,21 @@ public final class EngineTraits {
         return found;
     }
 
+    /** The words of {@code quirks} with no probe: what the table of builds says (and every conditional word present). */
+    public static List<String> quirks(String luceeVersion) {
+        return quirks(luceeVersion, null);
+    }
+
     /**
-     * The words of {@code quirks}: what the engine does that explains a surprising figure without making one wrong. Sorted.
+     * The words of {@code quirks}: what the engine does that explains a surprising figure without making one wrong. Sorted. A word that the
+     * execution probe ({@code ExecQuirks}, the same word) answers is the probe's: "true" puts it in, "false" leaves it out, "unknown", a
+     * missing key or no probe keep what the table of builds says. Only {@code static-blocks-unlogged} is conditional so far: the others go
+     * through {@link #probed} the same way when they become so.
      *
      * @param luceeVersion {@code server.lucee.version}
+     * @param probe word -> "true" | "false" | "unknown" (what {@code ExecQuirks} answers; other keys are ignored), or null when no probe ran
      */
-    public static List<String> quirks(String luceeVersion) {
+    public static List<String> quirks(String luceeVersion, Map<String, ?> probe) {
         List<String> found = new ArrayList<>();
         if (parse(luceeVersion) == null) {
             return found;
@@ -59,8 +69,23 @@ public final class EngineTraits {
         if (before(luceeVersion, LOG_COMPILE_FIXED)) {
             found.add("log-compile-failure");
         }
-        found.add("static-blocks-unlogged");
+        // a static { } block is logged where the agent rewrites Lucee's ExpressionUtil, not with the bundle (no ASM) or pseudoconstructor=off: found by running it, not assumed
+        if (probed("static-blocks-unlogged", true, probe)) {
+            found.add("static-blocks-unlogged");
+        }
         return found;
+    }
+
+    /** What the probe says of the word ("true" / "false"), else the fallback (the answer of the table of builds, or the unconditional one). */
+    static boolean probed(String word, boolean fallback, Map<String, ?> probe) {
+        Object answer = probe == null ? null : probe.get(word);
+        if ("true".equals(answer)) {
+            return true;
+        }
+        if ("false".equals(answer)) {
+            return false;
+        }
+        return fallback;
     }
 
     /** Whether the version is readable and smaller than the cutoff. An unreadable version is not before anything. */

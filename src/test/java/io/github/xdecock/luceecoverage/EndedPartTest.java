@@ -40,4 +40,16 @@ class EndedPartTest {
         assertEquals(1, global(6));
     }
 
+    @Test
+    void anEndedPartHandedBackByAScratchCloseIsNotCountedInto() {
+        StatementLogTest.Log log = log();
+        Requests.begin("r", log.pc);
+        log.hit(5, "a");
+        Requests.Scratch scratch = Requests.scratch(log.pc);
+        Requests.end("r");
+        scratch.close();
+        log.hit(6, "b");
+        log.release();
+        assertEquals(1, global(6));
+    }
 }

@@ -34,8 +34,8 @@ public final class LoggedStatements {
 
     /**
      * Whether a component has, directly in its body, a statement the agent logs: anything but a function, whitespace between tags,
-     * an {@code import} and a {@code static { }} block (a block of its own in the body), which Lucee compiles elsewhere than in
-     * {@code initComponent} and which stay unlogged.
+     * and an {@code import}. A {@code static { }} block (a block of its own in the body) counts when it has a statement: the agent
+     * logs it too (see {@code PseudoConstructor}), once per initialisation of the class.
      */
     private static boolean hasPseudoConstructorStatement(Object component) {
         Object block = Ast.get(component, "body");
@@ -43,7 +43,13 @@ public final class LoggedStatements {
             : Ast.listOrEmpty(Ast.get(block, "body"));
         for (Object statement : statements) {
             String type = Ast.typeOf(statement);
-            if (type.equals("FunctionDeclaration") || type.equals("BlockStatement")) {
+            if (type.equals("FunctionDeclaration")) {
+                continue;
+            }
+            if (type.equals("BlockStatement")) {
+                if (hasContent(Ast.listOrEmpty(Ast.get(statement, "body")))) {
+                    return true;
+                }
                 continue;
             }
             if (Ast.isType(statement, "CFMLTag")) {

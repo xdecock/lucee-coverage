@@ -37,6 +37,13 @@ for (mode in [1, 2, 2]) {
     request.pseudoMode = mode;
     savecontent variable="ignored" { new extra.PseudoScript(); new extra.PseudoTag(); new extra.PseudoChild(); new extra.PseudoOnly(); } // a tag component writes its whitespace
 }
+// the statements of a static { } block: once per class, however many instances (3 of each; a child runs its own block and, the base being the same, not its parent's again), the static function as before
+for (i in [1, 2, 3]) {
+    ps = new extra.PseudoStatic(); ps.run(); extra.PseudoStatic::sf();
+}
+for (i in [1, 2]) {
+    pc = new extra.PseudoStaticChild(); pc.runChild();
+}
 // the property declarations (PseudoProp*): 2 instances of each, url.x is the dynamic default; the getters are called on the instances that have one
 url.x = "dyn";
 for (i in [1, 2]) {

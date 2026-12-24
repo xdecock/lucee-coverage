@@ -225,7 +225,7 @@ public final class Transformer implements ClassFileTransformer {
             why[0] = String.valueOf(t);
         }
         if (!pseudoConstructorFailed) {
-            System.err.println("lucee-coverage agent: the statements of a component outside its functions will not be logged: "
+            System.err.println("lucee-coverage agent: the statements of a component outside its functions and of its static blocks will not be logged: "
                 + PseudoConstructor.CLASS + " is not as expected (" + why[0] + "), left unchanged");
         }
         pseudoConstructorFailed = true;

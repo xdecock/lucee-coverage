@@ -186,12 +186,18 @@ class PseudoConstructorTest {
         byte[] original = shape(index);
         Class<?> before = define(original);
         assertFalse(logs(before, "doLog", "initComponent"), "Lucee does not log the pseudo-constructor");
+        assertFalse(logs(before, "doLog", "staticConstructor"), "nor the body of a static block");
         byte[] changed = transform(original);
         assertNotNull(changed);
         verifies(changed);
         Class<?> after = define(changed);
         for (String method : new String[] {"doLog", "call_Log"}) {
             assertTrue(logs(after, method, "initComponent"), method + ": the pseudo-constructor is logged");
+            assertTrue(logs(after, method, "staticConstructor"), method + ": the body of a static block is logged");
+            assertFalse(logs(after, method, "staticconstructor"), method + ": the name is compared exactly (case too)");
+            assertFalse(logs(after, method, "staticConstructorX"), method + ": and whole");
+            assertFalse(logs(after, method, "udfDefaultValue0"), method + ": the default values of the arguments are not added");
+            assertFalse(logs(after, method, "static"), method + ": nor a prefix");
             assertTrue(logs(after, method, "call"), method + ": a method called call keeps being logged");
             assertTrue(logs(after, method, "_call_Component_x"), method + ": and one that contains it");
             assertTrue(logs(after, method, "CALLX"), method + ": whatever the case");
@@ -219,6 +225,7 @@ class PseudoConstructorTest {
         assertNotNull(changed);
         verifies(changed);
         assertTrue(logs(define(changed), "call_Log", "initComponent"));
+        assertTrue(logs(define(changed), "call_Log", "staticConstructor"));
     }
 
     private void leftAlone(byte[] bytes, String reason) {
@@ -269,6 +276,12 @@ class PseudoConstructorTest {
         String err = stderrOf(() -> assertNull(transform(new byte[] {1, 2, 3})));
         assertTrue(err.contains("will not be logged"), err);
         assertFalse(Transformer.pseudoConstructorLogged());
+    }
+
+    @Test
+    void aSpecificMessageNamesTheStaticBlocksToo() {
+        String err = stderrOf(() -> assertNull(transform(util(LOG, "indexOfIgnoreCase", null, null))));
+        assertTrue(err.contains(UTIL) && err.contains("matching site"), "the agent says why: " + err);
     }
 
     @Test

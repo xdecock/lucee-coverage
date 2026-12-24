@@ -417,12 +417,16 @@ public final class Coverage {
      * @param pageClasses the compiled pages of the file, at least one
      */
     public static PageHits pageHitsOf(java.util.List<Class<?>> pageClasses, String path, int scriptShift) throws Exception {
-        return pageHitsOf(pageClasses, path, scriptShift, null);
+        return pageHitsOf(pageClasses, path, scriptShift, (String) null);
     }
 
     /** The same, from the counters of one request (same shapes, same keys), or the global ones when {@code requestId} is null or empty. */
     public static PageHits pageHitsOf(java.util.List<Class<?>> pageClasses, String path, int scriptShift, String requestId) throws Exception {
-        Requests.View view = requestId == null || requestId.isEmpty() ? null : Requests.view(requestId);
+        return pageHitsOf(pageClasses, path, scriptShift, requestId == null || requestId.isEmpty() ? null : Requests.view(requestId));
+    }
+
+    /** The same, from the counters of a view (a request's, a scratch request's), or the global ones when it is null. */
+    static PageHits pageHitsOf(java.util.List<Class<?>> pageClasses, String path, int scriptShift, Requests.View view) throws Exception {
         byte[] bytes = Files.readAllBytes(Paths.get(path));
         String source = new String(bytes, StandardCharsets.UTF_8);
         java.util.zip.CRC32 crc = new java.util.zip.CRC32();

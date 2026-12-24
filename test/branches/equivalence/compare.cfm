@@ -38,6 +38,15 @@ if (corpus == "traits") {
         n++;
         a = canon(ref.quirks(v)); b = canon(jt.quirks(v));
         if (a != b) { different++; writeOutput("DIFFERENT quirks " & v & " cfml=" & a & " java=" & b & chr(10)); }
+        // with the answer of the execution probe (ExecQuirks): the word is the probe's when it is true or false, the table's otherwise
+        for (answer in ["true", "false", "unknown", "garbage", "none"]) {
+            n++;
+            probe = answer == "none" ? {} : {"static-blocks-unlogged": answer, "do-statement-logged": "false", "default-arguments-unlogged": "true", "evidence": {"static-blocks-unlogged": "x"}, "lines": {"1": 1}};
+            jprobe = createObject("java", "java.util.HashMap");
+            for (k in probe) { if (isSimpleValue(probe[k])) { jprobe.put(k, probe[k]); } }
+            a = canon(ref.quirks(v, probe)); b = canon(jt.quirks(v, jprobe));
+            if (a != b) { different++; writeOutput("DIFFERENT quirks " & v & " probe=" & answer & " cfml=" & a & " java=" & b & chr(10)); }
+        }
     }
     writeOutput("SUMMARY corpus=traits files=" & arrayLen(versions) & " decisions=" & n & " notMeasured=0 different=" & different & chr(10));
     abort;

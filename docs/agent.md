@@ -80,7 +80,7 @@ counts.
   `StringUtil.indexOfIgnoreCase*(String, String)` call (`indexOfIgnoreCase` up to Lucee 6.2, `indexOfIgnoreCaseNoCheck` from 7.1; the two
   names are accepted at either site). Anything else (a site missing or twice, another needle, another descriptor, an instruction between the two,
   a class that does not parse) and the class is left exactly as Lucee compiled it, with one line on stderr
-  (`lucee-coverage agent: the statements of a component outside its functions will not be logged: ... left unchanged`). Rewriting one site
+  (`lucee-coverage agent: the statements of a component outside its functions and of its static blocks will not be logged: ... left unchanged`). Rewriting one site
   only is what made a first attempt fail on Lucee 6.2 (`Inconsistent stackmap frames`, every page a 500).
 - **`Coverage.pseudoConstructorLogged()`** (and `capabilities().pseudoConstructorLogged`) says whether the running agent does it: `false` for
   the bundle, for `pseudoconstructor=off` and for an engine whose class was left alone, `true` otherwise (before the first page is compiled, which
@@ -98,8 +98,8 @@ counts.
   cores, the same jar with and without `pseudoconstructor=off`, six rounds alternating the two, 24 repetitions of each, the first 8 left out): about 1.73 µs
   an instance against 1.33 µs, the logged one 1.36 times the time of the other (median of the rounds' ratios; rounds from 1.06 to 1.36, the machine was shared:
   read it as "about +0.4 µs for ten statements", the cost of a logged statement). Without a pseudo-constructor nothing changes.
-- **Still not logged:** `static { }` blocks (Lucee compiles them outside `initComponent`) and the default values of arguments (`function f(a = g())`:
-  the expression is evaluated outside any statement). They have no line in `lines()`.
+- **`static { }` blocks are logged by the same rewrite.** Lucee compiles the body of a block into the page method `staticConstructor(PageContext, ComponentImpl)`, which has no "call" in its name either; the test also lets that exact name through. The block runs in the request's page context, once per component class (not once per instance; a child runs its own block, not its parent's again), so a line of a block counts class initialisations, and the multi-line statement `X = {\n a: 1\n};` is the line where it starts. A block that ran before `Coverage.begin()` (the class was loaded earlier in the JVM) is a line with 0 hits: nothing replays it. The bundle has no ASM and `pseudoconstructor=off` leaves the class alone: there the block stays unlogged (`capabilities().quirks` says it, found by running a probe, see [limits and quirks](usage.md#limits-and-quirks)). `static function` bodies were always logged.
+- **Still not logged:** the default values of arguments (`function f(a = g())`: the expression is evaluated outside any statement). They have no line in `lines()`.
 - **The class cache.** A page compiled before the agent has no calls, and still has none: `getBranchesNotMeasured()` lists it as
   `not-instrumented` when it has a statement the agent logs, which since this change includes a component with nothing but statements outside
   its functions (with the bundle, or `pseudoconstructor=off`, it is still 0 of 0).

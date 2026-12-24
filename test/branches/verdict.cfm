@@ -68,7 +68,6 @@ function capabilities(required string caps, required string probe) {
     var want = deserializeJSON('{"apiVersion": 1, "branches": true, "expressions": false, "spans": true, "offsets": true, "analysis": "java", "pseudoConstructorLogged": true,
         "partialLines": true, "expressionsReason": "agent-not-started-with-expressions", "recorder": "ok"}');
     if (compareVersionBefore(c.lucee)) arrayAppend(quirks, "log-compile-failure");
-    arrayAppend(quirks, "static-blocks-unlogged");
     want["limits"] = limits;
     want["quirks"] = quirks;
     var bad = {};
@@ -135,7 +134,7 @@ function engine(required string page, required boolean wantBranches, required st
     // (and try-finally-return on every build here: they are all before Lucee 7.1.2.81; the quirks: the table of docs/usage.md)
     var limits = arguments.wantParser == "astFromPath" ? ["ternary-spans", "try-finally-return"] : ["try-finally-return"];
     expect(bad, "limits", c.limits ?: nullValue(), limits);
-    expect(bad, "quirks", c.quirks ?: nullValue(), ["default-arguments-unlogged", "do-statement-logged", "static-blocks-unlogged"]); // the probe saw the static block logged (the agent rewrites ExpressionUtil)
+    expect(bad, "quirks", c.quirks ?: nullValue(), ["default-arguments-unlogged", "do-statement-logged"]); // the probe saw the static block logged (the agent rewrites ExpressionUtil)
     var want = deserializeJSON('{"analysis": "java", "partialLines": true, "pseudoConstructorLogged": true, "expressions": false}');
     want["apiVersion"] = one[1];
     want["branches"] = deserializeJSON(arguments.wantBranches ? "true" : "false");

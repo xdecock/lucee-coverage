@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -93,5 +94,40 @@ class EngineTraitsTest {
             List<String> l = EngineTraits.limits(v, true, true);
             assertEquals(l.stream().sorted().collect(java.util.stream.Collectors.toList()), l, v);
         }
+    }
+
+    @Test
+    void theStaticWordFollowsTheProbeWhenItAnswers() {
+        String v = "7.1.2.195";
+        assertEquals(words("default-arguments-unlogged"), EngineTraits.quirks(v, Map.of("static-blocks-unlogged", "false")), "the static block is logged: no word");
+        assertEquals(words("default-arguments-unlogged static-blocks-unlogged"), EngineTraits.quirks(v, Map.of("static-blocks-unlogged", "true")));
+        // not known: what it always said
+        assertEquals(words("default-arguments-unlogged static-blocks-unlogged"), EngineTraits.quirks(v, Map.of("static-blocks-unlogged", "unknown")));
+        assertEquals(words("default-arguments-unlogged static-blocks-unlogged"), EngineTraits.quirks(v, Map.of()));
+        assertEquals(words("default-arguments-unlogged static-blocks-unlogged"), EngineTraits.quirks(v, null));
+        assertEquals(words("default-arguments-unlogged static-blocks-unlogged"), EngineTraits.quirks(v));
+        assertEquals(words("default-arguments-unlogged static-blocks-unlogged"), EngineTraits.quirks(v, Map.of("static-blocks-unlogged", "garbage")));
+    }
+
+    @Test
+    void theProbeAnswersOfTheOtherWordsChangeNothingYet() {
+        Map<String, String> all = Map.of("do-statement-logged", "true", "default-arguments-unlogged", "false", "try-finally-return", "true", "static-blocks-unlogged", "false");
+        assertEquals(words("default-arguments-unlogged"), EngineTraits.quirks("7.1.2.195", all));
+        assertEquals(words("default-arguments-unlogged do-statement-logged log-compile-failure"), EngineTraits.quirks("5.3.12.1", all));
+    }
+
+    @Test
+    void theProbeKeepsAllTheVersionBoundWordsAndAddsNothingToAnUnreadableVersion() {
+        assertEquals(words("default-arguments-unlogged do-statement-logged"), EngineTraits.quirks("7.1.2.80", Map.of("static-blocks-unlogged", "false")));
+        assertEquals(words(""), EngineTraits.quirks("unknown", Map.of("static-blocks-unlogged", "true")));
+    }
+
+    @Test
+    void probedIsTheReusableRule() {
+        assertTrue(EngineTraits.probed("w", false, Map.of("w", "true")));
+        assertFalse(EngineTraits.probed("w", true, Map.of("w", "false")));
+        assertTrue(EngineTraits.probed("w", true, Map.of("w", "unknown")));
+        assertFalse(EngineTraits.probed("w", false, null));
+        assertTrue(EngineTraits.probed("w", true, Map.of("other", "false")));
     }
 }

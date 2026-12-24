@@ -287,6 +287,12 @@ public final class Recorder {
     /** Off until a capture begins, so the log can stay configured without recording everything. */
     public static volatile boolean active = false;
 
+    /**
+     * True while a scratch request ({@link Requests#scratch}) is open: the logs let an event through to {@link StatementLog#hit}, which keeps
+     * only the one of a thread that has a scratch part (see there). Read after {@link #active} so a capture costs nothing more.
+     */
+    public static volatile boolean scratch = false;
+
     private Recorder() {
     }
 
