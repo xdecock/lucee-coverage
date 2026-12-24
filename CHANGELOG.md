@@ -4,6 +4,9 @@
 
 ### Added
 
+### Changed
+- **`bin/offsets-to-report.sh` works with sources under `/var/www`.** Its page is no longer mounted on the image's web root: a root of `/var/www` or under it made Docker refuse the mounts.
+
 ### Fixed
 - **A closure inside an expression over the 200-operator limit lost its `if`, `switch`, loop and `catch` decisions**, with nothing to say so: only the analysis of the expression itself leaves such an expression out now.
 - **A decision after a `try` on the same line took one of the jumps of the `try`**, and gave wrong figures: those are now matched where the
@@ -18,6 +21,7 @@
   statement held more (`try { return f() ?: "d"; } ...`) the two arms could be given the counts of another jump. Fixture `expressions/src/Elvis.cfc`.
 - **A page the agent could not probe was silent about its expressions**: a class that grows past the JVM method limit with the jump probes in it now lists its lines with an expression decision in `expressionUnmeasured`, with the reason `not-probed`.
 - **A very long `&&` / `||` / ternary / `?:` chain no longer overflows the stack of the analysis**: an expression that nests more than 200 logical operators is not measured and its statement is listed by `getBranchesNotMeasured()` as `expression-too-long` (with `=expressions`); its lines and the other statements are measured as before. The CFML analysis, which overflowed at about 160 operands on the default stack, no longer recurses over an expression.
+- **`Coverage` with `source = ""`** (the templates directly under `root`): every file was refused as "not a source of this project" (the path was compared with `root` and two slashes), nothing was measured by default and the pages were looked up under a cut path.
 - **An `&&` / `||` / `?:` in the condition of an `if` whose body is on the same line** (`if ( a && b ) { return x; }`) was withheld as `jump-count-mismatch`: the `return` is the innermost statement of the line, so it took the jumps of the condition. A line is now owned by the innermost statement that has jumps of its own on it (both implementations). Still withheld, safely: a body on that line that has jumps too (`if ( a && b ) { x = c ? 1 : 2; }`). Reported by a consumer; fixture `expressions/src/OneLine.cfc`.
 
 ### Added

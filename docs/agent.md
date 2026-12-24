@@ -132,7 +132,10 @@ What it costs and what it does not do:
   seen yet. A statement is only reported when its jumps are the ones the model expects, so the cost of a shape that is not known
   is that statement, not a wrong figure. On TestBox's own `system` folder, no statement is left out.
 - **`null`.** A `null` literal is a jump with full null support and a variable without: a statement matches in either case.
-- **Engines.** The jumps are the same on Lucee 5.3 to 8.0 (see `test/branches/expressions.sh`, 7.1 and 8.0), but the analysis needs the parser (7.0.0.296+).
+- **Engines.** The agent counts the jumps on Lucee 5.3 to 8.0, and `test/branches/expressions-engines.sh` has a 7.1 analyse what each
+  engine exported (`offsets.json` carries the `jumps` of a file when the agent counted them). On 7.1 and 8.0 the listing is exactly the expected
+  one. On 5.3 to 7.0 the compiled code has jumps the model does not know in some shapes (a `try` has one more, and 7.0's AST has no alternate for a ternary, see `limits`): 105 of the 128 decisions of the fixtures are measured, and the others are left out, never given another figure.
+  The analysis itself needs the parser of Lucee 7.0.0.296+. The agent itself cannot load its classes from a page on Lucee 7.0.0.395 to 7.0.2.97 (`recorder` is `blocked`): use 7.0.2.98+ or the bundle.
 - **Bundle mode** does not count them: it needs the agent.
 
 ## What was verified

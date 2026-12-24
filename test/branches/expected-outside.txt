@@ -1,0 +1,13 @@
+skipped: [{"file":"src/Calc.cfc","reason":"the path of the source in the export is outside the root"},{"file":"src/Edge.cfc","reason":"the path of the source in the export is outside the root"},{"file":"src/Mix.cfc","reason":"the path of the source in the export is outside the root"}]
+files: 6
+leaked: false
+relative and scheme: ["relative: the path of the source in the export is outside the root","scheme: the path of the source in the export is outside the root"]
+read: 0
+root /: files true
+root /: lines true
+root /: branches true, not measured 0
+root /: cobertura source <source>/</source>, export root /
+root /: rebuilt files true
+no source folder: files true
+no source folder: lines true
+no source folder: branches true, not measured 0

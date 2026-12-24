@@ -141,11 +141,57 @@ of the source).
  "files": {"src/Calc.cfc": {"path": "/path/to/project/src/Calc.cfc", "offsets": {"65": 1, "92": 1, "142": 0, "171": 0}}}}
 ```
 
+- Each file has a `crc32` of the source it was recorded from (a quick checksum, only there to tell that a file changed). The reports
+  built from an export (see below) leave out a file whose source no longer has that checksum, and say so.
 - Offsets count characters of the source file, in source order, and are those of the file itself: the script-component
   shift of Lucee 5 and 6.0/6.1 is already removed, so the same file gives the same offsets on every engine.
 - A statement that never ran is listed with `0`; a template no one ran is listed with every offset at `0`.
 - Files that came from TestBox's coverage query (`filesFromQuery`) have no offsets and are not in the file.
+- When the agent runs with `expressions`, a file also has `jumps`: the conditional jumps of its compiled page in code order (`line`, `opcode`, `fall`, `taken`), for the branches inside expressions.
 - It is off by default: the other reports do not change.
+
+### When the execution log is not yours to take
+
+Lucee has one execution log per instance, and this tool is one (the bundle sets it in the configuration, the agent replaces
+the factory the configuration returns, see [the agent](agent.md#how-it-works)). On a server where another tool needs the same hook
+(a debugger, an APM agent: check whether yours does), or that you cannot restart with a flag, record somewhere else and
+bring the data back. The offsets are what make that possible: they count characters of the source file, with the script-component
+shift of Lucee 5 and 6.0/6.1 already removed, so the same file gives the same offsets on every engine (`test/branches/engines.sh` records the
+fixtures on Lucee 5.3 to 8.0 and the analysis of the eight exports is identical).
+
+1. **Record on a throwaway Lucee** that runs the same sources: a container with the project mounted at the path the report should
+   show (the `path` of a file in `offsets.json` is where it is read again), with the bundle or the agent, and the tests or the
+   smoke run of the CI job. Any engine of the matrix will do, whatever the server you care about runs.
+2. **Write the offsets**: `report(outputDir, withOffsets = true)`. With the agent started with `expressions`, the file also carries
+   the `jumps` of the expressions (`test/branches/expressions-engines.sh` is the example, on the eight engines).
+3. **Write the reports where the parser is** (Lucee 7.0.0.296+, with the same sources at the `path` of the export):
+
+   ```sh
+   bin/offsets-to-report.sh offsets.json coverage/            # cobertura.xml, summary.txt, index.html (with branches)
+   bin/offsets-to-report.sh offsets.json coverage/ --no-branches
+   bin/offsets-to-report.sh offsets.json coverage/ --root /path/to/project   # when not run from the project folder
+   ```
+
+   The export is data from elsewhere, so it does not choose what is mounted: you do. `--root <dir>` is the folder of the sources (default: the current
+   directory); give the `root` of the export, to which the paths of the report are relative. That folder, and no other, is mounted. A source of the export
+   that is not under it (after symlinks) is left out and listed as `SKIPPED`. `/`, your home folder and the folders that hold it are refused, and so are
+   names with a control character or a `:`.
+
+   It starts a throwaway Lucee 7.1 in Docker (pinned by digest; `IMAGE=` for another one, laid out as the `lucee/lucee` images are) with no network, mounts that folder read-only at the same place,
+   and calls `Coverage.reportFromOffsets(exportPath, outputDir, withBranches)`, which you can call yourself on any Lucee: it needs no
+   recorder, only the export and the sources. A source whose canonical path is not under the `root` of the `Coverage` instance (a path elsewhere, `..` out of it, a link out) is not read and is listed in `skipped` ("outside the root"). The figures are those `report()` writes for a run (the test `test/branches/run.sh` checks that
+   they are identical), and the paths in the report are relative to the `root` of the export.
+
+What this gives, and what it does not:
+
+- The figures are those of **the run you recorded**, not of the traffic of the server that has the other tool. It is a way to measure
+  your tests, not production.
+- The sources must be byte for byte the ones of the recording (same checkout, same line endings and encoding), or the offsets
+  point at other statements. The export has a CRC-32 of each source: a file that does not match (or is not there) is left out of the
+  report, listed as `SKIPPED` in `summary.txt`, and `offsets-to-report.sh` exits with 2 after writing the rest. An export made before
+  this check has no checksum and is taken as it is.
+- With an engine before 7.1, the jumps of expressions are only partly usable: a statement that Lucee compiled with jumps this tool does not
+  know is left out (see [the agent](agent.md#branches-inside-expressions)), never counted wrongly.
 
 ## Branch coverage
 
