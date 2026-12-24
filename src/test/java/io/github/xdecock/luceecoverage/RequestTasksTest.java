@@ -137,6 +137,24 @@ class RequestTasksTest {
     }
 
     @Test
+    void endingARequestAgainOrUnderALaterOneLeavesTheProbesOnTheOneBeingWritten() {
+        Page page = new Page();
+        Requests.begin("outer", page);
+        Requests.begin("a", page);
+        Requests.begin("b", page);
+        Requests.end("a"); // b is open on top of it
+        assertEquals("b", Requests.currentId());
+        Requests.end("b");
+        assertEquals("outer", Requests.currentId());
+        Requests.begin("c", page);
+        Requests.end("a"); // a second time
+        assertEquals("c", Requests.currentId());
+        Requests.end("c");
+        assertEquals("outer", Requests.currentId());
+        Requests.released(page.log);
+    }
+
+    @Test
     void aReportExpiresThoughNoOtherRequestFinishes() throws Exception {
         System.setProperty("lucee.coverage.requestTtl", "1");
         try {

@@ -804,13 +804,17 @@ public final class Requests {
         Part root = r.root;
         if (root != null) {
             Holder h = root.holder;
-            if (h != null && h.requestPart() == root) {
+            // the log goes back to the part it had only when it was still writing to this request, and this thread's probes only when they were: a
+            // request ended already, or one with a later request open on top of it, leaves both where they are
+            boolean writing = h != null && h.requestPart() == root;
+            boolean bound = writing && CURRENT.get() == root;
+            if (writing) {
                 h.requestPart(unended(root.prev));
             }
             root.end();
             Part back = unended(root.prev);
-            if (back != null && Thread.currentThread() == back.owner) {
-                CURRENT.set(back); // the log goes on with the part it had: so do this thread's probes
+            if (bound && back != null && Thread.currentThread() == back.owner) {
+                CURRENT.set(back);
             }
         }
         return true;
