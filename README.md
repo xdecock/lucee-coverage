@@ -71,11 +71,12 @@ picks the latest patch; the versions in the last column are the ones the last fu
 | 6.1 | yes | yes | 6.1.2.47 |
 | 6.2 | yes | yes | 6.2.9.4 |
 | 7.1 | yes | yes | 7.1.2.195 |
+| 8.0 | not run (CI: lucee@8 added, TestBox skipped until a run shows it works) | not run | 8.0.0.310: the branch suites only (`run.sh`, `expressions.sh`, equivalence), same results as 7.1 |
 
 Lucee 5 and 6.0/6.1 differ from 6.2 in two ways the scripts and components already handle: the config lives in
 `lucee-server.xml` on Lucee 5 (`bin/install-bundle.sh` picks the format), and the offsets of script components (`.cfc`
 without tags) are 10 characters off (compensated in `Coverage.cfc`). See [docs/how-it-works.md](docs/how-it-works.md#engine-differences).
-Other versions are untested. Java 11 or later is required: the jars are compiled for it, and Java 8 cannot load them.
+The supported line is Lucee 7.1 and 8.0 (8.0.0.310 verified); 7.0 is partial as documented below and the branch analysis of an older engine is CFML only as documented in [usage](docs/usage.md). Other versions are untested. Java 11 or later is required: the jars are compiled for it, and Java 8 cannot load them.
 
 ## Limits
 

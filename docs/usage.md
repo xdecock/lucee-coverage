@@ -204,9 +204,10 @@ branch figures. Recording is the same at both, so the level only decides what `r
 coverage = new luceecoverage.Coverage(root = root, mapping = "/root", source = "src", level = "full");
 ```
 
-`full` analyses every source, which costs several times the line report. The parse itself is cheap (`lucee.runtime.util.AstUtil.astFromPath`, about 0.6 ms
-a file in a spike); the time is the CFML walk of the AST that finds the decisions (`Expressions.find()` alone took about 16 ms a file over 163 TestBox
-files). `begin()` starts a
+`full` analyses every source. The analysis is done in Java (`BranchAnalysis`, in the bundle and the agent) when the engine can parse from Java, which is
+the case of Lucee 7.0.0.296 and later: over TestBox's 163-file `system/` folder it took about 1 s where the CFML components (`Decisions.cfc`, `Expressions.cfc`, ...) took 7 s or more
+(see [java-analysis.md](java-analysis.md)); the answers are the same. `new Coverage(..., analysis = "cfml")` keeps the CFML components, `"java"` insists on the Java one
+(`lucee.coverage.analysis` when it is not available), the default `"auto"` picks Java when it can. `begin()` starts a
 thread that loads the pages and parses them while the tests run, and `report()` (or `analyzeBranches()`) waits for it and only counts the
 arms of each decision, which is quick: on TestBox's `system/` folder (90 files) the analysis after a 10 second run took 27 to 65 ms instead of
 3.8 s. A file the thread did not reach, or whose statements changed, is parsed at report time. Without time between `begin()` and
@@ -217,7 +218,7 @@ passes `withBranches` itself.
 `report(outputDir, withOffsets = false, withBranches = true)` adds branch figures: for every decision (`if`/`else if`/`else`,
 `switch`, loops, `catch`, script and tag forms) how many of its arms ran. It parses the sources, so it needs **Lucee
 7.0.0.296 or later** (`astFromPath()`); on an older engine it throws before the recording is stopped, so nothing is lost.
-`offsets.json` is the data to analyse elsewhere (`Decisions.cfc` and `Branches.cfc` on a Lucee 7.1+; there is no ready-made
+`offsets.json` is the data to analyse elsewhere (`Coverage.cfc`'s analysis on a Lucee 7.1+; there is no ready-made
 script for it yet, `test/branches/join.cfm` is the example).
 
 The ternaries, `&&`, `||` and `?:` inside expressions are added when the agent runs with the `expressions` argument (see
@@ -252,7 +253,7 @@ absolute path of a source under the root and source folder given to `init()`.
 
 | call | answer |
 |---|---|
-| `capabilities()` | `{apiVersion: 1, branches, expressions, spans, exactCounts, lucee, astFromPath, analysis, version, expressionsReason}`. `branches`: the engine can parse sources (`astFromPath`, Lucee 7.0.0.296+; known before a capture). `expressions`: the agent counts the jumps (`Coverage.countsJumps()`), so `and`, `or`, `ternary` and `elvis` decisions exist; a fact of the running JVM, not to be cached across runs. `spans`: the decisions carry spans. `exactCounts`: `false` while the jump counters are plain stores (the counts of expression arms may be low under concurrency, `hits > 0` is exact; a report can say "counts may be low"). `lucee`, `astFromPath`, `analysis`, `version` and `expressionsReason` are informational and optional: `version` is the build version of lucee-coverage, `expressionsReason` is `""` when `expressions` is true and otherwise `agent-not-started-with-expressions` (the agent runs without `=expressions`), `bundle-mode` (the bundle has no jump probes) or `no-agent`; and the engine's version string, whether the engine has `astFromPath` (what `branches` tests), and the implementation this instance runs (`"cfml"`). Before 7.0.0.296 only line coverage exists. |
+| `capabilities()` | `{apiVersion: 1, branches, expressions, spans, exactCounts, lucee, astFromPath, analysis, version, expressionsReason}`. `branches`: the engine can parse sources (`astFromPath`, Lucee 7.0.0.296+; known before a capture). `expressions`: the agent counts the jumps (`Coverage.countsJumps()`), so `and`, `or`, `ternary` and `elvis` decisions exist; a fact of the running JVM, not to be cached across runs. `spans`: the decisions carry spans. `exactCounts`: `false` while the jump counters are plain stores (the counts of expression arms may be low under concurrency, `hits > 0` is exact; a report can say "counts may be low"). `lucee`, `astFromPath`, `analysis`, `version` and `expressionsReason` are informational and optional: `version` is the build version of lucee-coverage, `expressionsReason` is `""` when `expressions` is true and otherwise `agent-not-started-with-expressions` (the agent runs without `=expressions`), `bundle-mode` (the bundle has no jump probes) or `no-agent`; and the engine's version string, whether the engine has `astFromPath` (what `branches` tests), and the implementation this instance runs (`"java"` or `"cfml"`, `auto` resolved when `Coverage.cfc` was created). Before 7.0.0.296 only line coverage exists. |
 | `lines(path)` | struct, line number (as a string) -> hits: exactly the executable lines, 0 when never run. A line with a decision but no statement of its own is a key too. Empty for a page that was not instrumented. Throws `lucee.coverage.page` when the page cannot be loaded. |
 | `branches(path)` | array of decisions, sorted by line then by where the first span starts (decisions of statements and of expressions interleaved). `[]`, never an error, when the file cannot be analysed, when the engine cannot parse, and when the source is not the one that was recorded (its CRC-32 differs: checked at each call). A file that never ran gives its decisions with 0 hits. |
 | `getBranchesNotMeasured(path)` | array of `{line, reason}`: what the analysis left out, so that an absent decision is not read as "no branch". |

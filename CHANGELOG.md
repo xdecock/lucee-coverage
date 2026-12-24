@@ -27,6 +27,10 @@
 
 ### Added
 - `capabilities()` also returns `lucee` (the engine's version), `astFromPath`, `version` (the build version of lucee-coverage), `expressionsReason` (`""`, `agent-not-started-with-expressions`, `engine-without-ast`, `bundle-mode` or `no-agent`) and `analysis` (`"java"` or `"cfml"`: the implementation this instance runs, `auto` resolved). Additive and informational: `apiVersion` stays 1.
+- Lucee 8.0 (8.0.0.310) is verified: `run.sh`, `expressions.sh` and the equivalence run pass unchanged and give the results of 7.1, and are in the matrix.
+- **The branch analysis in Java** (Lucee 7.0.0.296+): `BranchAnalysis` and its `analysis` package, in the bundle and in the agent, port `Decisions.cfc`, `Branches.cfc`, `Expressions.cfc`, `Spans.cfc`, `StringExpressions.cfc` and the not-instrumented rule, and
+  `Coverage.cfc` uses them by default (`new Coverage(..., analysis = "auto" | "java" | "cfml")`; the CFML components stay as the reference and the fallback for an engine that cannot parse from Java). Same answers (decisions, spans, counts, not-measured entries and reasons), about ten times faster:
+  TestBox's 163 `system/` files in about 1 s instead of 7 s or more; no thread of its own, nothing of the AST kept. `test/branches/equivalence/run.sh` compares both on 199 files and 3,617 decisions (no difference). See [docs/java-analysis.md](docs/java-analysis.md).
 - **Branches, one file at a time** (contract with TestBox's provider): `Coverage.cfc` gets `capabilities()`, `lines(path)`, `branches(path)` and `getBranchesNotMeasured(path)` ([docs/usage.md](docs/usage.md#asking-for-one-file)),
   the decisions carry complete, trimmed `spans` (the part of the source an operand, a ternary result or a side of `?:` is, computed from the source text because the parser's end is short for a member access, a call or a literal) and come sorted by line;
   `PageHits.isInstrumented()` and `Coverage.captureId()` are new. `analyzeBranches()` returns the decisions sorted too.

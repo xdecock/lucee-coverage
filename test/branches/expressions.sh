@@ -20,7 +20,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "${here}/../.." && pwd)
 agent="${repo}/build/libs/lucee-coverage-agent.jar"
 [ -f "${agent}" ] || { echo "ERROR: ${agent} not found: run gradle dist" >&2; exit 1; }
-images=("$@"); [ ${#images[@]} -gt 0 ] || images=(lucee/lucee:7.1)
+images=("$@"); [ ${#images[@]} -gt 0 ] || images=(lucee/lucee:7.1 lucee/lucee:8.0)
 names=(); trap 'for n in "${names[@]}"; do docker rm -f "$n" > /dev/null 2>&1; done' EXIT
 work=$(mktemp -d); trap 'for n in "${names[@]}"; do docker rm -f "$n" > /dev/null 2>&1; done; rm -rf "${work}"' EXIT
 failed=0; declare -A updated

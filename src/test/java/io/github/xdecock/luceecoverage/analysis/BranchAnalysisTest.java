@@ -1,0 +1,126 @@
+package io.github.xdecock.luceecoverage.analysis;
+
+import static io.github.xdecock.luceecoverage.analysis.Nodes.at;
+import static io.github.xdecock.luceecoverage.analysis.Nodes.block;
+import static io.github.xdecock.luceecoverage.analysis.Nodes.list;
+import static io.github.xdecock.luceecoverage.analysis.Nodes.node;
+import static io.github.xdecock.luceecoverage.analysis.Nodes.program;
+import static io.github.xdecock.luceecoverage.analysis.Nodes.statement;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+
+import io.github.xdecock.luceecoverage.BranchAnalysis;
+
+class BranchAnalysisTest {
+
+    private static Map<String, Object> ifAt(int line, int offset, Object consequentStatement) {
+        return at(node("IfStatement", "test", node("Identifier", "name", "a"), "consequent", block(consequentStatement)), line, offset);
+    }
+
+    @Test
+    void convertCopiesAStructWithoutItsNullsAndKeepsTheOrder() {
+        Map<Object, Object> source = new LinkedHashMap<>();
+        source.put("type", "X");
+        source.put("gone", null);
+        source.put("n", Integer.valueOf(3));
+        List<Object> items = new ArrayList<>();
+        items.add(new HashMap<>(java.util.Collections.singletonMap("k", "v")));
+        source.put("list", items);
+        @SuppressWarnings("unchecked") Map<String, Object> copy = (Map<String, Object>) Ast.convert(source);
+        assertEquals(java.util.Arrays.asList("type", "n", "list"), new ArrayList<>(copy.keySet()));
+        assertTrue(copy.get("list") instanceof ArrayList);
+    }
+
+    @Test
+    void theBranchesOfAFileAreCountedSortedAndTheLinesOfTheElseIfAreCandidates() {
+        Map<String, Object> elseIf = node("IfStatement", "test", at(node("Identifier", "name", "b"), 4, 40), "consequent", block(statement(5, 50)));
+        Map<String, Object> top = at(node("IfStatement", "test", node("Identifier", "name", "a"), "consequent", block(statement(2, 20)), "alternate", elseIf), 1, 10);
+        Map<String, Object> ast = program(top);
+        Map<String, Long> offsets = new LinkedHashMap<>();
+        offsets.put("10", 6L);
+        offsets.put("20", 4L);
+        offsets.put("50", 1L);
+        BranchAnalysis.Prepared prepared = BranchAnalysis.prepare(ast, "unused", null, offsets, false);
+        Map<String, Object> result = BranchAnalysis.count(prepared, offsets, null, false);
+        List<?> branches = (List<?>) result.get("branches");
+        assertEquals(2, branches.size());
+        assertEquals(1, ((Map<?, ?>) branches.get(0)).get("line"));
+        assertEquals(4, ((Map<?, ?>) branches.get(1)).get("line"));
+        assertEquals(4L, result.get("branchCovered") instanceof Long ? ((Long) result.get("branchCovered")) + 0 : -1L, "all but the else of the else if ran: 2 + 1 + 1");
+        assertEquals(4L, result.get("branchTotal"));
+        List<?> candidates = (List<?>) result.get("lineCandidates");
+        assertEquals(2, candidates.size());
+        assertFalse(result.containsKey("expressionUnmeasured"), "no jumps: no expression analysis");
+    }
+
+    @Test
+    void aFileThatCannotBeWalkedGivesTheReasonAndNothingElse() {
+        // an if with neither a position nor a test: the walk fails
+        Map<String, Object> broken = node("IfStatement", "consequent", block());
+        BranchAnalysis.Prepared prepared = BranchAnalysis.prepare(program(broken), "unused", null, new HashMap<>(), false);
+        assertTrue(prepared.error() != null);
+        Map<String, Object> result = BranchAnalysis.count(prepared, new HashMap<>(), null, false);
+        assertEquals(1, result.size());
+        assertTrue(result.containsKey("error"));
+    }
+
+    @Test
+    void aStringExpressionIsListedAsNotMeasuredWhenTheAgentCountsJumps() {
+        Map<String, Object> condition = node("Attribute", "name", "condition", "value", at(node("StringLiteral", "value", "a and b"), 3, 7));
+        Map<String, Object> loop = at(node("CFMLTag", "isBuiltIn", Boolean.TRUE, "name", "loop", "attributes", list(condition), "body", block()), 3, 1);
+        Map<String, Object> ast = program(loop);
+        BranchAnalysis.Prepared prepared = BranchAnalysis.prepare(ast, "unused", "<cfloop condition=\"a and b\"></cfloop>\n", new HashMap<>(), true);
+        Map<String, Object> result = BranchAnalysis.count(prepared, new HashMap<>(), null, true);
+        List<?> unmeasured = (List<?>) result.get("expressionUnmeasured");
+        assertEquals(1, unmeasured.size());
+        assertEquals("string-expression", ((Map<?, ?>) unmeasured.get(0)).get("reason"));
+        assertEquals(3, ((Map<?, ?>) unmeasured.get(0)).get("line"));
+        assertEquals(1, result.get("expressionLinesNotMeasured"));
+        assertEquals(java.util.Collections.singletonList(3), StringExpressions.lines(ast));
+    }
+
+    @Test
+    void aStringExpressionWithoutAPositionIsListedOnTheLineOfItsTag() {
+        Map<String, Object> condition = node("Attribute", "name", "condition", "value", node("StringLiteral", "value", "a and b"));
+        Map<String, Object> loop = at(node("CFMLTag", "isBuiltIn", Boolean.TRUE, "name", "loop", "attributes", list(condition), "body", block()), 5, 1);
+        assertEquals(java.util.Collections.singletonList(5), StringExpressions.lines(program(loop)));
+    }
+
+    @Test
+    void aStringExpressionWithoutALogicalOperatorIsNotListed() {
+        assertFalse(StringExpressions.branches("a eq b"));
+        assertFalse(StringExpressions.branches("x ?.y"));
+        assertFalse(StringExpressions.branches("'a and b'"));
+        assertTrue(StringExpressions.branches("a OR b"));
+        assertTrue(StringExpressions.branches("a ? 1 : 2"));
+        assertTrue(StringExpressions.branches("a && b"));
+    }
+
+    @Test
+    void aPageHasLoggedStatementsWhenAFunctionHasOneOrATemplateHasContent() {
+        Map<String, Object> function = node("FunctionDeclaration", "body", block(statement(2, 20)));
+        Map<String, Object> component = node("CFMLTag", "name", "component", "isBuiltIn", Boolean.TRUE, "body", block(function));
+        assertTrue(LoggedStatements.has(program(component)));
+        Map<String, Object> emptyFunction = node("FunctionDeclaration", "body", block());
+        Map<String, Object> hollow = node("CFMLTag", "name", "component", "isBuiltIn", Boolean.TRUE, "body", block(emptyFunction));
+        assertFalse(LoggedStatements.has(program(hollow)));
+        Map<String, Object> blank = node("ExpressionStatement", "expression", node("StringLiteral", "value", " \n "));
+        Map<String, Object> text = node("ExpressionStatement", "expression", node("StringLiteral", "value", "hello"));
+        assertFalse(LoggedStatements.has(program(blank)));
+        assertTrue(LoggedStatements.has(program(blank, text)));
+    }
+
+    @Test
+    void theEngineCannotBeAskedWithoutLucee() {
+        assertFalse(BranchAnalysis.available(String.class), "no lucee.runtime.util.AstUtil on the class path of the tests");
+    }
+}
