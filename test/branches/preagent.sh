@@ -11,6 +11,7 @@
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "${here}/../.." && pwd)
+. "${repo}/test/lib/images.sh"
 agent="${repo}/build/libs/lucee-coverage-agent.jar"
 [ -f "${agent}" ] || { echo "ERROR: ${agent} not found: run gradle dist" >&2; exit 1; }
 tags=("$@"); [ ${#tags[@]} -gt 0 ] || tags=(7.1)
@@ -30,7 +31,8 @@ expected_recompile='before recompile: lines [] not measured: line 1 not-instrume
 recompiled=true
 after recompile: lines [4=1 5=1]'
 names=(); volumes=()
-trap 'for n in "${names[@]}"; do docker rm -f "$n" > /dev/null 2>&1; done; for v in "${volumes[@]}"; do docker volume rm "$v" > /dev/null 2>&1; done' EXIT
+difffile=$(mktemp)
+trap 'rm -f "${difffile}"; for n in "${names[@]}"; do docker rm -f "$n" > /dev/null 2>&1; done; for v in "${volumes[@]}"; do docker volume rm "$v" > /dev/null 2>&1; done' EXIT
 failed=0
 run() { # run <tag> <agent options or "none"> <query> <wipe|keep: the compiled pages before this run> -> the page
   local name="${NAME_PREFIX:-lucee-coverage-preagent}-$$-${#names[@]}" port opts out
@@ -41,7 +43,7 @@ run() { # run <tag> <agent options or "none"> <query> <wipe|keep: the compiled p
   else
   names+=("${name}"); port=$(shuf -i 20000-29999 -n 1)
   docker run -d --name "${name}" -p "127.0.0.1:${port}:8888" -e LUCEE_JAVA_OPTS="${opts}" -v "${volume}:/opt/lucee/server/lucee-server/context/cfclasses" \
-    -v "$(dirname "${agent}"):/agent:ro" -v "${repo}/cfml:/cfml:ro" -v "${here}/preagent:/var/www:ro" "lucee/lucee:$1" > /dev/null
+    -v "$(dirname "${agent}"):/agent:ro" -v "${repo}/cfml:/cfml:ro" -v "${here}/preagent:/var/www:ro" "$(lucee_image "lucee/lucee:$1")" > /dev/null
   for _ in $(seq 60); do curl -s -o /dev/null -m 5 "http://127.0.0.1:${port}/" && break; sleep 2; done
   out=$(curl -s -m 120 "http://127.0.0.1:${port}/run.cfm$3")
   docker rm -f "${name}" > /dev/null
@@ -62,10 +64,9 @@ for tag in "${tags[@]}"; do
   # the runs with the plain agent are consecutive (on, then recompile): a shared server then keeps one JVM for both; neither changes the class cache, except the last
   # last: it recompiles StaticOnly, so the class cache no longer holds the page compiled before the agent
   rec=$(run "${tag}" "" "?phase=recompile" keep) || { failed=1; continue; }
-  diff <(printf '%s\n' "${on}") <(printf '%s\n' "${expected_on}") > "/tmp/preagent-diff.$$" || { echo "FAIL: ${tag}: with the agent (< actual, > expected)"; cat "/tmp/preagent-diff.$$"; failed=1; continue; }
-  diff <(printf '%s\n' "${off}") <(printf '%s\n' "${expected_off}") > "/tmp/preagent-diff.$$" || { echo "FAIL: ${tag}: with pseudoconstructor=off (< actual, > expected)"; cat "/tmp/preagent-diff.$$"; failed=1; continue; }
-  diff <(printf '%s\n' "${rec}") <(printf '%s\n' "${expected_recompile}") > "/tmp/preagent-diff.$$" || { echo "FAIL: ${tag}: recompile of a page compiled before the agent (< actual, > expected)"; cat "/tmp/preagent-diff.$$"; failed=1; continue; }
+  diff <(printf '%s\n' "${on}") <(printf '%s\n' "${expected_on}") > "${difffile}" || { echo "FAIL: ${tag}: with the agent (< actual, > expected)"; cat "${difffile}"; failed=1; continue; }
+  diff <(printf '%s\n' "${off}") <(printf '%s\n' "${expected_off}") > "${difffile}" || { echo "FAIL: ${tag}: with pseudoconstructor=off (< actual, > expected)"; cat "${difffile}"; failed=1; continue; }
+  diff <(printf '%s\n' "${rec}") <(printf '%s\n' "${expected_recompile}") > "${difffile}" || { echo "FAIL: ${tag}: recompile of a page compiled before the agent (< actual, > expected)"; cat "${difffile}"; failed=1; continue; }
   echo "${tag}: a page compiled before the agent is not-instrumented when it has a statement the agent logs, and only then"
 done
-rm -f "/tmp/preagent-diff.$$"
 exit "${failed}"

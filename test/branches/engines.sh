@@ -8,6 +8,7 @@
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "${here}/../.." && pwd)
+. "${repo}/test/lib/images.sh"
 jar="${repo}/build/libs/lucee-coverage.jar"
 [ -f "${jar}" ] || { echo "ERROR: ${jar} not found: run gradle dist" >&2; exit 1; }
 tags=("$@")
@@ -53,7 +54,7 @@ for tag in "${tags[@]}"; do
   printf '%-6s ' "${tag}"
   if [ -n "${SHARED_URL:-}" ]; then base="${SHARED_URL}"; else
   name="${NAME_PREFIX:-branches}-${tag//[^0-9a-z]/-}-$$"; names+=("${name}") # not inside start(): it runs in a subshell
-  port=$(start "${name}" "lucee/lucee:${tag}") && wait_for "${port}" || { echo "FAIL: did not start"; failed=1; continue; }
+  port=$(start "${name}" "$(lucee_image "lucee/lucee:${tag}")") && wait_for "${port}" || { echo "FAIL: did not start"; failed=1; continue; }
   install_bundle "${name}" && docker restart "${name}" > /dev/null && wait_for "${port}" || { echo "FAIL: could not install the bundle"; failed=1; continue; }
   base="http://127.0.0.1:${port}/"
   fi
@@ -70,7 +71,7 @@ done
 echo "--- analysing the exports on Lucee 7.1"
 if [ -n "${analyse}" ]; then abase="${SHARED_URL}"; else
 name="${NAME_PREFIX:-branches}-analyser-$$"; names+=("${name}")
-port=$(start "${name}" lucee/lucee:7.1 -v "${work}:/exports:ro") && wait_for "${port}" || { echo "FAIL: the analyser did not start"; exit 1; }
+port=$(start "${name}" "$(lucee_image 7.1)" -v "${work}:/exports:ro") && wait_for "${port}" || { echo "FAIL: the analyser did not start"; exit 1; }
 abase="http://127.0.0.1:${port}/"
 fi
 for tag in "${tags[@]}"; do

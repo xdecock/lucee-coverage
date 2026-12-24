@@ -10,6 +10,12 @@ java -javaagent:/path/to/lucee-coverage-agent.jar ...        # CommandBox: jvmAr
 No bundle to install, no `.CFConfig.json` or `lucee-server.xml` to edit, no start / stop / install / start dance, no `jq`.
 `Coverage.cfc` and `TestBoxCoverageGenerator.cfc` are used exactly as with the bundle. Use one or the other, not both.
 
+## Development and CI only
+
+The agent and the bundle are for development and CI, not for a production server. The agent replaces any execution log configured for the JVM (Lucee's own `ExecutionLog` setting is ignored while it runs), adds its packages
+(`io.github.xdecock.luceecoverage`, and with `=expressions` also `.agent`) to the OSGi boot delegation, so that any bundle running on that JVM can call the coverage classes, and instruments every page that is compiled (narrow that with
+[`include` and `exclude`](#only-instrument-your-own-code)). The bundle is the server's execution log and records every statement of every request. Do not enable either on a production server.
+
 ## How it works
 
 Lucee compiles an `exeLogStart` call before every statement only when `Config.getExecutionLogEnabled()` is true, and

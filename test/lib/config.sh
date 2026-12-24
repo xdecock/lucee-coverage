@@ -1,3 +1,4 @@
+. "$(dirname "${BASH_SOURCE[0]}")/images.sh"   # lucee_image: the image is pinned here too, whatever the caller passes
 # Sourced by the suites that run the bundle (no -javaagent) in a Docker image: prepares the execution log configuration the way the image reads it.
 #   bundle_args IMAGE JAR CONFIG_FILE   fills the array BUNDLE_ARGS with the `docker run` arguments that mount the jar and the configuration; CONFIG_FILE is a
 #                                       scratch file the caller owns (and removes): it receives the modified COPY of the image's configuration.
@@ -9,7 +10,7 @@ bundle_args() {
   local image="$1" jar="$2" config="$3" repo tmp ctx=/opt/lucee/server/lucee-server/context cname
   repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
   tmp=$(mktemp); cname="${NAME_PREFIX:-lucee-coverage}-cfg-$$-${RANDOM}"
-  docker create --name "${cname}" "${image}" > /dev/null
+  docker create --name "${cname}" "$(lucee_image "${image}")" > /dev/null
   if docker cp "${cname}:${ctx}/.CFConfig.json" "${tmp}" 2> /dev/null; then
     command -v jq > /dev/null || { docker rm -f "${cname}" > /dev/null; rm -f "${tmp}"; echo "ERROR: jq not found (needed to merge lucee-config.json into the image's config)" >&2; return 1; }
     jq -s '.[0] * .[1]' "${tmp}" "${repo}/lucee-config.json" > "${config}"

@@ -11,13 +11,15 @@
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "${here}/../.." && pwd)
+. "${repo}/test/lib/images.sh"
 agent="${repo}/build/libs/lucee-coverage-agent.jar"
 [ -f "${agent}" ] || { echo "ERROR: ${agent} not found: run gradle dist" >&2; exit 1; }
 tags=("$@"); [ ${#tags[@]} -gt 0 ] || tags=(5.3 5.4 6.0 6.1 6.2 7.0 7.1 8.0)
-names=(); trap 'for n in "${names[@]}"; do docker rm -f "$n" > /dev/null 2>&1; done' EXIT
+difffile=$(mktemp)
+names=(); trap 'for n in "${names[@]}"; do docker rm -f "$n" > /dev/null 2>&1; done; rm -f "${difffile}"' EXIT
 failed=0; first=1
 for tag in "${tags[@]}"; do
-  image="lucee/lucee:${tag}"; case "${tag}" in *[:/]*) image="${tag}"; tag="${tag##*[:/]}";; esac
+  image="lucee/lucee:${tag}"; case "${tag}" in *[:/]*) image="${tag}";; esac; tag=$(lucee_tag "${tag}"); image=$(lucee_image "${image}")
   for scenario in real walk; do
     # the JVM of a scenario is its own: what one records does not reach the other
     if [ -n "${SHARED_URL:-}" ]; then base="${SHARED_URL}"; else
@@ -33,12 +35,11 @@ for tag in "${tags[@]}"; do
       echo "FAIL: ${tag} ${scenario}: the page failed: $(sed -n '/>Message</,/<\/td>/p' <<< "${actual}" | sed 's/<[^>]*>//g' | tr -s ' \t\n' ' ' | cut -c1-300)${actual:0:100}"; failed=1; continue
     fi
     if [ "${first}" = 1 ] && [ "${UPDATE:-}" = 1 ]; then printf '%s\n' "${actual}" > "${expected}"; echo "defaults: ${expected#${here}/} rewritten from ${tag}"; fi
-    if diff <(printf '%s\n' "${actual}") "${expected}" > "/tmp/defaults-diff.$$"; then
+    if diff <(printf '%s\n' "${actual}") "${expected}" > "${difffile}"; then
       echo "${tag}: defaults=all ${scenario}: the lines and the quirk are the expected ones"
     else
-      echo "FAIL: ${tag}: defaults=all ${scenario}: differs from ${expected#${here}/} (< actual, > expected)"; head -30 "/tmp/defaults-diff.$$"; failed=1
+      echo "FAIL: ${tag}: defaults=all ${scenario}: differs from ${expected#${here}/} (< actual, > expected)"; head -30 "${difffile}"; failed=1
     fi
-    rm -f "/tmp/defaults-diff.$$"
   done
   first=0
 done

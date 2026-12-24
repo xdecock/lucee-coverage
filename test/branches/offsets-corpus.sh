@@ -43,7 +43,7 @@ for tag in "${tags[@]}"; do
   mounts=(); i=0
   for c in "${corpora[@]}"; do IFS='|' read -r label root src <<< "${c}"; mounts+=(-v "${root}:/corpus/${i}:ro"); i=$((i + 1)); done
   docker run -d --cpus "${SHARED_CPUS:-2}" --name "${name}" -p "127.0.0.1:${port}:8888" -e LUCEE_JAVA_OPTS="-Xmx1500m -javaagent:/agent/lucee-coverage-agent.jar${agentArg}" \
-    -v "$(dirname "${agent}"):/agent:ro" -v "${repo}/cfml:/cfml:ro" -v "${here}/offsets-corpus:/var/www:ro" -v "${here}:/checks:ro" "${mounts[@]}" "lucee/lucee:${tag}" > /dev/null
+    -v "$(dirname "${agent}"):/agent:ro" -v "${repo}/cfml:/cfml:ro" -v "${here}/offsets-corpus:/var/www:ro" -v "${here}:/checks:ro" "${mounts[@]}" "$(lucee_image "lucee/lucee:${tag}")" > /dev/null
   for _ in $(seq 90); do curl -s -o /dev/null -m 5 "http://127.0.0.1:${port}/" && break; sleep 2; done
   base="http://127.0.0.1:${port}/"
   fi

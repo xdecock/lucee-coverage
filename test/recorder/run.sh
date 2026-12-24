@@ -6,6 +6,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "${here}/../.." && pwd)
 image="${1:-lucee/lucee:7.1}"
+. "${repo}/test/lib/images.sh"; image=$(lucee_image "${image}")   # the pinned image (test/lib/images.sh); a full reference passes through
 jar="${repo}/build/libs/lucee-coverage.jar"
 [ -f "${jar}" ] || { echo "ERROR: ${jar} not found: run gradle dist" >&2; exit 1; }
 name="${NAME_PREFIX:-lucee-coverage-recorder}-$$"

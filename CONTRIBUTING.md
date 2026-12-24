@@ -4,13 +4,19 @@
 
 ```sh
 docker run --rm --user $(id -u):$(id -g) -e GRADLE_USER_HOME=/tmp/gradle -v "$PWD":/w -w /w \
-  gradle:7.6.4-jdk11 gradle --no-daemon dist -Pversion=0.0.0-local
+  gradle:7.6.4-jdk11@sha256:06c99a26fc18becd96b848324f21729e30a77dc1c4ac719edd2747c78a951347 gradle --no-daemon dist -Pversion=0.0.0-local
 ```
 
 gives `build/distributions/lucee-coverage-0.0.0-local.zip` (and the bundle and the agent in `build/libs/`). Java 11, no dependency to
 install: ASM is downloaded and embedded, Lucee is `compileOnly`.
 
 The CommandBox module zip (`commandbox/` + the agent + `cfml/`) is `gradle commandboxModule`, tested by `test/commandbox/run.sh <zip>`: see [docs/commandbox.md](docs/commandbox.md).
+
+## Pinned test images and downloads
+
+The Lucee images the tests run are pinned by digest in `test/lib/images.sh` (scripts accept `7.1` or `lucee/lucee:7.1` and map it through the pin; any other reference passes through unchanged).
+`test/lib/images/Dockerfile` repeats the pins so that Dependabot proposes the bumps; copy the new digest into `images.sh` too (`test/lib/check-images.sh`, run by CI, fails when they differ).
+The Lucee jars of `test/branches/engines-70x.sh` are pinned by SHA-256 in that script, and the TestBox that `test/integration.sh` installs by the SHA-256 of its installed file tree.
 
 ## Unit tests
 

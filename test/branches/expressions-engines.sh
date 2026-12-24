@@ -10,6 +10,7 @@
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "${here}/../.." && pwd)
+. "${repo}/test/lib/images.sh"
 agent="${repo}/build/libs/lucee-coverage-agent.jar"
 [ -f "${agent}" ] || { echo "ERROR: ${agent} not found: run gradle dist" >&2; exit 1; }
 tags=("$@")
@@ -26,7 +27,7 @@ wait_for() { for _ in $(seq 90); do curl -s -o /dev/null -m 5 "http://127.0.0.1:
 start() { # start <name> <image> <extra docker args...>: prints the port
   local name=$1 image=$2; shift 2
   local port; port=$(shuf -i 20000-29999 -n 1)
-  docker run -d --name "${name}" -p "${port}:8888" -v "${repo}/cfml:/cfml:ro" -v "${here}/expressions:/var/www:ro" -v "${here}:/checks:ro" "$@" "${image}" > /dev/null && echo "${port}"
+  docker run -d --name "${name}" -p "127.0.0.1:${port}:8888" -v "${repo}/cfml:/cfml:ro" -v "${here}/expressions:/var/www:ro" -v "${here}:/checks:ro" "$@" "${image}" > /dev/null && echo "${port}"
 }
 
 failed=0
@@ -36,7 +37,7 @@ for tag in "${tags[@]}"; do
   printf '%-6s ' "${tag}"
   if [ -n "${SHARED_URL:-}" ]; then base="${SHARED_URL}"; else
   name="expressions-${tag//[^0-9a-z]/-}-$$"; names+=("${name}")
-  port=$(start "${name}" "lucee/lucee:${tag}" -e LUCEE_JAVA_OPTS="-Xmx512m -javaagent:/agent/lucee-coverage-agent.jar=expressions" -v "$(dirname "${agent}"):/agent:ro") && wait_for "${port}" \
+  port=$(start "${name}" "$(lucee_image "lucee/lucee:${tag}")" -e LUCEE_JAVA_OPTS="-Xmx512m -javaagent:/agent/lucee-coverage-agent.jar=expressions" -v "$(dirname "${agent}"):/agent:ro") && wait_for "${port}" \
     || { echo "FAIL: did not start"; failed=1; continue; }
   base="http://127.0.0.1:${port}/"
   fi
@@ -54,7 +55,7 @@ done
 echo "--- analysing the exports on Lucee 7.1"
 if [ -n "${analyse}" ]; then abase="${SHARED_URL}"; else
 name="expressions-analyser-$$"; names+=("${name}")
-port=$(start "${name}" lucee/lucee:7.1 -e LUCEE_JAVA_OPTS="-Xmx512m -javaagent:/agent/lucee-coverage-agent.jar=expressions" -v "$(dirname "${agent}"):/agent:ro" -v "${work}:/exports:ro") && wait_for "${port}" || { echo "FAIL: the analyser did not start"; exit 1; }
+port=$(start "${name}" "$(lucee_image 7.1)" -e LUCEE_JAVA_OPTS="-Xmx512m -javaagent:/agent/lucee-coverage-agent.jar=expressions" -v "$(dirname "${agent}"):/agent:ro" -v "${work}:/exports:ro") && wait_for "${port}" || { echo "FAIL: the analyser did not start"; exit 1; }
 abase="http://127.0.0.1:${port}/"
 fi
 for tag in "${tags[@]}"; do
