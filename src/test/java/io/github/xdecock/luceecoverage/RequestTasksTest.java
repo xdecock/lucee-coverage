@@ -106,6 +106,52 @@ class RequestTasksTest {
         }
     }
 
+    @Test
+    void aRecompileDropsTheFileFromRunningPartsAndReports() {
+        Box task = outlivingTask("r");
+        Requests.Part running = task.requestPart();
+        Object template = new Object();
+        running.cache(template, "1", 7, running.cell(PATH, 7));
+        outlivingTask("done");
+        Recorder.state().forget(PATH, java.util.Collections.emptyList());
+        assertEquals(null, running.site(template, "1", 7), "the remembered counter is gone too");
+        Requests.released(task);
+        assertEquals(true, Requests.view("r").byPath(PATH).isEmpty());
+        assertEquals(true, Requests.view("done").byPath(PATH).isEmpty());
+        assertEquals(0, global(7), "a part ending later does not bring them back");
+    }
+
+    @Test
+    void aRequestEndedFromAnotherThreadIsNoLongerTheCurrentOneOfItsThread() throws Exception {
+        Page page = new Page();
+        Requests.begin("outer", page);
+        Requests.begin("inner", page);
+        Thread other = new Thread(() -> Requests.end("inner"));
+        other.start();
+        other.join();
+        assertEquals("outer", Requests.currentId());
+        other = new Thread(() -> Requests.end("outer"));
+        other.start();
+        other.join();
+        assertEquals("", Requests.currentId());
+    }
+
+    @Test
+    void aReportExpiresThoughNoOtherRequestFinishes() throws Exception {
+        System.setProperty("lucee.coverage.requestTtl", "1");
+        try {
+            Page page = new Page();
+            Requests.begin("r", page);
+            Requests.end("r");
+            assertEquals(true, Requests.view("r").known());
+            Thread.sleep(1100);
+            assertEquals(false, Requests.ids().contains("r"));
+            assertEquals(false, Requests.view("r").known());
+        } finally {
+            System.clearProperty("lucee.coverage.requestTtl");
+        }
+    }
+
     /** A page context as Requests sees one: what gives its execution log. */
     public static final class Page {
         private final Box log = new Box(null);

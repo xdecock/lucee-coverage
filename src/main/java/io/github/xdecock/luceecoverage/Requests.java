@@ -117,9 +117,17 @@ public final class Requests {
 
     private static final ThreadLocal<Part> CURRENT = new ThreadLocal<>();
 
+    /** The binding without the parts that ended: one ended from another thread (a timeout, the cap) stays in its writer's binding. */
+    private static Part unwound(Part p) {
+        while (p != null && p.ended) {
+            p = p.prevBound;
+        }
+        return p;
+    }
+
     /** The part the current thread writes to, or null. */
     public static Part current() {
-        Part p = CURRENT.get();
+        Part p = unwound(CURRENT.get());
         return p == null || p.abandoned() ? null : p;
     }
 
@@ -209,6 +217,8 @@ public final class Requests {
         Part prev;
         private volatile boolean folded;
         private volatile boolean ended;
+        /** Set when counters were dropped under this part (see {@link #forget}): the writer then forgets the ones it remembered. */
+        private volatile boolean sitesStale;
         private final boolean sink;
 
         /** The thread of this part started a new capture while bound to it: see {@link #reset}. Written and read by that thread only. */
@@ -248,23 +258,28 @@ public final class Requests {
             owner = Thread.currentThread();
             Part current = CURRENT.get();
             if (current != this) {
-                prevBound = current;
+                prevBound = unwound(current);
                 CURRENT.set(this);
             }
         }
 
         private void unbind() {
-            if (CURRENT.get() == this) {
+            if (CURRENT.get() == this) { // else the writer is another thread, or wrote elsewhere since: current() skips an ended part
                 CURRENT.set(prevBound);
+                prevBound = null;
+                owner = null;
             }
-            prevBound = null;
-            owner = null;
         }
 
         /** The counter already worked out for a statement, or null the first time it is seen. */
         public Cell site(Object template, String id, int position) {
             if (id == null) {
                 return null;
+            }
+            if (sitesStale) {
+                sitesStale = false;
+                sites.clear();
+                droppedSites.clear();
             }
             HashMap<String, Site> ids = sites.get(template);
             Site s = ids == null ? null : ids.get(id);
@@ -566,6 +581,11 @@ public final class Requests {
             return; // released meanwhile, or a capture ago
         }
         ENDED.addLast(r);
+        evict();
+    }
+
+    /** Releases the oldest finished reports over the count, the entry budget or their time to live: also before a read, so that one expires on time. */
+    private static synchronized void evict() {
         long now = System.nanoTime();
         long ttl = ttlNanos();
         long cap = Recorder.maxEntries();
@@ -805,6 +825,37 @@ public final class Requests {
         }
     }
 
+    /**
+     * A file of this capture was compiled again (recompile()): the running parts and the reports drop what they hold for it, as the global counters
+     * do, so that a part ending later does not bring the old figures back.
+     */
+    static void forget(Recorder.State state, String canonicalPath, java.util.Collection<Class<?>> pageClasses) {
+        for (Part p : RUNNING_PARTS) {
+            forget(p, state, canonicalPath, pageClasses);
+        }
+        for (Request r : REQUESTS.values()) {
+            forget(r.report, state, canonicalPath, pageClasses);
+        }
+    }
+
+    private static void forget(Part p, Recorder.State state, String canonicalPath, java.util.Collection<Class<?>> pageClasses) {
+        if (p.state != state) {
+            return;
+        }
+        synchronized (p.request) {
+            FOLD.writeLock().lock();
+            try {
+                p.byPath.remove(canonicalPath);
+                for (Class<?> pageClass : pageClasses) {
+                    p.byPage.remove(pageClass);
+                }
+                p.sitesStale = true;
+            } finally {
+                FOLD.writeLock().unlock();
+            }
+        }
+    }
+
     /** A new capture: the reports of the earlier one are forgotten; requests still running go on writing to the capture they began in. */
     static void reset() {
         // the calling thread's own parts are the earlier capture's: its logs stop writing to them, as its jumps do
@@ -817,6 +868,7 @@ public final class Requests {
     }
 
     public static List<String> ids() {
+        evict();
         List<String> ids = new ArrayList<>(REQUESTS.keySet());
         Collections.sort(ids);
         return ids;
@@ -988,6 +1040,7 @@ public final class Requests {
     private static final View UNKNOWN = new View(null);
 
     public static View view(String id) {
+        evict();
         Request r = id == null || id.isEmpty() ? null : REQUESTS.get(id);
         return r == null ? UNKNOWN : new View(r);
     }

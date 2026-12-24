@@ -139,6 +139,7 @@ public final class Recorder {
          * recompilation keeps, so it may point at counters that were just dropped: it is rebuilt, one lookup per statement, by the hits to come).
          */
         public void forget(String canonicalPath, java.util.Collection<Class<?>> pageClasses) {
+            Requests.forget(this, canonicalPath, pageClasses); // first: a part that ends meanwhile folds what is left into the counters dropped below
             long removed = 0;
             Map<Integer, LongAdder> byPath = hits.remove(canonicalPath);
             if (byPath != null) {
