@@ -44,6 +44,8 @@ component {
             variables.java = "";
         }
         variables.scriptShift = scriptOffsetShift();
+        variables.analysed = {};
+        variables.analysedCapture = -1;
         return this;
     }
 
@@ -68,7 +70,8 @@ component {
 
     /**
      * What the branch analysis can do before the run is over, in a thread of its own while the tests run: load every page and
-     * parse its source for the decisions (the slow part, about 40 ms a file on Lucee 7.1). Both depend on the sources, not on
+     * parse its source for the decisions (the slow part: the parse itself, AstUtil.astFromPath, is about 0.6 ms a file in a spike, and
+     * Expressions.find() alone about 16 ms a file over 163 TestBox files, so the cost is the CFML walk of the AST). Both depend on the sources, not on
      * what ran; only counting the arms needs the hits, and that is quick. analyzeBranches() waits for the thread and uses
      * what it found, and parses itself a file the thread did not reach or whose statements are not the same any more.
      */
@@ -276,6 +279,233 @@ component {
         return unanalysed;
     }
 
+    // ---- the API of the branch provider (docs/usage.md, "Asking for one file") ----
+
+    /** A text the recorder gives, or the fallback for a recorder that predates the method. */
+    private string function recorderText(required string name, required string fallback) {
+        try {
+            return isObject(variables.java) ? invoke(variables.java, arguments.name) : arguments.fallback;
+        } catch (any e) {
+            return arguments.fallback;
+        }
+    }
+
+    /**
+     * What this installation can answer, for a caller that decides what to ask or to show.
+     *
+     * @return struct: apiVersion (1), branches (the engine parses sources: branches(path) is meaningful; known before a capture),
+     *         expressions (the agent counts the jumps, so decisions of &&, ||, ?: and ternaries are there: a fact of the running JVM),
+     *         spans (the decisions carry the parts of the source they tell about),
+     *         exactCounts (false: the counts of expression arms may be low when threads share a jump; hits > 0 is exact),
+     *         and, informational and additive (apiVersion stays 1): lucee (the engine's version string), astFromPath (the engine has the
+     *         astFromPath function, which is what "branches" tests) and analysis ("cfml": the implementation this instance
+     *         uses),
+     *         version (the build version of lucee-coverage, "unknown" with a recorder that predates it) and expressionsReason ("" when
+     *         expressions is true; else "agent-not-started-with-expressions", "bundle-mode" or "no-agent": why it is false)
+     */
+    struct function capabilities() {
+        return {
+            "apiVersion": 1,
+            "branches": structKeyExists(getFunctionList(), "astFromPath"),
+            "expressions": isObject(variables.java) && variables.java.countsJumps(),
+            "spans": true,
+            // the counts of the arms of an expression (and, or, ternary, elvis) are plain stores: hits > 0 is exact, the number may be low under concurrency
+            "exactCounts": false,
+            "lucee": server.lucee.version,
+            "astFromPath": structKeyExists(getFunctionList(), "astFromPath"),
+            "analysis": "cfml",
+            "version": recorderText("version", "unknown"),
+            "expressionsReason": !isObject(variables.java) ? "no-agent" : recorderText("expressionsReason", "")
+        };
+    }
+
+    /**
+     * The executable lines of a file and how often each ran (0 when never): what is not a key is not executable. The page is loaded
+     * here, so the caller needs neither its class nor the offset shift of a script component. A line that holds a decision but no statement
+     * is a key too (see analyzeBranches()). Ask after the capture (stop()): the answer is kept until the next start().
+     *
+     * @path canonical absolute path of the source, under the root and source folder given to init()
+     * @return struct: line number (as a string) -> hits; empty for a page that was not instrumented
+     * @throws lucee.coverage.page when the page cannot be loaded (it does not compile, it is too large, the file is not there)
+     */
+    struct function lines(required string path) {
+        var found = analysisOf(arguments.path);
+        if (structKeyExists(found, "error")) {
+            throw(type = "lucee.coverage.page", message = found.error);
+        }
+        return duplicate(found.file.lines);
+    }
+
+    /**
+     * The decisions of one file, in the shape of the contract (docs/usage.md): kind, line, reached, arms, spans, sorted by line then by
+     * where they start. A file that never ran gives the same decisions with 0 hits. An empty array, never an error, when the file
+     * cannot be analysed (see getBranchesNotMeasured()), when the engine cannot parse sources, and when the source is not the one the
+     * capture recorded (its CRC-32 is not the one of the page's recording).
+     */
+    array function branches(required string path) {
+        var found = analysisOf(arguments.path);
+        return structKeyExists(found, "decisions") && !changedSince(found) ? found.decisions : [];
+    }
+
+    /**
+     * What the analysis of a file left out, so that no absence reads as "no branch": an array of {line, reason}, empty when nothing was.
+     * The reasons are a fixed list:
+     *   jump-count-mismatch  the compiled code of the line has jumps the model does not know (a ternary in a finally block, a construct not checked)
+     *   string-expression    the && / || is in a string Lucee evaluates at run time (cfloop condition="a and b"): no jump exists
+     *   expression-too-long  an expression of the statement nests more than 200 logical operators (ChainLimit.cfc): the decisions inside it are withheld
+     *   analysis-failed      the source could not be parsed or walked: every executable line (or every line with a jump) is listed
+     *   not-instrumented     the page has statements Lucee would log, but was compiled without the execution log (before the agent, or loaded from
+     *                        Lucee's class cache): line 1 stands for the file. A page with nothing executable (an interface, an empty component, a
+     *                        component of empty functions or of pseudo-constructor assignments only) is not in this list: it has nothing to cover (0 of 0)
+     *   compile-error        the page could not be loaded: line 1 stands for the file
+     * A file whose source changed since the capture has nothing valid to say: [], like branches().
+     */
+    array function getBranchesNotMeasured(required string path) {
+        var found = analysisOf(arguments.path);
+        return changedSince(found) ? [] : found.notMeasured;
+    }
+
+    /**
+     * The analysis of a file, made on demand and kept until the next capture starts (Coverage.start(), however it was called). It does not
+     * depend on report() or measure() having run: it loads the page and reads the recorder itself.
+     */
+    private struct function analysisOf(required string path) {
+        if (variables.analysedCapture != recorder().captureId()) {
+            variables.analysed = {};
+            variables.analysedCapture = recorder().captureId();
+        }
+        var canonical = normalize(createObject("java", "java.io.File").init(arguments.path).getCanonicalPath());
+        if (!structKeyExists(variables.analysed, canonical)) {
+            variables.analysed[canonical] = analyseFile(canonical);
+        }
+        return variables.analysed[canonical];
+    }
+
+    // Whether the source is no longer the one the analysis was made from: its CRC-32 is not the one the recording was read with.
+    private boolean function changedSince(required struct found) {
+        return structKeyExists(arguments.found, "file") && arguments.found.file.instrumented
+            && (!fileExists(arguments.found.file.path) || sourceHash(fileReadBinary(arguments.found.file.path)) != arguments.found.file.crc32);
+    }
+
+    /**
+     * Whether a page that logs nothing has statements that Lucee logs when the execution log is on: a statement in the body of a function (a
+     * function, a closure, a lambda, a cffunction), or, in a page that is not a component or an interface, any content that is not whitespace.
+     * The statements of a component outside its functions (the pseudo-constructor: this.name = "x") are never logged, so they do not count.
+     * When the page cannot be parsed (or the engine cannot parse), true: nothing proves that it is empty.
+     */
+    private boolean function hasLoggedStatements(required string path) {
+        if (!structKeyExists(getFunctionList(), "astFromPath")) {
+            return true;
+        }
+        try {
+            var ast = astFromPath(arguments.path);
+        } catch (any e) {
+            return true;
+        }
+        var first = arrayLen(ast.body) ? ast.body[1] : {};
+        var isClass = (first.type ?: "") == "CFMLTag" && listFindNoCase("component,interface", first.name ?: "");
+        return isClass ? containsFunctionBody(ast) : hasContent(ast.body);
+    }
+
+    // Whether some function in the node has a statement in its body. No recursion: an expression can be very deep.
+    private boolean function containsFunctionBody(required any node) {
+        var todo = [arguments.node];
+        while (arrayLen(todo)) {
+            var current = todo[arrayLen(todo)];
+            arrayDeleteAt(todo, arrayLen(todo));
+            if (isArray(current)) {
+                for (var child in current) {
+                    todo.append(child);
+                }
+                continue;
+            }
+            if (!isStruct(current)) {
+                continue;
+            }
+            var type = isSimpleValue(current.type ?: "") ? current.type ?: "" : ""; // a parameter's type is a node
+            if (type == "CFMLTag" ? (current.name ?: "") == "function" : reFind("Function|Closure|Lambda|Arrow", type)) {
+                var body = current.body ?: {};
+                if (isStruct(body) && (body.type ?: "") != "BlockStatement" && structCount(body)) return true; // a lambda's expression
+                if (isStruct(body) && hasContent(body.body ?: [])) return true;
+            }
+            for (var key in current) {
+                if (isStruct(current[key]) || isArray(current[key])) todo.append(current[key]);
+            }
+        }
+        return false;
+    }
+
+    // Whether statements hold something other than whitespace between tags.
+    private boolean function hasContent(required array statements) {
+        for (var statement in arguments.statements) {
+            var text = (statement.type ?: "") == "ExpressionStatement" && (statement.expression.type ?: "") == "StringLiteral";
+            if (!text || len(trim(statement.expression.value ?: "x"))) return true;
+        }
+        return false;
+    }
+
+    private struct function analyseFile(required string path) {
+        var result = {"notMeasured": []};
+        var relative = replace(arguments.path, variables.root, "");
+        if (!arguments.path.startsWith(variables.root & sourceFolder()) || !fileExists(arguments.path)) {
+            result.error = "not a source of this project: " & arguments.path;
+            result.notMeasured = [{"line": 1, "reason": "compile-error"}];
+            return result;
+        }
+        var one = measureFile(arguments.path, relative);
+        if (structKeyExists(one, "skipped")) {
+            result.error = one.skipped.reason;
+            result.notMeasured = [{"line": 1, "reason": "compile-error"}];
+            return result;
+        }
+        var file = one.file;
+        result.file = file;
+        result.decisions = [];
+        if (!file.instrumented) {
+            // No call of the execution log: either the page has nothing to log (nothing to say), or it was compiled without the log.
+            // Only the AST can tell (parsed here, not for a page that logs).
+            if (hasLoggedStatements(arguments.path)) {
+                result.notMeasured = [{"line": 1, "reason": "not-instrumented"}];
+            }
+            return result;
+        }
+        if (!structKeyExists(getFunctionList(), "astFromPath")) {
+            return result;
+        }
+        if (changedSince(result)) {
+            return result; // the source changed while the page was read
+        }
+        var unanalysed = analyzeBranches([file]);
+        if (arrayLen(unanalysed)) {
+            for (var line in structKeyArray(file.lines).sort("numeric")) {
+                result.notMeasured.append({"line": val(line), "reason": "analysis-failed"});
+            }
+            return result;
+        }
+        for (var decision in file.branches) {
+            var copy = duplicate(decision);
+            copy["spans"] = copy.spans ?: [];
+            result.decisions.append(copy);
+        }
+        for (var unmeasured in file.expressionUnmeasured ?: []) {
+            result.notMeasured.append({"line": unmeasured.line, "reason": unmeasured.reason ?: "jump-count-mismatch"});
+        }
+        if (structKeyExists(file, "expressionError")) {
+            // the expression analysis failed for the file: every line that has a jump is not measured
+            var jumpLines = {};
+            for (var jump in file.jumps ?: []) {
+                jumpLines[toString(jump["line"])] = true;
+            }
+            for (var line in structKeyArray(jumpLines).sort("numeric")) {
+                result.notMeasured.append({"line": val(line), "reason": "analysis-failed"});
+            }
+        }
+        result.notMeasured.sort(function(a, b) {
+            return a.line - b.line;
+        });
+        return result;
+    }
+
     /**
      * The decisions of a file in source order: by line, then where their first span starts (a decision with no span, a statement's,
      * is before the expressions of its line), then as they were found. A decision of an expression has no other position.
@@ -299,6 +529,53 @@ component {
     }
 
     /**
+     * One template: loads its page and reads what the recorder has for it.
+     *
+     * @return struct: file ({file, path, lines, offsets, executable, covered, crc32, instrumented, jumps when counted}) or skipped ({file, reason})
+     */
+    private struct function measureFile(required string path, required string relative) {
+        var psi = createObject("java", "lucee.runtime.PageSourceImpl");
+        var pc = getPageContext();
+        var path = arguments.path;
+        var relative = arguments.relative;
+        try {
+            var page = psi.best(pc.getPageSources(variables.mapping & "/" & mid(relative, len(sourceFolder()) + 1))).loadPage(pc, false);
+            var pageHits = recorder().pageHits(page.getClass(), path, variables.scriptShift);
+            var javaOffsets = pageHits.getOffsets();
+            var javaLines = pageHits.getLines();
+            var javaJumps = recorder().jumps(page.getClass());
+            var notProbedClass = recorder().jumpsNotProbed(page.getClass());
+        } catch (any e) {
+            // e.g. "Method too large": the instrumented page exceeds the JVM's 64 KB method limit.
+            return {"skipped": {"file": relative, "reason": left(e.message, 160)}};
+        }
+        // A plain struct: bracket access with a number on the Java map would look for a String key.
+        var lines = {};
+        var covered = 0;
+        for (var entry in javaLines.entrySet()) {
+            lines[toString(entry.getKey())] = entry.getValue();
+            if (entry.getValue() > 0) covered++;
+        }
+        // Ordered, so offsets.json lists the statements in source order.
+        var offsets = structNew("ordered");
+        for (var entry in javaOffsets.entrySet()) {
+            offsets[toString(entry.getKey())] = entry.getValue();
+        }
+        var entry = {"file": relative, "path": path, "lines": lines, "offsets": offsets, "executable": structCount(lines), "covered": covered, "crc32": pageHits.getCrc32(), "instrumented": pageHits.isInstrumented()};
+        if (javaJumps.size()) {
+            // Only when the agent runs with the "expressions" argument (see Expressions.cfc).
+            entry["jumps"] = [];
+            for (var jump in javaJumps) {
+                entry.jumps.append(jump);
+            }
+        }
+        if (notProbedClass) {
+            entry["expressionsNotProbed"] = true;
+        }
+        return {"file": entry};
+    }
+
+    /**
      * Loads every template and combines what ran with what can run.
      *
      * @filter closure(relative path) -> boolean; defaults to the include/exclude folders
@@ -307,8 +584,6 @@ component {
      */
     struct function measure(any filter) {
         var accept = isNull(arguments.filter) ? variables.isMeasured : arguments.filter;
-        var psi = createObject("java", "lucee.runtime.PageSourceImpl");
-        var pc = getPageContext();
         var measured = [];
         var skipped = [];
         var seen = {};
@@ -321,42 +596,12 @@ component {
                 continue;
             }
             seen[path] = true;
-            try {
-                var page = psi.best(pc.getPageSources(variables.mapping & "/" & mid(relative, len(variables.source) + 2))).loadPage(pc, false);
-                var pageHits = recorder().pageHits(page.getClass(), path, variables.scriptShift);
-                var javaOffsets = pageHits.getOffsets();
-                var javaLines = pageHits.getLines();
-                var javaJumps = recorder().jumps(page.getClass());
-                var notProbedClass = recorder().jumpsNotProbed(page.getClass());
-            } catch (any e) {
-                // e.g. "Method too large": the instrumented page exceeds the JVM's 64 KB method limit.
-                skipped.append({"file": relative, "reason": left(e.message, 160)});
+            var one = measureFile(path, relative);
+            if (structKeyExists(one, "skipped")) {
+                skipped.append(one.skipped);
                 continue;
             }
-            // A plain struct: bracket access with a number on the Java map would look for a String key.
-            var lines = {};
-            var covered = 0;
-            for (var entry in javaLines.entrySet()) {
-                lines[toString(entry.getKey())] = entry.getValue();
-                if (entry.getValue() > 0) covered++;
-            }
-            // Ordered, so offsets.json lists the statements in source order.
-            var offsets = structNew("ordered");
-            for (var entry in javaOffsets.entrySet()) {
-                offsets[toString(entry.getKey())] = entry.getValue();
-            }
-            var entry = {"file": relative, "path": path, "lines": lines, "offsets": offsets, "executable": structCount(lines), "covered": covered, "crc32": pageHits.getCrc32()};
-            if (javaJumps.size()) {
-                // Only when the agent runs with the "expressions" argument (see Expressions.cfc).
-                entry["jumps"] = [];
-                for (var jump in javaJumps) {
-                    entry.jumps.append(jump);
-                }
-            }
-            if (notProbedClass) {
-                entry["expressionsNotProbed"] = true;
-            }
-            measured.append(entry);
+            measured.append(one.file);
         }
         return {"files": measured, "skipped": skipped};
     }

@@ -62,6 +62,11 @@ cyclonedxBom {
     includeLicenseText = false
 }
 
+processResources {
+    // the build version, read back by Coverage.version()
+    filesMatching('lucee-coverage-version.properties') { expand(version: project.version.toString()) }
+}
+
 jar {
     archiveFileName = 'lucee-coverage.jar'
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE

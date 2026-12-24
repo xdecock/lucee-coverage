@@ -1,0 +1,145 @@
+capabilities apiVersion=1 branches=true expressions=true spans=true exactCounts=false pseudoConstructorLogged=true partialLines=true
+capabilities lucee=set astFromPath=true analysis=java version=set expressionsReason=[]
+== Hard.cfc
+lines 3=8 5=8 6=8 7=8 8=8 9=4 10=12 11=16 12=9 13=8 14=12 15=4 16=12 17=6 18=4 19=5 20=1 21=4 22=4 23=1 24=8
+ternary line 5 reached=4 then:2,else:2 spans=2
+ternary line 6 reached=4 then:2,else:2 spans=2
+ternary line 6 reached=2 then:1,else:1 spans=2
+if line 7 reached=4 then:1,else:3 spans=0
+and line 7 reached=4 left true:2,left false:2 spans=1
+and line 7 reached=2 right true:1,right false:1 spans=1
+if line 8 reached=4 then:3,else:1 spans=0
+or line 8 reached=4 left true:2,left false:2 spans=1
+and line 8 reached=2 left true:1,left false:1 spans=1
+or line 8 reached=2 right true:1,right false:1 spans=1
+and line 8 reached=1 right true:1,right false:0 spans=1
+ternary line 9 reached=4 then:2,else:2 spans=2
+ternary line 10 reached=4 then:2,else:2 spans=2
+loop line 11 reached=2 body:10 spans=0
+loop line 12 reached=4 body:1 spans=0
+and line 12 reached=5 left true:2,left false:3 spans=1
+and line 12 reached=2 right true:1,right false:1 spans=1
+elvis line 13 reached=4 left:4,right:0 spans=2
+elvis line 13 reached=0 left:0,right:0 spans=2
+ternary line 14 reached=4 then:2,else:2 spans=2
+and line 14 reached=4 left true:2,left false:2 spans=1
+and line 14 reached=2 right true:1,right false:1 spans=1
+ternary line 14 reached=4 then:1,else:3 spans=2
+ternary line 15 reached=4 then:2,else:2 spans=2
+ternary line 15 reached=4 then:2,else:2 spans=2
+ternary line 16 reached=4 then:2,else:2 spans=2
+ternary line 16 reached=4 then:2,else:2 spans=2
+loop line 17 reached=1 body:3 spans=0
+switch line 18 reached=2 case:1,case:0 spans=0
+catch line 19 reached=2 catch:1 spans=0
+and line 22 reached=4 left true:2,left false:2 spans=1
+and line 22 reached=2 right true:1,right false:1 spans=1
+or line 22 reached=2 left true:1,left false:1 spans=1
+or line 22 reached=1 right true:0,right false:1 spans=1
+ternary line 23 reached=1 then:0,else:1 spans=2
+ternary line 24 reached=4 then:2,else:2 spans=2
+ternary line 24 reached=2 then:1,else:1 spans=2
+== Fin.cfc
+lines 3=4 4=4 6=2 8=4 12=4 13=4 15=4 19=4 20=4 21=4 23=2 25=4 29=4 30=4 32=4 36=4 37=4 39=2 41=4 45=4 46=4 47=2 49=2 51=4 54=72
+catch line 3 reached=4 catch:2 spans=0
+catch line 19 reached=4 catch:2 spans=0
+ternary line 20 reached=4 then:2,else:2 spans=2
+ternary line 30 reached=4 then:2,else:2 spans=2
+catch line 36 reached=4 catch:2 spans=0
+ternary line 39 reached=2 then:1,else:1 spans=2
+catch line 45 reached=4 catch:2 spans=0
+if line 54 reached=36 then:10,else:26 spans=0
+not measured: line 8 jump-count-mismatch
+not measured: line 15 jump-count-mismatch
+not measured: line 51 jump-count-mismatch
+== Idle.cfc
+lines 4=0 5=0 7=0
+if line 4 reached=0 then:0,else:0 spans=0
+ternary line 5 reached=0 then:0,else:0 spans=2
+and line 7 reached=0 left true:0,left false:0 spans=1
+and line 7 reached=0 right true:0,right false:0 spans=1
+== Iface.cfc
+lines 
+== Empty.cfc
+lines 
+== Pseudo.cfc
+lines 
+== Multi.cfc
+lines 3=2 6=2 9=2 14=2 17=4 18=1 19=3 23=1 25=2 29=3 35=3
+ternary line 3 reached=2 then:1,else:1 spans=2
+and line 9 reached=2 left true:2,left false:0 spans=1
+and line 9 reached=2 right true:1,right false:1 spans=1
+or line 9 reached=2 left true:2,left false:0 spans=1
+or line 9 reached=0 right true:0,right false:0 spans=1
+and line 14 reached=2 left true:1,left false:1 spans=1
+and line 14 reached=1 right true:1,right false:0 spans=1
+if line 17 reached=4 then:1,else:3 spans=0
+if line 19 reached=3 then:1,else:2 spans=0
+and line 19 reached=3 left true:2,left false:1 spans=1
+and line 19 reached=2 right true:1,right false:1 spans=1
+ternary line 19 reached=2 then:1,else:1 spans=2
+or line 29 reached=3 left true:1,left false:2 spans=1
+or line 29 reached=2 right true:0,right false:2 spans=1
+and line 29 reached=2 left true:1,left false:1 spans=1
+and line 29 reached=1 right true:0,right false:1 spans=1
+or line 35 reached=3 left true:1,left false:2 spans=1
+or line 35 reached=2 right true:1,right false:1 spans=1
+== Hollow.cfc
+lines 
+== TagEmpty.cfc
+lines 
+== One.cfc
+lines 3=0
+== hard.cfm
+lines 1=2 2=2 3=2 4=2 5=0 7=2 8=2 10=2 11=2 12=2 13=5
+ternary line 3 reached=2 then:1,else:1 spans=2
+if line 4 reached=2 then:0,else:2 spans=0
+and line 4 reached=2 left true:1,left false:1 spans=1
+and line 4 reached=1 right true:0,right false:1 spans=1
+if line 7 reached=2 then:2,else:0 spans=0
+or line 7 reached=2 left true:1,left false:1 spans=1
+and line 7 reached=1 left true:1,left false:0 spans=1
+or line 7 reached=1 right true:1,right false:0 spans=1
+and line 7 reached=1 right true:1,right false:0 spans=1
+and line 10 reached=2 left true:1,left false:1 spans=1
+and line 10 reached=1 right true:0,right false:1 spans=1
+elvis line 11 reached=2 left:2,right:0 spans=2
+ternary line 12 reached=2 then:1,else:1 spans=2
+ternary line 12 reached=1 then:0,else:1 spans=2
+loop line 13 reached=2 body:3 spans=0
+not measured: line 13 string-expression
+== str.cfm
+lines 1=3 2=3 3=1 4=2 6=3 7=3 8=2 9=1
+loop line 2 reached=1 body:2 spans=0
+loop line 3 reached=1 body:2 spans=0
+loop line 6 reached=1 body:2 spans=0
+loop line 7 reached=1 body:2 spans=0
+loop line 8 reached=1 body:1 spans=0
+and line 9 reached=1 left true:1,left false:0 spans=1
+and line 9 reached=1 right true:1,right false:0 spans=1
+not measured: line 2 string-expression
+not measured: line 3 string-expression
+not measured: line 6 string-expression
+not measured: line 8 string-expression
+== DoWhile.cfc
+lines 4=2 6=4 7=4 8=2 11=2 12=2 13=3 15=2
+loop line 6 reached=-1 body:4 spans=0
+and line 7 reached=4 left true:3,left false:1 spans=1
+and line 7 reached=3 right true:2,right false:1 spans=1
+loop line 12 reached=2 body:3 spans=0
+and line 12 reached=5 left true:4,left false:1 spans=1
+and line 12 reached=4 right true:3,right false:1 spans=1
+== Broken.cfc
+lines: lucee.coverage.page
+not measured: line 1 compile-error
+== Nothing.cfc
+lines: lucee.coverage.page
+not measured: line 1 compile-error
+== outside the source folder
+lines: lucee.coverage.page
+not measured: line 1 compile-error
+== a source edited after the capture
+before: 1 decisions
+after: 0 decisions, 0 not measured
+== a new capture
+hits of Hard.cfc: 0

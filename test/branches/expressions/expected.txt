@@ -372,6 +372,8 @@ elvis line 2 reached=7 left=1 right=6
 elvis line 5 reached=2 left=0 right=2
 statements not measured: 0
 spans: 4, every one a complete expression
+== src/Empty.cfc
+spans: 0, every one a complete expression
 == src/Fin.cfc
 ternary line 20 reached=4 then=2 else=2
   span 20:25-20:26 hits=2 [1]
@@ -466,6 +468,20 @@ ternary line 24 reached=2 then=1 else=1
   span 24:49-24:50 hits=1 [2]
 statements not measured: 0
 spans: 46, every one a complete expression
+== src/Hollow.cfc
+spans: 0, every one a complete expression
+== src/Idle.cfc
+ternary line 5 reached=0 then=0 else=0
+  span 5:24-5:25 hits=0 [1]
+  span 5:28-5:29 hits=0 [2]
+and line 7 reached=0 left true=0 left false=0
+  span 7:16-7:17 hits=0 [a]
+and line 7 reached=0 right true=0 right false=0
+  span 7:21-7:22 hits=0 [b]
+statements not measured: 0
+spans: 4, every one a complete expression
+== src/Iface.cfc
+spans: 0, every one a complete expression
 == src/Lit.cfc
 ternary line 2 reached=2 then=0 else=2
   span 2:41-2:42 hits=0 [1]
@@ -611,6 +627,35 @@ ternary line 21 reached=2 then=1 else=1
   span 21:34-21:48 hits=1 ["pre#s.k#post"]
 statements not measured: 0
 spans: 29, every one a complete expression
+== src/One.cfc
+spans: 0, every one a complete expression
+== src/OneLine.cfc
+and line 4 reached=2 left true=1 left false=1
+  condition 4:14-4:21 @192-199 [a && !a]
+  span 4:14-4:15 @192-193 hits=2 [a]
+and line 4 reached=1 right true=0 right false=1
+  condition 4:14-4:21 @192-199 [a && !a]
+  span 4:19-4:21 @197-199 hits=1 [!a]
+or line 9 reached=2 left true=1 left false=1
+  condition 9:14-9:21 @283-290 [a || !a]
+  span 9:14-9:15 @283-284 hits=2 [a]
+or line 9 reached=1 right true=1 right false=0
+  condition 9:14-9:21 @283-290 [a || !a]
+  span 9:19-9:21 @288-290 hits=1 [!a]
+and line 15 reached=2 left true=1 left false=1
+  condition 15:14-15:21 @394-401 [a && !a]
+  span 15:14-15:15 @394-395 hits=2 [a]
+and line 15 reached=1 right true=0 right false=1
+  condition 15:14-15:21 @394-401 [a && !a]
+  span 15:19-15:21 @399-401 hits=1 [!a]
+statement if line 4 condition 4:14-4:21 @192-199 [a && !a]
+statement if line 9 condition 9:14-9:21 @283-290 [a || !a]
+statement if line 15 condition 15:14-15:21 @394-401 [a && !a]
+offsets: 6 spans and 9 conditions, every one the same text by offsets and by line and column
+statements not measured: 0
+spans: 6, every one a complete expression
+== src/Pseudo.cfc
+spans: 0, every one a complete expression
 == src/Rest.cfc
 or line 8 reached=1 left true=0 left false=1
   span 8:21-8:30 hits=1 [isNull(m)]
@@ -769,6 +814,8 @@ spans: 24, every one a complete expression
 == src/Str.cfc
 statements not measured: 1
   line 4: 0 jumps expected, 0 found (string-expression)
+spans: 0, every one a complete expression
+== src/TagEmpty.cfc
 spans: 0, every one a complete expression
 == src/Try.cfc
 ternary line 5 reached=2 then=1 else=1

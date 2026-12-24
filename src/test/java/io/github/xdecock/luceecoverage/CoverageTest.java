@@ -184,6 +184,33 @@ class CoverageTest {
     }
 
     @Test
+    void aPageWithExecutionLogCallsIsInstrumentedAndOneWithoutIsNot() throws Exception {
+        String path = source("i.cfm", SOURCE);
+        Coverage.start();
+
+        // compiled while the log was on: it calls exeLogStart (even for a statement that never ran)
+        assertTrue(Coverage.pageHits(PageClasses.page("pages.Logged", 11, 36), path, 0).isInstrumented());
+        // compiled before the agent, or taken from Lucee's class cache: no call, so no executable line, and not "0 of 0"
+        Coverage.PageHits plain = Coverage.pageHits(PageClasses.page("pages.Plain"), path, 0);
+        assertFalse(plain.isInstrumented());
+        assertEquals(Map.of(), plain.getLines());
+    }
+
+    @Test
+    void eachStartIsANewCapture() {
+        long before = Coverage.captureId();
+        Coverage.start();
+        long first = Coverage.captureId();
+        Coverage.stop();
+        long afterStop = Coverage.captureId();
+        Coverage.start();
+
+        org.junit.jupiter.api.Assertions.assertNotEquals(before, first);
+        assertEquals(first, afterStop);
+        org.junit.jupiter.api.Assertions.assertNotEquals(first, Coverage.captureId());
+    }
+
+    @Test
     void aMissingSourceFileIsAnError() {
         Class<?> page = PageClasses.page("pages.Missing", 1);
 
