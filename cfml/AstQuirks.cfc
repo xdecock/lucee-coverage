@@ -8,6 +8,11 @@
  *   q2 if / for / while / switch start after the keyword q6 a member expression has only its first part
  *   q3 child before parent: `i++ < n` starts at `++`      q7 column is 0-based on line 1, 1-based on the later lines
  *   q4 some nodes have no position (null, callee, block, else-if, do-while start, switch case, object property, var's member)
+ *   q8 a call takes the blanks before its `;`            q9 a do/while has no start             q10 the parts of a `var` have no position
+ *   q11 the else-if arm starts at its `else` and ends where the whole chain ends   q12 a unary plus makes no node
+ *   q13 a script-form tag is lowered to nodes that all carry the extent of the whole tag
+ *   q14 the brackets of a parenthesised operand are not in the extent of the enclosing binary expression
+ *   q15 the number inside the brackets of a member access is a StringLiteral node
  * Each is "true" (present), "false" (absent) or "unknown" (the probe cannot tell: the node is missing, the parse failed). The finer findings
  * are in "parts", what was read in "evidence".
  */
@@ -27,6 +32,7 @@ component {
         "        while ( q2w ) { q2y = 1; }",
         "        for ( q2i = 0; q2i < 3; q2i = q2i + 1 ) { q2z = 1; }",
         "        q3a = q3i++ < q3n;",
+        "        q3c = q3n > 0 ? ""p"" : ""z"";",
         "        q4a = null;",
         "        q4b( 1 );",
         "        q8a = q8f( 1 ) ;",
@@ -40,6 +46,15 @@ component {
         "        q6a = q6o.q6p.q6q;",
         "        q6b = q6o.q6m( 1 );",
         "        q7b = 1;",
+        "        if ( q11a ) { q11x = 1; } else if ( q11b ) { q11y = 1; } else { q11z = 1; }",
+        "        q12a = +q12y;",
+        "        lock name=""q13n"" { q13x = 1; }",
+        "        q14a = q14x - ( q14y * q14z );",
+        "        q14b = ( q14y * q14z ) + 1;",
+        "        q15a[ 1 ] = q15n;",
+        "        q15b = q15a[ 2 ];",
+        "        q15c = q15a[ ""k"" ];",
+        "        q15d = q15a[ q15i ];",
         "    }",
         "}"
     ];
@@ -57,14 +72,19 @@ component {
         "q7": "ast-column-base-differs",
         "q8": "ast-call-extent-before-semicolon",
         "q9": "ast-do-while-without-start",
-        "q10": "ast-var-children-without-position"
+        "q10": "ast-var-children-without-position",
+        "q11": "ast-else-if-spans-chain",
+        "q12": "ast-unary-plus-without-node",
+        "q13": "ast-lowered-tag-shares-extent",
+        "q14": "ast-parenthesis-not-in-extent",
+        "q15": "ast-index-literal-as-string"
     ];
 
     /**
      * The labels of the quirks the probe found present, sorted: "true" puts a label in; "false", "unknown", a missing key, garbage and every other
      * key (parts, evidence, error) leave it out.
      *
-     * @probe what run() or inspect() answers (q1 .. q10 -> "true" | "false" | "unknown")
+     * @probe what run() or inspect() answers (q1 .. q15 -> "true" | "false" | "unknown")
      * @return array of labels, sorted
      */
     array function labels(struct probe = {}) {
@@ -85,7 +105,7 @@ component {
     /**
      * Parses the source with astFromPath and inspects it. (An engine without astFromPath has no tree here: the Java side reaches the compiler's.)
      *
-     * @return struct: q1 .. q7 ("true", "false", "unknown"), parts, evidence, and error (only when the parse failed)
+     * @return struct: q1 .. q15 ("true", "false", "unknown"), parts, evidence, and error (only when the parse failed)
      */
     struct function run() {
         if (!structKeyExists(getFunctionList(), "astFromPath")) {
@@ -116,7 +136,7 @@ component {
         variables.source = arguments.source;
         variables.nodes = [];
         collect(arguments.ast, {}, 0);
-        var found = {"q1": "unknown", "q2": "unknown", "q3": "unknown", "q4": "unknown", "q5": "unknown", "q6": "unknown", "q7": "unknown", "q8": "unknown", "q9": "unknown", "q10": "unknown", "parts": {}, "evidence": {}};
+        var found = {"q1": "unknown", "q2": "unknown", "q3": "unknown", "q4": "unknown", "q5": "unknown", "q6": "unknown", "q7": "unknown", "q8": "unknown", "q9": "unknown", "q10": "unknown", "q11": "unknown", "q12": "unknown", "q13": "unknown", "q14": "unknown", "q15": "unknown", "parts": {}, "evidence": {}};
         if (len(arguments.error)) {
             found.error = arguments.error;
             return found;
@@ -131,6 +151,11 @@ component {
         q8(found);
         q9(found);
         q10(found);
+        q11(found);
+        q12(found);
+        q13(found);
+        q14(found);
+        q15(found);
         return found;
     }
 
@@ -197,6 +222,12 @@ component {
             state = leftStart > identStart ? "true" : (leftStart == identStart ? "false" : "unknown");
         }
         arguments.found.parts["q3Binary"] = identStart < 0 || binStart < 0 ? "unknown" : (binStart > identStart ? "true" : (binStart == identStart ? "false" : "unknown"));
+        // the conditional: does it start after its own test? (a finding of its own, in "parts": it does not change the state of q3)
+        var conditional = assigned("q3c");
+        var testStart = position(get(conditional, "test"), "start");
+        var condStart = position(conditional, "start");
+        arguments.found.parts["q3Conditional"] = testStart < 0 || condStart < 0 ? "unknown" : (condStart > testStart ? "true" : (condStart == testStart ? "false" : "unknown"));
+        arguments.found.evidence["q3Conditional"] = "ConditionalExpression " & describe(conditional) & ", its test " & describe(get(conditional, "test"));
         note(arguments.found, "q3", state, "left of the comparison " & describe(left) & ", the variable " & describe(ident) & ", BinaryExpression " & describe(binary));
     }
 
@@ -310,6 +341,162 @@ component {
         note(arguments.found, "q10", combine(states), arrayToList(shown, "; "));
     }
 
+    /**
+     * q11: the `else if` arm is a positioned IfStatement that starts at its `else` and ends where the whole chain ends (the outer statement and the
+     * alternate end at the same offset). An arm with no position at all is not this quirk (it is q4's), a positioned arm that starts at its `if` or ends at its own end neither.
+     */
+    private void function q11(required struct found) {
+        var outer = statementOf("IfStatement", "q11a");
+        var alternate = !isStruct(outer) ? "" : get(outer, "alternate");
+        if (!isStruct(outer) || typeOf(alternate) != "IfStatement") {
+            note(arguments.found, "q11", "unknown", describe(outer) & "; alternate " & describe(alternate));
+            return;
+        }
+        var elseAt = offsetOf("else if ( q11b");
+        var start = position(alternate, "start");
+        var end = position(alternate, "end");
+        var chainEnd = position(outer, "end");
+        arguments.found.parts["q11Start"] = start < 0 ? "none" : (start == elseAt ? "else" : (start > elseAt ? "after-else" : "before-else"));
+        arguments.found.parts["q11End"] = end < 0 ? "none" : (chainEnd < 0 ? "unknown" : (end == chainEnd ? "chain" : "own"));
+        var state = start < 0 ? "false" : (chainEnd < 0 ? "unknown" : (start == elseAt && end == chainEnd ? "true" : "false"));
+        note(arguments.found, "q11", state, "outer " & describe(outer) & ", alternate " & describe(alternate) & " (the else is at " & elseAt & ")");
+    }
+
+    /**
+     * q12: a unary plus makes no node: in `x = +y` the operand is the only node of `+y`, its extent starts after the plus, and the enclosing node
+     * (the assignment) starts before it. A node that starts at the plus (Lucee's UnaryExpression) is not this quirk.
+     */
+    private void function q12(required struct found) {
+        var assignment = assignmentOf("q12a");
+        var operand = get(assignment, "right");
+        var plus = offsetOf("+q12y");
+        var start = position(operand, "start");
+        var outerStart = position(assignment, "start");
+        var state = "unknown";
+        if (start >= 0 && outerStart >= 0 && hasSlice(operand)) {
+            if (start == plus) {
+                state = "false";
+            } else if (start > plus && outerStart < plus && compare(rtrim(sliceOf(operand)), "q12y") == 0) {
+                state = "true";
+            }
+        }
+        note(arguments.found, "q12", state, "the right side " & describe(operand) & ", the assignment " & describe(assignment) & " (the plus is at " & plus & ")");
+    }
+
+    /**
+     * q14: the brackets of a parenthesised operand are not in the extent of the enclosing binary expression: in `x - ( y * z )` the binary ends before
+     * the closing bracket, in `( y * z ) + 1` it starts after the opening one. True when either shape drops its bracket; false when both are inside;
+     * unknown when a node is missing, has no position, or reads something else than the operands (e.g. starts before the bracket: not told).
+     */
+    private void function q14(required struct found) {
+        var states = [];
+        var shown = [];
+        var last = assigned("q14a"); // x - ( y * z ): the last operand is the bracketed one
+        var close = find(")", variables.source, max(0, offsetOf("( q14y * q14z );")) + 1) - 1;
+        var state = "unknown";
+        if (hasSlice(last) && close >= 0) {
+            var endAt = position(last, "start") + len(rtrim(sliceOf(last)));
+            state = endAt > close ? "false" : (endAt > offsetOf("q14z") ? "true" : "unknown");
+        }
+        arguments.found.parts["q14Last"] = state;
+        states.append(state);
+        shown.append("q14Last " & describe(last) & " (the closing bracket is at " & close & ")");
+        var first = assigned("q14b"); // ( y * z ) + 1: the first operand is the bracketed one
+        var open = offsetOf("( q14y * q14z ) + 1");
+        state = "unknown";
+        if (hasSlice(first) && open >= 0) {
+            var startAt = position(first, "start");
+            state = startAt == open ? "false" : (startAt > open && startAt <= find("q14y", variables.source, open + 1) - 1 ? "true" : "unknown");
+        }
+        arguments.found.parts["q14First"] = state;
+        states.append(state);
+        shown.append("q14First " & describe(first) & " (the opening bracket is at " & open & ")");
+        note(arguments.found, "q14", combine(states), arrayToList(shown, "; "));
+    }
+
+    /**
+     * q15: the number inside the brackets of a member access is a StringLiteral node, not a numeric literal (`x[ 1 ]`, `y = x[ 2 ]`): a consumer
+     * that matches NumberLiteral misses array indexes. True when the property node of a bracket access of a number is a StringLiteral whose text is a
+     * number (trailing blanks allowed); false when it is a numeric literal node (its type has "Number" or "Numeric" in it); unknown when the node is missing, has no
+     * position, or has another type (an identifier, an unpositioned node). The controls `x[ "k" ]` (a real string) and `x[ i ]` (an identifier) are
+     * in "parts" (q15String, q15Identifier) and cannot make the word true: only a number's text does.
+     */
+    private void function q15(required struct found) {
+        var states = [];
+        var shown = [];
+        var left = assignmentOf("q15a");
+        for (var check in [{"name": "q15Left", "node": get(left, "left")}, {"name": "q15Right", "node": assigned("q15b")}]) {
+            var property = get(check.node, "property");
+            var type = typeOf(property);
+            var text = hasSlice(property) ? trim(sliceOf(property)) : "";
+            var state = "unknown";
+            if (len(text)) {
+                if (type == "StringLiteral" && reFind("^[0-9]+$", text)) {
+                    state = "true";
+                } else if (find("Number", type) || find("Numeric", type)) {
+                    state = "false";
+                }
+            }
+            arguments.found.parts[check.name] = state;
+            states.append(state);
+            shown.append(check.name & " " & describe(check.node) & ", index " & describe(property));
+        }
+        for (var control in [{"name": "q15String", "node": assigned("q15c")}, {"name": "q15Identifier", "node": assigned("q15d")}]) {
+            var property = get(control.node, "property");
+            var text = hasSlice(property) ? trim(sliceOf(property)) : "";
+            arguments.found.parts[control.name] = !len(text) ? "unknown" : typeOf(property) & (reFind("^[0-9]+$", text) ? " (a number)" : "");
+            shown.append(control.name & " " & describe(property));
+        }
+        note(arguments.found, "q15", combine(states), arrayToList(shown, "; "));
+    }
+
+    /**
+     * q13: a script-form tag (`lock name="q13n" { ... }`) is lowered to synthetic nodes that all carry the extent of the whole tag: true only when two
+     * nodes of different types, one inside the other, both read the whole tag. A tag node that covers the tag while its children (the body's statements) are
+     * positioned inside it is not sharing: false; unknown when no node covers the tag or the body's statement is missing.
+     */
+    private void function q13(required struct found) {
+        var tag = "lock name=""q13n"" { q13x = 1; }";
+        var at = offsetOf(tag);
+        var body = assignmentOf("q13x");
+        var sharing = [];
+        var nested = false;
+        for (var item in variables.nodes) {
+            if (coversTag(item.node, at, tag)) {
+                arrayAppend(sharing, typeOf(item.node));
+                if (coversTag(item.parent, at, tag) && typeOf(item.parent) != typeOf(item.node)) {
+                    nested = true;
+                }
+            }
+        }
+        var inside = [];
+        var bodyStart = position(body, "start");
+        var bodyEnd = position(body, "end");
+        var others = 0; // nodes of the tag that are not the body statement or part of it
+        for (var item in variables.nodes) {
+            var itemStart = position(item.node, "start");
+            if (itemStart >= at && itemStart < at + len(tag)) {
+                if (arrayLen(inside) < 8) {
+                    arrayAppend(inside, describe(item.node));
+                }
+                if (itemStart < bodyStart || itemStart >= bodyEnd) {
+                    others++;
+                }
+            }
+        }
+        arguments.found.parts["q13Sharing"] = toString(arrayLen(sharing));
+        var state = "unknown";
+        if (bodyStart >= 0 && (arrayLen(sharing) || others > 0)) {
+            state = nested ? "true" : (bodyStart > at ? "false" : "unknown");
+        }
+        note(arguments.found, "q13", state, "body " & describe(body) & "; the tag is " & at & "-" & (at + len(tag)) & ", nodes reading all of it: " & (arrayLen(sharing) ? arrayToList(sharing, ", ") : "none") & "; starting inside it: " & arrayToList(inside, ", "));
+    }
+
+    /** whether a node reads the whole tag (the blanks after it do not count) */
+    private boolean function coversTag(any node, required numeric at, required string tag) {
+        return hasSlice(arguments.node) && position(arguments.node, "start") == arguments.at && compare(rtrim(sliceOf(arguments.node)), arguments.tag) == 0;
+    }
+
     /** the base of the column of a node: its column minus where it is on its line (0 when the columns count from 0, 1 from 1), -1 when it cannot be said */
     private numeric function baseOf(any node) {
         if (!isStruct(arguments.node) || !structKeyExists(arguments.node, "start") || !isStruct(arguments.node.start)) {
@@ -395,9 +582,14 @@ component {
 
     /** the right side of the assignment `marker = ...` */
     private any function assigned(required string marker) {
+        return get(assignmentOf(arguments.marker), "right");
+    }
+
+    /** the assignment `marker = ...` */
+    private any function assignmentOf(required string marker) {
         for (var item in variables.nodes) {
             if (typeOf(item.node) == "AssignmentExpression" && isNamed(get(item.node, "left"), arguments.marker) && isStruct(get(item.node, "right"))) {
-                return item.node.right;
+                return item.node;
             }
         }
         return "";

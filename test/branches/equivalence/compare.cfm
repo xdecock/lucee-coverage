@@ -50,7 +50,7 @@ if (corpus == "astquirks") {
     jt = createObject("java", "io.github.xdecock.luceecoverage.analysis.AstQuirks");
     ja = createObject("java", "io.github.xdecock.luceecoverage.BranchAnalysis");
     different = 0; n = 0;
-    qs = []; for (i = 1; i <= 10; i++) qs.append("q" & i);
+    qs = []; for (i = 1; i <= 15; i++) qs.append("q" & i);
     cases = [{}, {"garbage": "true"}];
     for (state in ["true", "false", "unknown", "garbage"]) {
         all = {}; for (q in qs) all[q] = state; cases.append(all);

@@ -14,7 +14,10 @@ import java.util.Map;
  * <p>The quirks (contract 4.4, "Lucee's own AST quirks"; offsets 0-based, end exclusive):
  * q1 a node's end includes the blanks after it; q2 if / for / while / switch start after the keyword; q3 child before parent ({@code i++ < n}
  * starts at {@code ++}); q4 some nodes have no position; q5 {@code new X()} spans only {@code new }, a closure starts after {@code function};
- * q6 a member expression has only its first part; q7 the column is 0-based on line 1 and 1-based on the later lines. Each is "true"
+ * q6 a member expression has only its first part; q7 the column is 0-based on line 1 and 1-based on the later lines; q8 a call takes the blanks before its
+ * {@code ;}; q9 a do/while has no start; q10 the parts of a {@code var} have no position; q11 the {@code else if} arm starts at its {@code else} and ends where the whole
+ * chain ends; q12 a unary plus makes no node; q13 a script-form tag is lowered to nodes that all carry the extent of the whole tag;
+ * q14 the brackets of a parenthesised operand are not in the extent of the enclosing binary expression; q15 the number inside the brackets of a member access is a StringLiteral. Each is "true"
  * (present), "false" (absent) or "unknown" (the probe cannot tell: the node is missing, the parse failed); the finer findings are in
  * "parts", what was read in "evidence".
  */
@@ -34,6 +37,7 @@ public final class AstQuirks {
         "        while ( q2w ) { q2y = 1; }",
         "        for ( q2i = 0; q2i < 3; q2i = q2i + 1 ) { q2z = 1; }",
         "        q3a = q3i++ < q3n;",
+        "        q3c = q3n > 0 ? \"p\" : \"z\";",
         "        q4a = null;",
         "        q4b( 1 );",
         "        q8a = q8f( 1 ) ;",
@@ -47,6 +51,15 @@ public final class AstQuirks {
         "        q6a = q6o.q6p.q6q;",
         "        q6b = q6o.q6m( 1 );",
         "        q7b = 1;",
+        "        if ( q11a ) { q11x = 1; } else if ( q11b ) { q11y = 1; } else { q11z = 1; }",
+        "        q12a = +q12y;",
+        "        lock name=\"q13n\" { q13x = 1; }",
+        "        q14a = q14x - ( q14y * q14z );",
+        "        q14b = ( q14y * q14z ) + 1;",
+        "        q15a[ 1 ] = q15n;",
+        "        q15b = q15a[ 2 ];",
+        "        q15c = q15a[ \"k\" ];",
+        "        q15d = q15a[ q15i ];",
         "    }",
         "}"
     };
@@ -54,7 +67,7 @@ public final class AstQuirks {
     /** The source that is parsed. */
     public static final String SOURCE = String.join("\n", LINES);
 
-    private static final String[] QUIRKS = {"q1", "q2", "q3", "q4", "q5", "q6", "q7", "q8", "q9", "q10"};
+    private static final String[] QUIRKS = {"q1", "q2", "q3", "q4", "q5", "q6", "q7", "q8", "q9", "q10", "q11", "q12", "q13", "q14", "q15"};
 
     /**
      * The label of each quirk in {@code capabilities().astQuirks} (contract 4.4): the one place of the table in Java, cfml/AstQuirks.cfc holds the
@@ -74,6 +87,11 @@ public final class AstQuirks {
         labels.put("q8", "ast-call-extent-before-semicolon");
         labels.put("q9", "ast-do-while-without-start");
         labels.put("q10", "ast-var-children-without-position");
+        labels.put("q11", "ast-else-if-spans-chain");
+        labels.put("q12", "ast-unary-plus-without-node");
+        labels.put("q13", "ast-lowered-tag-shares-extent");
+        labels.put("q14", "ast-parenthesis-not-in-extent");
+        labels.put("q15", "ast-index-literal-as-string");
         return java.util.Collections.unmodifiableMap(labels);
     }
 
@@ -81,7 +99,7 @@ public final class AstQuirks {
      * The labels of the quirks the probe found present, sorted: {@code "true"} puts a label in, {@code "false"}, {@code "unknown"}, a missing key,
      * garbage and every other key ({@code parts}, {@code evidence}, {@code parser}, {@code error}) leave it out.
      *
-     * @param probe what {@code inspect} answers (q1 .. q10 -> "true" | "false" | "unknown"), or null
+     * @param probe what {@code inspect} answers (q1 .. q15 -> "true" | "false" | "unknown"), or null
      */
     public static List<String> labels(Map<String, ?> probe) {
         List<String> present = new ArrayList<>();
@@ -122,7 +140,7 @@ public final class AstQuirks {
      * @param ast    the parse of {@link #SOURCE} (a tree of maps and lists, from astFromPath or from the compiler: see LegacyTree)
      * @param source the text that was parsed
      * @param error  why there is no tree (null or empty when there is)
-     * @return q1 .. q7 ("true", "false", "unknown"), parts, evidence, and error (only when the parse failed)
+     * @return q1 .. q15 ("true", "false", "unknown"), parts, evidence, and error (only when the parse failed)
      */
     public static Map<String, Object> inspect(Object ast, String source, String error) {
         AstQuirks probe = new AstQuirks(source);
@@ -146,6 +164,11 @@ public final class AstQuirks {
         probe.q8();
         probe.q9();
         probe.q10();
+        probe.q11();
+        probe.q12();
+        probe.q13();
+        probe.q14();
+        probe.q15();
         return probe.found;
     }
 
@@ -205,6 +228,12 @@ public final class AstQuirks {
             state = leftStart > identStart ? "true" : leftStart == identStart ? "false" : "unknown";
         }
         parts.put("q3Binary", identStart < 0 || binStart < 0 ? "unknown" : binStart > identStart ? "true" : binStart == identStart ? "false" : "unknown");
+        // the conditional: does it start after its own test? (a finding of its own, in "parts": it does not change the state of q3)
+        Object conditional = assigned("q3c");
+        int testStart = position(Ast.get(conditional, "test"), "start");
+        int condStart = position(conditional, "start");
+        parts.put("q3Conditional", testStart < 0 || condStart < 0 ? "unknown" : condStart > testStart ? "true" : condStart == testStart ? "false" : "unknown");
+        evidence.put("q3Conditional", "ConditionalExpression " + describe(conditional) + ", its test " + describe(Ast.get(conditional, "test")));
         note("q3", state, "left of the comparison " + describe(left) + ", the variable " + describe(ident) + ", BinaryExpression " + describe(binary));
     }
 
@@ -320,6 +349,171 @@ public final class AstQuirks {
         note("q10", combine(states), String.join("; ", shown));
     }
 
+    /**
+     * q11: the {@code else if} arm is a positioned IfStatement that starts at its {@code else} and ends where the whole chain ends (the outer statement and
+     * the alternate end at the same offset). An arm with no position at all is not this quirk (it is q4's), a positioned arm that starts at its {@code if} or
+     * ends at its own end neither.
+     */
+    private void q11() {
+        Object outer = statementOf("IfStatement", "q11a");
+        Object alternate = Ast.get(outer, "alternate");
+        if (!Ast.isStruct(outer) || !Ast.isType(alternate, "IfStatement")) {
+            note("q11", "unknown", describe(outer) + "; alternate " + describe(alternate));
+            return;
+        }
+        int elseAt = offsetOf("else if ( q11b");
+        int start = position(alternate, "start");
+        int end = position(alternate, "end");
+        int chainEnd = position(outer, "end");
+        parts.put("q11Start", start < 0 ? "none" : start == elseAt ? "else" : start > elseAt ? "after-else" : "before-else");
+        parts.put("q11End", end < 0 ? "none" : chainEnd < 0 ? "unknown" : end == chainEnd ? "chain" : "own");
+        String state = start < 0 ? "false" : chainEnd < 0 ? "unknown" : start == elseAt && end == chainEnd ? "true" : "false";
+        note("q11", state, "outer " + describe(outer) + ", alternate " + describe(alternate) + " (the else is at " + elseAt + ")");
+    }
+
+    /**
+     * q12: a unary plus makes no node: in {@code x = +y} the operand is the only node of {@code +y}, its extent starts after the plus, and the enclosing node
+     * (the assignment) starts before it. A node that starts at the plus (Lucee's UnaryExpression) is not this quirk.
+     */
+    private void q12() {
+        Object assignment = assignment("q12a");
+        Object operand = Ast.get(assignment, "right");
+        int plus = offsetOf("+q12y");
+        int start = position(operand, "start");
+        int outerStart = position(assignment, "start");
+        String state = "unknown";
+        if (start >= 0 && outerStart >= 0 && hasSlice(operand)) {
+            if (start == plus) {
+                state = "false";
+            } else if (start > plus && outerStart < plus && rtrim(sliceOf(operand)).equals("q12y")) {
+                state = "true";
+            }
+        }
+        note("q12", state, "the right side " + describe(operand) + ", the assignment " + describe(assignment) + " (the plus is at " + plus + ")");
+    }
+
+    /**
+     * q13: a script-form tag ({@code lock name="q13n" { ... }}) is lowered to synthetic nodes that all carry the extent of the whole tag: true only when two
+     * nodes of different types, one inside the other, both read the whole tag. A tag node that covers the tag while its children (the body's statements) are
+     * positioned inside it is not sharing: false; unknown when no node covers the tag or the body's statement is missing.
+     */
+    private void q13() {
+        String tag = "lock name=\"q13n\" { q13x = 1; }";
+        int at = offsetOf(tag);
+        Object body = assignment("q13x");
+        List<Object> sharing = new ArrayList<>();
+        boolean nested = false;
+        for (Item item : nodes) {
+            if (coversTag(item.node, at, tag)) {
+                sharing.add(item.node);
+                if (item.parent != null && coversTag(item.parent, at, tag) && !Ast.typeOf(item.parent).equals(Ast.typeOf(item.node))) {
+                    nested = true;
+                }
+            }
+        }
+        StringBuilder shown = new StringBuilder("body " + describe(body) + "; the tag is " + at + "-" + (at + tag.length()) + ", nodes reading all of it:");
+        List<String> types = new ArrayList<>();
+        for (Object node : sharing) {
+            types.add(Ast.typeOf(node));
+        }
+        shown.append(sharing.isEmpty() ? " none" : " " + String.join(", ", types));
+        List<String> inside = new ArrayList<>();
+        int bodyStart = position(body, "start");
+        int bodyEnd = position(body, "end");
+        int others = 0; // nodes of the tag that are not the body statement or part of it
+        for (Item item : nodes) {
+            int s = position(item.node, "start");
+            if (s >= at && s < at + tag.length()) {
+                if (inside.size() < 8) {
+                    inside.add(describe(item.node));
+                }
+                if (s < bodyStart || s >= bodyEnd) {
+                    others++;
+                }
+            }
+        }
+        shown.append("; starting inside it: ").append(String.join(", ", inside));
+        parts.put("q13Sharing", String.valueOf(sharing.size()));
+        String state = "unknown";
+        if (bodyStart >= 0 && (!sharing.isEmpty() || others > 0)) {
+            state = nested ? "true" : bodyStart > at ? "false" : "unknown";
+        }
+        note("q13", state, shown.toString());
+    }
+
+    /**
+     * q14: the brackets of a parenthesised operand are not in the extent of the enclosing binary expression: in {@code x - ( y * z )} the binary ends before
+     * the closing bracket, in {@code ( y * z ) + 1} it starts after the opening one. True when either shape drops its bracket; false when both are inside;
+     * unknown when a node is missing, has no position, or reads something else than the operands (e.g. starts before the bracket: not told).
+     */
+    private void q14() {
+        List<String> states = new ArrayList<>();
+        List<String> shown = new ArrayList<>();
+        Object last = assigned("q14a"); // x - ( y * z ): the last operand is the bracketed one
+        int close = source.indexOf(')', Math.max(0, offsetOf("( q14y * q14z );")));
+        String state = "unknown";
+        if (hasSlice(last) && close >= 0) {
+            int end = position(last, "start") + rtrim(sliceOf(last)).length();
+            state = end > close ? "false" : end > offsetOf("q14z") ? "true" : "unknown";
+        }
+        parts.put("q14Last", state);
+        states.add(state);
+        shown.add("q14Last " + describe(last) + " (the closing bracket is at " + close + ")");
+        Object first = assigned("q14b"); // ( y * z ) + 1: the first operand is the bracketed one
+        int open = offsetOf("( q14y * q14z ) + 1");
+        state = "unknown";
+        if (hasSlice(first) && open >= 0) {
+            int start = position(first, "start");
+            state = start == open ? "false" : start > open && start <= source.indexOf("q14y", open) ? "true" : "unknown";
+        }
+        parts.put("q14First", state);
+        states.add(state);
+        shown.add("q14First " + describe(first) + " (the opening bracket is at " + open + ")");
+        note("q14", combine(states), String.join("; ", shown));
+    }
+
+    /**
+     * q15: the number inside the brackets of a member access is a StringLiteral node, not a numeric literal ({@code x[ 1 ]}, {@code y = x[ 2 ]}): a consumer
+     * that matches NumberLiteral misses array indexes. True when the property node of a bracket access of a number is a StringLiteral whose text is a
+     * number (trailing blanks allowed); false when it is a numeric literal node (its type has "Number" or "Numeric" in it); unknown when the node is missing, has no
+     * position, or has another type (an identifier, an unpositioned node). The controls {@code x[ "k" ]} (a real string) and {@code x[ i ]} (an identifier) are
+     * in "parts" (q15String, q15Identifier) and cannot make the word true: only a number's text does.
+     */
+    private void q15() {
+        List<String> states = new ArrayList<>();
+        List<String> shown = new ArrayList<>();
+        Object[][] checks = {{"q15Left", assignment("q15a") == null ? null : Ast.get(assignment("q15a"), "left")}, {"q15Right", assigned("q15b")}};
+        for (Object[] check : checks) {
+            Object property = Ast.get(check[1], "property");
+            String type = Ast.typeOf(property);
+            String text = hasSlice(property) ? rtrim(sliceOf(property)) : null;
+            String state = "unknown";
+            if (text != null && !text.isEmpty()) {
+                if (type.equals("StringLiteral") && text.matches("[0-9]+")) {
+                    state = "true";
+                } else if (type.contains("Number") || type.contains("Numeric")) {
+                    state = "false";
+                }
+            }
+            parts.put((String) check[0], state);
+            states.add(state);
+            shown.add(check[0] + " " + describe(check[1]) + ", index " + describe(property));
+        }
+        Object[][] controls = {{"q15String", assigned("q15c")}, {"q15Identifier", assigned("q15d")}};
+        for (Object[] control : controls) {
+            Object property = Ast.get(control[1], "property");
+            String text = hasSlice(property) ? rtrim(sliceOf(property)) : null;
+            parts.put((String) control[0], text == null ? "unknown" : Ast.typeOf(property) + (text.matches("[0-9]+") ? " (a number)" : ""));
+            shown.add(control[0] + " " + describe(property));
+        }
+        note("q15", combine(states), String.join("; ", shown));
+    }
+
+    /** whether a node reads the whole tag (the blanks after it do not count) */
+    private boolean coversTag(Object node, int at, String tag) {
+        return hasSlice(node) && position(node, "start") == at && rtrim(sliceOf(node)).equals(tag);
+    }
+
     /** the base of the column of a node: its column minus where it is on its line (0 when the columns count from 0, 1 from 1), -1 when it cannot be said */
     private int baseOf(Object node) {
         Object start = Ast.get(node, "start");
@@ -392,9 +586,14 @@ public final class AstQuirks {
 
     /** the right side of the assignment `marker = ...` */
     private Object assigned(String marker) {
+        return Ast.get(assignment(marker), "right");
+    }
+
+    /** the assignment `marker = ...` */
+    private Object assignment(String marker) {
         for (Item item : nodes) {
             if (Ast.isType(item.node, "AssignmentExpression") && isNamed(Ast.get(item.node, "left"), marker) && Ast.isStruct(Ast.get(item.node, "right"))) {
-                return Ast.get(item.node, "right");
+                return item.node;
             }
         }
         return null;

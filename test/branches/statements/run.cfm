@@ -60,10 +60,10 @@ if (url.keyExists("capabilities")) {
     abort;
 }
 if (url.keyExists("astprobe")) {
-    // the raw answer of the AST probe (q1 .. q13: "true", "false" or "unknown"), which astquirks-expected.txt pins; capabilities().astQuirks has the present words only
+    // the raw answer of the AST probe (q1 .. q15: "true", "false" or "unknown"), which astquirks-expected.txt pins; capabilities().astQuirks has the present words only
     raw = createObject("java", "io.github.xdecock.luceecoverage.BranchAnalysis").astQuirks(getPageContext().getClass());
     answer = {};
-    for (n = 1; n <= 13; n++) answer["q" & n] = raw.get("q" & n);
+    for (n = 1; n <= 15; n++) answer["q" & n] = raw.get("q" & n);
     writeOutput(serializeJSON(answer));
     abort;
 }
