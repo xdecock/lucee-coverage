@@ -543,6 +543,9 @@ final class PageFiles {
         out.put("lines", lines);
         out.put("crc32", hits.getCrc32());
         out.put("instrumented", hits.isInstrumented());
+        if (!hits.getDefaultsNotLogged().isEmpty()) { // only then: see the reason not-probed
+            out.put("defaultsNotLogged", new ArrayList<>(hits.getDefaultsNotLogged()));
+        }
         return out;
     }
 }

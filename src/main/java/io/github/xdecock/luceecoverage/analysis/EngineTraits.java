@@ -51,7 +51,7 @@ public final class EngineTraits {
     /**
      * The words of {@code quirks}: what the engine does that explains a surprising figure without making one wrong. Sorted. A word that the
      * execution probe ({@code ExecQuirks}, the same word) answers is the probe's: "true" puts it in, "false" leaves it out, "unknown", a
-     * missing key or no probe keep what the table of builds says. Only {@code static-blocks-unlogged} is conditional so far: the others go
+     * missing key or no probe keep what the table of builds says. Only {@code static-blocks-unlogged} and {@code default-arguments-unlogged} are conditional so far: the others go
      * through {@link #probed} the same way when they become so.
      *
      * @param luceeVersion {@code server.lucee.version}
@@ -62,7 +62,10 @@ public final class EngineTraits {
         if (parse(luceeVersion) == null) {
             return found;
         }
-        found.add("default-arguments-unlogged");
+        // a literal default is logged by the agent started with defaults=all (not by default, nor by the bundle): found by running it, not assumed
+        if (probed("default-arguments-unlogged", true, probe)) {
+            found.add("default-arguments-unlogged");
+        }
         if (before(luceeVersion, DO_LINE_DROPPED)) {
             found.add("do-statement-logged");
         }

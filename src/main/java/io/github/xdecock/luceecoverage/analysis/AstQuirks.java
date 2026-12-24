@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * PROTOTYPE, internal, not wired into capabilities(): which position quirks of Lucee's own AST the running engine has, found by parsing a
+ * Internal; feeds capabilities().astQuirks (via the labels): which position quirks of Lucee's own AST the running engine has, found by parsing a
  * small source of ours ({@link #SOURCE}, one marked construct per quirk) and comparing what the tree says with what the text says. A
  * feature test: node types, start/end offsets and the probe's own text only, no version number. The same rule is in cfml/AstQuirks.cfc,
  * which stays the reference (keep the two equal).

@@ -12,13 +12,14 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * PROTOTYPE, internal (not part of capabilities()): what the execution log of the running engine does with four constructs, found by running
+ * Internal (feeds the conditional quirks of capabilities()): what the execution log of the running engine does with four constructs, found by running
  * {@code cfml/ExecProbeSubject.cfc} once in a scratch request ({@link Requests#scratch}: nothing it records reaches a capture) and reading
  * the lines it recorded. The reference of {@code cfml/ExecQuirks.cfc}: the same rule, the same words. No version number.
  *
  * <pre>
  * do-statement-logged         "true": the line of {@code do \{} has a statement of its own. "false": it has none.
- * default-arguments-unlogged  "true": the line of a default value alone on its line has none.
+ * default-arguments-unlogged  "true": the line of a literal default value alone on its line has none (the agent logs one with defaults=all, by default
+ *                             it logs the expression ones only: the control line {@code default-expression} is in the evidence, not a word).
  * static-blocks-unlogged      "true": the statement inside {@code static \{ \}} has none.
  * try-finally-return          "true": the return of a try with a finally carries two conditional jumps (the ternary's and the compiler's abort
  *                             check), where one is the model's: only known where the jumps are counted (the agent with =expressions).
@@ -92,7 +93,9 @@ public final class ExecQuirks {
         } else {
             boolean logged = byLine.containsKey(mark.get("default"));
             state.put("default-arguments-unlogged", String.valueOf(!logged));
-            evidence.put("default-arguments-unlogged", "default line " + mark.get("default") + (logged ? " has " : " has no ") + "statement");
+            evidence.put("default-arguments-unlogged", "default line " + mark.get("default") + (logged ? " has " : " has no ") + "statement"
+                + (mark.containsKey("default-expression") ? "; expression default line " + mark.get("default-expression")
+                    + (byLine.containsKey(mark.get("default-expression")) ? " has " : " has no ") + "statement" : ""));
         }
         if (!staticRan || !doRan) {
             evidence.put("static-blocks-unlogged", !staticRan ? "the static block did not run inside the probe" : "control line do-body not recorded");

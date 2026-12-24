@@ -99,7 +99,7 @@ counts.
   an instance against 1.33 µs, the logged one 1.36 times the time of the other (median of the rounds' ratios; rounds from 1.06 to 1.36, the machine was shared:
   read it as "about +0.4 µs for ten statements", the cost of a logged statement). Without a pseudo-constructor nothing changes.
 - **`static { }` blocks are logged by the same rewrite.** Lucee compiles the body of a block into the page method `staticConstructor(PageContext, ComponentImpl)`, which has no "call" in its name either; the test also lets that exact name through. The block runs in the request's page context, once per component class (not once per instance; a child runs its own block, not its parent's again), so a line of a block counts class initialisations, and the multi-line statement `X = {\n a: 1\n};` is the line where it starts. A block that ran before `Coverage.begin()` (the class was loaded earlier in the JVM) is a line with 0 hits: nothing replays it. The bundle has no ASM and `pseudoconstructor=off` leaves the class alone: there the block stays unlogged (`capabilities().quirks` says it, found by running a probe, see [limits and quirks](usage.md#limits-and-quirks)). `static function` bodies were always logged.
-- **Still not logged:** the default values of arguments (`function f(a = g())`: the expression is evaluated outside any statement). They have no line in `lines()`.
+- **Argument defaults:** only the ones that are expressions are logged (see below); a literal default (`a = 1`) has no line unless `defaults=all`.
 - **The class cache.** A page compiled before the agent has no calls, and still has none: `getBranchesNotMeasured()` lists it as
   `not-instrumented` when it has a statement the agent logs, which since this change includes a component with nothing but statements outside
   its functions (with the bundle, or `pseudoconstructor=off`, it is still 0 of 0).
@@ -142,6 +142,33 @@ This is a feature of the agent only. The bundle is configured as Lucee's executi
 of every page that was compiled with the calls: there is no moment where the bundle can tell Lucee to skip a page. It works on
 Lucee 5.3 to 7.1 (the integration matrix has an `agent-include` mode that checks that a component outside the folders has no
 statement, and that the others still have).
+
+## Argument defaults that are expressions
+
+Lucee never logs the default of an argument: it compiles the defaults of a page's functions into one method, `udfDefaultValue(PageContext, int function, int argument,
+Object)` (and `udfDefaultValue1`, `2`, ... when the page has more than ten functions), and logs only the statements of the methods that run the code. A default that is
+an expression (`now()`, `createUUID()`, `#1 + 1#`, `[]`, `arguments.x`) is evaluated at each call that needs it, and that is code that ran (or did not) without a trace.
+
+The agent writes, at the start of the arm of such a default, the call the compiler would have written for a statement, `pc.exeLogStart(offset, id)`, so the default is one
+more statement of the page: its line is executable, it has the hits of the evaluations, and 0 when no call ever needed it.
+
+- **Which arms.** The arms are found by their shape (`if (argument == n) return <default>;`), and a default is a *literal* (`"x"`, `1`, `true`, `null`) or an expression by what it
+  compiles to, the way Lucee tells them apart for the metadata of a function (`getMetaData` evaluates a literal default, never an expression). By default only the expression
+  defaults are probed. `defaults=all` probes the literal ones too (a default that is never needed is then an uncovered line, one that is is a hit); the default does not, because a literal
+  has nothing to execute and a line that is never a decision rarely deserves a report line.
+- **A real call only.** Lucee evaluates a default for more than a call: `getMetaData` evaluates the literal ones, a `dump` of a component or a function evaluates every one (Lucee's `UDFUtil`).
+  Neither is an execution, and the probe must not count them. The agent therefore patches Lucee's `UDFImpl` (the calls of `getDefaultValue` in `defineArguments` and, from Lucee 7.1,
+  `nullOrDefault` pass a marker the probes wait for): a probe logs only when the marker is there, so a metadata walk or a dump adds no hit, with either value of `defaults`. The
+  evaluation matrix is the same on Lucee 5.3 to 8.0. If `UDFImpl` is not as expected the agent leaves it alone, says so once on stderr, and writes no probe at all (nothing could hit it, and a 0 would be a lie).
+- **Which line.** The line of the first instruction of the arm: the line the default starts on (the line of the `default` attribute of a `<cfargument>`, whichever line the tag
+  starts on). Its offset is the last character of that line that is not white space (not the first, where a statement of the same line starts: `var f = function( a = now() ) { }` is
+  two statements, the assignment and the default), and in a script component of Lucee 5.3 to 6.1 it is shifted like every offset of those engines. Two defaults on one line are one statement of that line.
+- **When it counts.** At each evaluation: a call that does not pass the argument, and on Lucee 7.1 and later a call that passes `null` (before, an explicit `null` is a value). Not at
+  `getMetaData`, `getComponentMetadata` or a `dump` (see *A real call only*).
+- **Fail closed.** A page whose arms are not as expected, whose source cannot be read or whose lines the source does not have is left as Lucee compiled it, and so is one compiled before the
+  agent. The analysis learns what the agent wrote (`DefaultProbe.offsetsOf`), so a line is never reported as not run when nothing could have recorded it; the bundle, which has no agent, is as before.
+- **Option** `defaults=expressions` (what is not said), `defaults=all` (literals too), `defaults=off` (no probe and no patch of `UDFImpl`: the figures of before). Another value is reported on stderr and means `expressions`.
+- **`capabilities().quirks`.** `default-arguments-unlogged` is present unless the execution probe saw the line of a literal default logged, which only `defaults=all` makes happen.
 
 ## Branches inside expressions
 

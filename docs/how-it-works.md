@@ -109,7 +109,7 @@ Found by running the same fixture app on every engine (see [CONTRIBUTING.md](../
   `call()` method nears the JVM's 64 KB limit stops compiling ("Method too large"). `Coverage.cfc` lists it as
   `SKIPPED` in `summary.txt` and carries on; the fix is to split the template into includes. One caveat when splitting:
   `<cfimport>` is per template, so every include that uses an imported tag prefix needs its own.
-- **Not logged by Lucee, whatever the agent does:** the `static { }` blocks of a component and the default values of function arguments have no line.
+- **Not logged by Lucee, whatever the agent does:** nothing that matters here: the agent logs the `static { }` blocks and the expression defaults of function arguments (literal defaults: only with `defaults=all`).
   With the bundle, the statements of a component outside its functions (`this.x = 1`, `property`, an `if` in the body) are not logged either; the
   [agent](agent.md#the-statements-outside-the-functions-of-a-component) logs them.
 - **Line coverage by default.** Branch coverage is opt-in (`level = "full"`) and counts decisions (one `if (a && b)` is one decision), not the parts of an expression (`a && b`, `a ? b : c`); the [design](branch-coverage-design.md#limits) lists what is not a decision. It needs Lucee 7.0.0.296+ to parse the sources; recording works on every engine. See [usage](usage.md#branch-coverage).

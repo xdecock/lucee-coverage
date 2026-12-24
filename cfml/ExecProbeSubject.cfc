@@ -20,7 +20,8 @@ component {
     function defaults(
         a =
             1, // @default
-        b = 2
+        b = 2,
+        c = now() // @default-expression
     ) {
         return a + b; // @default-body
     }

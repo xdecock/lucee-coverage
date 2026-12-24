@@ -6,6 +6,7 @@ import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -68,13 +69,28 @@ public final class Coverage {
         }
     }
 
-    /** Whether the agent tried to count the jumps of the page and could not (they are then missing, not absent). */
+    /** Whether the agent tried to count the jumps of the page and could not: they are then missing, not absent (reason {@code not-probed}). */
     public static boolean jumpsNotProbed(Class<?> pageClass) {
         try {
             return io.github.xdecock.luceecoverage.agent.Probes.notProbed(pageClass);
         } catch (NoClassDefFoundError e) {
             return false; // the bundle mode has no agent
         }
+    }
+
+    /** The lines of the defaults of arguments of the classes that the agent could not probe: not logged, so not in any figure. */
+    private static List<Integer> defaultsNotLogged(List<Class<?>> pageClasses) {
+        java.util.SortedSet<Integer> lines = new java.util.TreeSet<>();
+        try {
+            for (Class<?> pageClass : pageClasses) {
+                for (int line : io.github.xdecock.luceecoverage.agent.DefaultProbe.missedLines(pageClass)) {
+                    lines.add(line);
+                }
+            }
+        } catch (NoClassDefFoundError e) {
+            // the bundle mode has no agent
+        }
+        return new java.util.ArrayList<>(lines);
     }
 
     /** Whether the agent counts the jumps of the pages (it was started with the {@code expressions} argument). */
@@ -372,8 +388,10 @@ public final class Coverage {
         private final Map<Integer, Long> lines;
         private final String crc32;
         private final boolean instrumented;
+        private final List<Integer> defaultsNotLogged;
 
-        PageHits(Map<Integer, Long> offsets, Map<Integer, Long> lines, String crc32, boolean instrumented) {
+        PageHits(Map<Integer, Long> offsets, Map<Integer, Long> lines, String crc32, boolean instrumented, List<Integer> defaultsNotLogged) {
+            this.defaultsNotLogged = defaultsNotLogged;
             this.offsets = offsets;
             this.lines = lines;
             this.crc32 = crc32;
@@ -389,6 +407,14 @@ public final class Coverage {
          */
         public boolean isInstrumented() {
             return instrumented;
+        }
+
+        /**
+         * The lines of the arguments' defaults that are expressions and that the agent could not probe (the page class is too large with the
+         * probe, or was compiled without the agent being told): they are in no other figure of this file, which is incomplete there.
+         */
+        public List<Integer> getDefaultsNotLogged() {
+            return defaultsNotLogged;
         }
 
         /** CRC-32 (8 hex digits) of the source bytes these figures were read with: what offsets.json says the figures belong to. */
@@ -436,7 +462,7 @@ public final class Coverage {
         int[] lineStarts = lineStarts(source);
         TreeMap<Integer, Long> lines = new TreeMap<>();
         measured.forEach((offset, hits) -> lines.merge(lineOf(lineStarts, offset), hits, Long::sum));
-        return new PageHits(measured, lines, String.format("%08x", crc.getValue()), page.instrumented);
+        return new PageHits(measured, lines, String.format("%08x", crc.getValue()), page.instrumented, defaultsNotLogged(pageClasses));
     }
 
     /**
@@ -593,7 +619,7 @@ public final class Coverage {
      * do not count (a docblock, a {@code <!--- --->} comment), and what the file says further down does not matter: a script
      * component may well mention {@code <cfcomponent>} in a string or a comment.
      */
-    static boolean isScriptComponent(String path, String source) {
+    public static boolean isScriptComponent(String path, String source) {
         return path.toLowerCase().endsWith(".cfc") && firstSignificant(source) != '<';
     }
 

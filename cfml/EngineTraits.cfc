@@ -32,7 +32,7 @@ component {
 
     /**
      * The words of quirks. A word that the execution probe (ExecQuirks, the same word) answers is the probe's: "true" puts it in, "false" leaves it out,
-     * "unknown", a missing key or no probe at all (the default) keep what the table of builds says. Only static-blocks-unlogged is conditional so far:
+     * "unknown", a missing key or no probe at all (the default) keep what the table of builds says. Only static-blocks-unlogged and default-arguments-unlogged are conditional so far:
      * the others go through probed() the same way when they become so.
      *
      * @version server.lucee.version
@@ -44,7 +44,10 @@ component {
         if (isNull(parse(arguments.version))) {
             return found;
         }
-        found.append("default-arguments-unlogged");
+        // a literal default is logged by the agent started with defaults=all (not by default, nor by the bundle): found by running it, not assumed
+        if (probed("default-arguments-unlogged", true, arguments.probe)) {
+            found.append("default-arguments-unlogged");
+        }
         if (before(arguments.version, variables.doLineDropped)) {
             found.append("do-statement-logged");
         }

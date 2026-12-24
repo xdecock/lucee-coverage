@@ -4,7 +4,8 @@
  * the probe's own text, no version number. The reference of ExecQuirks.java (interpret): the same rule, the same words.
  *
  *   do-statement-logged         "true": the line of `do {` has a statement of its own
- *   default-arguments-unlogged  "true": the default value alone on its line has none
+ *   default-arguments-unlogged  "true": the literal default value alone on its line has none (the agent logs it with defaults=all; the expression default control,
+ *                               default-expression, is in the evidence only)
  *   static-blocks-unlogged      "true": the statement inside static { } has none
  *   try-finally-return          "true": the return of a try / finally carries two conditional jumps (needs the agent started with =expressions)
  * Each is "true", "false" or "unknown" (no recorder, the probe did not run, a control line was not recorded). Without the agent or the bundle's log
@@ -76,7 +77,8 @@ component {
         } else {
             logged = structKeyExists(byLine, mark["default"]);
             out["default-arguments-unlogged"] = logged ? "false" : "true";
-            evidence["default-arguments-unlogged"] = "default line " & mark["default"] & (logged ? " has " : " has no ") & "statement";
+            evidence["default-arguments-unlogged"] = "default line " & mark["default"] & (logged ? " has " : " has no ") & "statement"
+                & (structKeyExists(mark, "default-expression") ? "; expression default line " & mark["default-expression"] & (structKeyExists(byLine, mark["default-expression"]) ? " has " : " has no ") & "statement" : "");
         }
         if (!arguments.staticRan || !doRan) {
             evidence["static-blocks-unlogged"] = !arguments.staticRan ? "the static block did not run inside the probe" : "control line do-body not recorded";

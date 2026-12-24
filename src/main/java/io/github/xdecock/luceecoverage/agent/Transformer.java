@@ -141,12 +141,19 @@ public final class Transformer implements ClassFileTransformer {
 
     @Override
     public byte[] transform(ClassLoader loader, String name, Class<?> redefined, ProtectionDomain domain, byte[] bytes) {
-        if (expressions && name != null && loader != null && name.contains("$cf")) {
-            if (Hook.isLeftOut(name.replace('/', '.'))) {
+        if (name != null && loader != null && name.contains("$cf")) {
+            if (expressions && Hook.isLeftOut(name.replace('/', '.'))) {
                 Probes.discard(loader, name.replace('/', '.')); // what an earlier definition of the class had
+                DefaultProbe.forget(loader, name);
                 return null;
             }
-            return probe(loader, name, bytes);
+            byte[] defaults = DefaultProbe.enabled() ? DefaultProbe.rewrite(loader, name, bytes) : null;
+            byte[] current = defaults != null ? defaults : bytes;
+            byte[] probed = expressions ? probe(loader, name, current) : null;
+            return probed != null ? probed : defaults;
+        }
+        if (DefaultGate.CLASS.equals(name)) {
+            return DefaultProbe.enabled() ? gateDefaults(bytes) : null;
         }
         if (pseudoConstructor && PseudoConstructor.CLASS.equals(name)) {
             return logPseudoConstructor(bytes);
@@ -212,6 +219,22 @@ public final class Transformer implements ClassFileTransformer {
             System.err.println("lucee-coverage agent: cannot transform " + name + ": " + t);
             return null;
         }
+    }
+
+    private static byte[] gateDefaults(byte[] bytes) {
+        String[] why = {null};
+        try {
+            byte[] changed = DefaultGate.rewrite(bytes, why);
+            if (changed != null) {
+                DefaultProbe.gate(true);
+                return changed;
+            }
+        } catch (Throwable t) {
+            why[0] = String.valueOf(t);
+        }
+        DefaultProbe.gate(false);
+        System.err.println("lucee-coverage agent: the defaults of the arguments will not be logged: " + DefaultGate.CLASS + " is not as expected (" + why[0] + "), left unchanged");
+        return null;
     }
 
     private static byte[] logPseudoConstructor(byte[] bytes) {
@@ -371,7 +394,7 @@ public final class Transformer implements ClassFileTransformer {
             return writer.toByteArray();
         } catch (Throwable t) {
             Probes.failed(loader, name.replace('/', '.'));
-            System.err.println("lucee-coverage agent: cannot instrument " + name + ": " + t);
+            System.err.println("lucee-coverage agent: cannot instrument " + name + " (the branches inside its expressions are listed as not-probed): " + t);
             return null;
         }
     }

@@ -110,10 +110,23 @@ class EngineTraitsTest {
     }
 
     @Test
-    void theProbeAnswersOfTheOtherWordsChangeNothingYet() {
-        Map<String, String> all = Map.of("do-statement-logged", "true", "default-arguments-unlogged", "false", "try-finally-return", "true", "static-blocks-unlogged", "false");
+    void theProbeAnswersOfTheOtherWordsChangeNothingYetAndATrueDefaultWordChangesNothing() {
+        Map<String, String> all = Map.of("do-statement-logged", "true", "default-arguments-unlogged", "true", "try-finally-return", "true", "static-blocks-unlogged", "false");
         assertEquals(words("default-arguments-unlogged"), EngineTraits.quirks("7.1.2.195", all));
         assertEquals(words("default-arguments-unlogged do-statement-logged log-compile-failure"), EngineTraits.quirks("5.3.12.1", all));
+    }
+
+    @Test
+    void theDefaultWordFollowsTheProbeWhenItAnswers() {
+        String v = "7.1.2.195";
+        // the agent started with defaults=all logs the literal default of the control: no word
+        assertEquals(words("static-blocks-unlogged"), EngineTraits.quirks(v, Map.of("default-arguments-unlogged", "false")));
+        assertEquals(words("default-arguments-unlogged static-blocks-unlogged"), EngineTraits.quirks(v, Map.of("default-arguments-unlogged", "true")));
+        // not known: what it always said
+        assertEquals(words("default-arguments-unlogged static-blocks-unlogged"), EngineTraits.quirks(v, Map.of("default-arguments-unlogged", "unknown")));
+        assertEquals(words("default-arguments-unlogged static-blocks-unlogged"), EngineTraits.quirks(v, Map.of("default-arguments-unlogged", "garbage")));
+        assertEquals(words("default-arguments-unlogged do-statement-logged log-compile-failure"), EngineTraits.quirks("5.3.12.1", Map.of("static-blocks-unlogged", "false")));
+        assertEquals(words("do-statement-logged log-compile-failure"), EngineTraits.quirks("5.3.12.1", Map.of("static-blocks-unlogged", "false", "default-arguments-unlogged", "false")));
     }
 
     @Test
