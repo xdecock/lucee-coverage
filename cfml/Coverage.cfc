@@ -148,6 +148,17 @@ component {
         }
     }
 
+    private void function markNotProbed(required struct file) {
+        var listed = arguments.file.expressionUnmeasured ?: [];
+        for (var unmeasured in listed) {
+            unmeasured["reason"] = unmeasured.reason ?: "not-probed";
+        }
+        if (structKeyExists(arguments.file, "expressionError")) {
+            listed.append({"line": 1, "expected": 0, "actual": 0, "reason": "not-probed"});
+            arguments.file.expressionUnmeasured = listed;
+        }
+    }
+
     // The string expressions (cfloop condition="a and b") have no jump to count: they are listed as not measured, with their reason.
     private void function addStringExpressions(required struct file, required array lines) {
         if (arrayIsEmpty(arguments.lines)) {
@@ -192,24 +203,30 @@ component {
                 unanalysed.append({"file": file.file, "reason": left(e.message, 160)});
                 continue;
             }
-            if (structKeyExists(file, "jumps")) {
+            // A class the agent could not probe is analysed with no jump at all: the statements with a decision inside an expression are then
+            // the ones that do not match, which is the list of what is missing.
+            var notProbed = file.expressionsNotProbed ?: false;
+            if (notProbed || structKeyExists(file, "jumps")) {
                 // Its own try: a source the expression analysis does not understand keeps the branches of its statements.
                 try {
                     var expected = current && structKeyExists(found, "expressions") ? found.expressions : expressions.find(file.path);
-                    var inside = expressions.count(expected, file.jumps);
+                    var inside = expressions.count(expected, notProbed ? [] : file.jumps);
                     decisions.append(inside.decisions, true);
                     file.expressionLinesNotMeasured = arrayLen(inside.unmeasured);
                     file.expressionUnmeasured = inside.unmeasured;
                 } catch (any e) {
                     // every line that has a jump is a line whose expression branches are not measured
                     var jumpLines = {};
-                    for (var jump in file.jumps) {
+                    for (var jump in notProbed ? [] : file.jumps) {
                         jumpLines[toString(jump["line"])] = true;
                     }
                     file.expressionLinesNotMeasured = structCount(jumpLines);
                     file.expressionUnmeasured = [];
                     file.expressionError = left(e.message, 160);
                 }
+            }
+            if (notProbed) {
+                markNotProbed(file);
             }
             if (variables.java.countsJumps()) {
                 try {
@@ -268,6 +285,7 @@ component {
                 var javaOffsets = pageHits.getOffsets();
                 var javaLines = pageHits.getLines();
                 var javaJumps = variables.java.jumps(page.getClass());
+                var notProbedClass = variables.java.jumpsNotProbed(page.getClass());
             } catch (any e) {
                 // e.g. "Method too large": the instrumented page exceeds the JVM's 64 KB method limit.
                 skipped.append({"file": relative, "reason": left(e.message, 160)});
@@ -292,6 +310,9 @@ component {
                 for (var jump in javaJumps) {
                     entry.jumps.append(jump);
                 }
+            }
+            if (notProbedClass) {
+                entry["expressionsNotProbed"] = true;
             }
             measured.append(entry);
         }

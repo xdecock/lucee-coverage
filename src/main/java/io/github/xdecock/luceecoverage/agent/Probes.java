@@ -44,6 +44,8 @@ public final class Probes {
      */
     private static final class Owner extends WeakReference<ClassLoader> {
         final Map<String, List<Site>> byClass = new HashMap<>();
+        /** The classes that should have probes and have none, see {@link #failed}. */
+        final java.util.Set<String> notProbed = new java.util.HashSet<>();
 
         Owner(ClassLoader loader) {
             super(loader, QUEUE);
@@ -124,7 +126,21 @@ public final class Probes {
     static synchronized void begin(ClassLoader loader, String className) {
         purge();
         Owner owner = OWNERS.computeIfAbsent(loader, Owner::new);
+        owner.notProbed.remove(className);
         release(owner.byClass.put(className, new ArrayList<>()));
+    }
+
+    /** A class whose probes could not be written (too large for the JVM with them, say): it runs as Lucee compiled it and counts no jump. */
+    static synchronized void failed(ClassLoader loader, String className) {
+        discard(loader, className);
+        OWNERS.computeIfAbsent(loader, Owner::new).notProbed.add(className);
+    }
+
+    /** Whether the agent tried to probe the page class and could not: what its jumps would tell is not there, which is not "no jump". */
+    public static synchronized boolean notProbed(Class<?> pageClass) {
+        ClassLoader loader = pageClass.getClassLoader();
+        Owner owner = loader == null ? null : OWNERS.get(loader);
+        return owner != null && owner.notProbed.contains(pageClass.getName());
     }
 
     /** Registers a jump of the class being transformed; returns the id the probe passes back. */

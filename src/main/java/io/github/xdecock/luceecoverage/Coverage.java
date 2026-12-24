@@ -40,6 +40,15 @@ public final class Coverage {
         }
     }
 
+    /** Whether the agent tried to count the jumps of the page and could not (they are then missing, not absent). */
+    public static boolean jumpsNotProbed(Class<?> pageClass) {
+        try {
+            return io.github.xdecock.luceecoverage.agent.Probes.notProbed(pageClass);
+        } catch (NoClassDefFoundError e) {
+            return false; // the bundle mode has no agent
+        }
+    }
+
     /** Whether the agent counts the jumps of the pages (it was started with the {@code expressions} argument). */
     public static boolean countsJumps() {
         try {

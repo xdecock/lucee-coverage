@@ -280,7 +280,7 @@ public final class Transformer implements ClassFileTransformer {
             }
             return writer.toByteArray();
         } catch (Throwable t) {
-            Probes.discard(loader, name.replace('/', '.'));
+            Probes.failed(loader, name.replace('/', '.'));
             System.err.println("lucee-coverage agent: cannot instrument " + name + ": " + t);
             return null;
         }

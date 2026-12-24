@@ -69,6 +69,18 @@ class ProbesTest {
     }
 
     @Test
+    void aClassThatCouldNotBeProbedIsKnownUntilItIsTransformedAgain() {
+        ClassLoader loader = ProbesTest.class.getClassLoader();
+        String name = ProbesTest.class.getName();
+        Probes.failed(loader, name);
+        assertEquals(true, Probes.notProbed(ProbesTest.class));
+        assertEquals(0, Probes.jumps(ProbesTest.class).size());
+        Probes.begin(loader, name);
+        assertEquals(false, Probes.notProbed(ProbesTest.class));
+        Probes.discard(loader, name);
+    }
+
+    @Test
     void theCountsSurviveTheTableGrowing() throws Exception {
         ClassLoader loader = loader();
         int first = register(loader, "grow$cf", 1);
@@ -76,7 +88,7 @@ class ProbesTest {
         Probes.i1(0, first, 153);
         int last = first;
         for (int i = 0; i < 5000; i++) { // past two chunks of counters
-            last = register(loader, "grow$cf", 1 + i % 7);
+            last = register(loader, "grow" + i + "$cf", 1 + i % 7); // a name of its own: registering a name again releases it
             Probes.i1(1, last, 153);
         }
         Probes.i1(0, first, 153);
