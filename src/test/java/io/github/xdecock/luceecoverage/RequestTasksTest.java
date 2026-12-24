@@ -54,6 +54,59 @@ class RequestTasksTest {
         assertEquals(0, Requests.running(), "no part is left orphaned");
     }
 
+    private static final String PATH = "/app/user.cfm";
+
+    private static long global(int position) {
+        return Recorder.state().counter(PATH, position).sum();
+    }
+
+    /** A request {@code id} whose task has counted position 7 and is still running when the request is ended. */
+    private static Box outlivingTask(String id) {
+        StatementLogTest.Log parent = new StatementLogTest.Log(new StatementLogTest.Source(PATH));
+        Box task = new Box(parent);
+        Requests.begin(id, parent.pc);
+        parent.hit(5, "a");
+        Requests.attach(task).cell(PATH, 7).inc();
+        Requests.end(id);
+        return task;
+    }
+
+    @Test
+    void aRequestIsNotOverWhileATaskOfItRuns() {
+        Box task = outlivingTask("r");
+        assertEquals(1, Requests.running());
+        assertEquals(true, Requests.view("r").live(), "a task still writes to it");
+        assertEquals(true, Requests.on, "its task still needs the logs to look for requests (jumps, its own tasks)");
+        Requests.released(task);
+        assertEquals(false, Requests.view("r").live());
+        assertEquals(false, Requests.on);
+        assertEquals(1, Requests.view("r").byPath(PATH).get(7));
+    }
+
+    @Test
+    void stopCountsATaskWhoseRequestWasReleasedOrItsIdUsedAgain() {
+        outlivingTask("r");
+        Requests.release("r");
+        outlivingTask("s");
+        Requests.begin("s", new StatementLogTest.Log(new StatementLogTest.Source(PATH)).pc);
+        Coverage.stop();
+        assertEquals(2, global(7));
+    }
+
+    @Test
+    void aRequestThatOnlyWaitsForItsTasksDoesNotCountAsOpenForTheCap() {
+        System.setProperty("lucee.coverage.maxLiveRequests", "2");
+        try {
+            outlivingTask("a");
+            Requests.begin("b", new StatementLogTest.Log(new StatementLogTest.Source(PATH)).pc);
+            Requests.Part b = Requests.current();
+            Requests.begin("c", new StatementLogTest.Log(new StatementLogTest.Source(PATH)).pc);
+            assertEquals(false, b.isEnded(), "b is one of two open requests: not ended to make room");
+        } finally {
+            System.clearProperty("lucee.coverage.maxLiveRequests");
+        }
+    }
+
     /** A log: where its part is kept, and its parent's log. */
     static class Box implements Requests.Holder {
         private final Requests.Holder parent;

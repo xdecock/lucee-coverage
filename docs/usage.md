@@ -390,7 +390,7 @@ mine = cov.forRequest( id );          // readable from inside the request: what 
   `endRequest( id )` returns the report whatever the id; `Coverage.endRequest( id )` (Java) answers `false` for an id it does not know.
 - **Tasks started by the request are credited to it.** A `cfthread`, a parallel `each`/`map`/loop, an `async` runs on a page context of its own, with the request's as its parent (`PageContext.getParentPageContext()`): its counters
   join the request of its parent, in the request that was running when the task began (a task that begins after the request ended, or whose parent had no request, is not credited). In the explicit mode the task must begin
-  while the request is open. The report of a request is complete when it, and the tasks it started, have ended: `join` them before you read it (a read before reads what they have counted so far).
+  while the request is open. The report of a request is complete when it, and the tasks it started, have ended: `join` them before you read it (a read before reads what they have counted so far). Until then the request counts as running: it is not expired or dropped, though after `endRequest` its id can be used again.
 - **Abort and timeout.** The request's counters live in the execution log of its page context, which Lucee releases after an `abort`, a timeout or an error as it does after a normal end: that release ends the request
   (what it counted is kept, and added to the global counters). An explicit request that was never ended is ended the same way. Nothing leaks: the counters of a running request are the only thing held, and a request that is
   released by a thread other than its own (a timeout) is ended from that thread.

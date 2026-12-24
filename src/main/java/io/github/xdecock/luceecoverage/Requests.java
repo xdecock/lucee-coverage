@@ -444,6 +444,7 @@ public final class Requests {
 
         /** Ends the part: global fold, merge into the report, caches dropped. Safe to call twice, and from another thread than the writer (a timeout). */
         void end() {
+            boolean last = false;
             synchronized (request) {
                 if (ended) {
                     return;
@@ -451,13 +452,18 @@ public final class Requests {
                 foldIntoGlobal();
                 mergeInto(request.report);
                 request.live.remove(this);
+                RUNNING_PARTS.remove(this);
+                if (request.live.isEmpty() && request.endedAt == 0) {
+                    request.endedAt = System.nanoTime(); // the last part: under the lock, so no task joins from here on
+                    last = true;
+                }
                 sites = new HashMap<>();
                 droppedSites = new HashMap<>();
                 ended = true;
             }
             unbind();
             RUNNING.decrementAndGet();
-            if (this == request.root) {
+            if (last) {
                 request.finished();
             }
         }
@@ -490,24 +496,33 @@ public final class Requests {
             this.report = new Part(this, null, true);
         }
 
-        Part newPart(Holder holder) {
+        /** A part for a log, or null: the request is over. */
+        synchronized Part newPart(Holder holder) {
+            if (endedAt != 0) {
+                return null;
+            }
             Part p = new Part(this, holder, false);
             live.add(p);
+            RUNNING_PARTS.add(p);
             RUNNING.incrementAndGet();
-            synchronized (this) {
-                if (root == null) {
-                    root = p;
-                }
+            if (root == null) {
+                root = p;
             }
             return p;
+        }
+
+        /** Whether the request's own part has not ended: its tasks may go on after it. */
+        boolean isOpen() {
+            Part r = root;
+            return isLive() && (r == null || !r.isEnded());
         }
 
         void markCounted() {
             counted = true;
         }
 
+        /** Once, when the last of the request's parts (its own and its tasks') has ended. */
         void finished() {
-            endedAt = System.nanoTime();
             if (counted) {
                 counted = false;
                 OPEN_EXPLICIT.decrementAndGet();
@@ -522,6 +537,8 @@ public final class Requests {
     }
 
     private static final Map<String, Request> REQUESTS = new ConcurrentHashMap<>();
+    /** Every part that has not ended, whether or not its request is still in the table (released, or its id used again): a global read needs them all. */
+    private static final Set<Part> RUNNING_PARTS = ConcurrentHashMap.newKeySet();
     /** The finished, unreleased reports, oldest first. */
     private static final ConcurrentLinkedDeque<Request> ENDED = new ConcurrentLinkedDeque<>();
     private static final AtomicLong AUTO_IDS = new AtomicLong();
@@ -530,12 +547,16 @@ public final class Requests {
     /** Ends the oldest open explicit request (the safety net of {@link #maxLiveRequests()}): its report is kept like an ended one. */
     private static void endOldestLive() {
         Request oldest = null;
+        int open = 0;
         for (Request r : REQUESTS.values()) {
-            if (!r.automatic && r.isLive() && r.root != null && (oldest == null || r.seq < oldest.seq)) {
-                oldest = r;
+            if (!r.automatic && r.isOpen() && r.root != null) {
+                open++;
+                if (oldest == null || r.seq < oldest.seq) {
+                    oldest = r;
+                }
             }
         }
-        if (oldest != null) {
+        if (oldest != null && open >= maxLiveRequests()) { // the ones that only wait for their tasks are not open
             end(oldest.id); // as endRequest from another thread does: the log gets its earlier part back, the report is folded and retained
         }
     }
@@ -613,6 +634,12 @@ public final class Requests {
                 r = newAuto();
             }
             p = r.newPart(h);
+            if (p == null) { // the parent's request ended meanwhile
+                if (!auto) {
+                    return null;
+                }
+                p = newAuto().newPart(h);
+            }
             h.requestPart(p);
             if (own) {
                 p.bind();
@@ -704,7 +731,7 @@ public final class Requests {
             if (old == null) {
                 break;
             }
-            if (old.isLive()) {
+            if (old.isOpen()) {
                 throw new IllegalStateException("the request " + id + " is not ended");
             }
             ENDED.remove(old);
@@ -773,10 +800,8 @@ public final class Requests {
 
     /** Folds the parts still running into the global counters (what {@link Coverage#stop()} does): they keep their report and go on. */
     static void foldRunning() {
-        for (Request r : REQUESTS.values()) {
-            for (Part p : r.live) {
-                p.foldIntoGlobal();
-            }
+        for (Part p : RUNNING_PARTS) {
+            p.foldIntoGlobal();
         }
     }
 
@@ -802,11 +827,9 @@ public final class Requests {
     private static List<Part> unfolded() {
         List<Part> out = new ArrayList<>();
         Recorder.State now = Recorder.state();
-        for (Request r : REQUESTS.values()) {
-            for (Part p : r.live) {
-                if (!p.folded && p.state == now) {
-                    out.add(p);
-                }
+        for (Part p : RUNNING_PARTS) {
+            if (!p.folded && p.state == now) {
+                out.add(p);
             }
         }
         return out;
@@ -977,6 +1000,7 @@ public final class Requests {
     static void clearForTests() {
         REQUESTS.clear();
         ENDED.clear();
+        RUNNING_PARTS.clear();
         OPEN_EXPLICIT.set(0);
         RUNNING.set(0);
         auto = false;
