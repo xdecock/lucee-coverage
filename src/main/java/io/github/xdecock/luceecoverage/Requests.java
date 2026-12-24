@@ -207,6 +207,8 @@ public final class Requests {
         private HashMap<Object, HashMap<String, Site>> sites = new HashMap<>();
         private HashMap<Object, HashMap<String, Site>> droppedSites = new HashMap<>();
         private int entries;
+        /** Entries {@link #forget} took back: its own field, as {@link #entries} is the writer's. Written under the request's lock. */
+        private volatile int forgotten;
         private final int budget;
         final Cell overflow = new Cell();
         /** two cells a jump, in chunks of {@link #JUMP_CHUNK} jumps; the outer array is replaced (never edited in place) when it grows */
@@ -283,7 +285,7 @@ public final class Requests {
             }
             HashMap<String, Site> ids = sites.get(template);
             Site s = ids == null ? null : ids.get(id);
-            if (s == null && entries >= budget) {
+            if (s == null && held() >= budget) {
                 ids = droppedSites.get(template);
                 s = ids == null ? null : ids.get(id);
             }
@@ -322,7 +324,7 @@ public final class Requests {
             if (c != null) {
                 return c;
             }
-            if (entries >= budget) {
+            if (held() >= budget) {
                 if (WARNED.compareAndSet(false, true)) {
                     System.err.println("lucee-coverage: a request recorded " + budget + " statements, the most one request keeps; statements it sees for the first time are no longer recorded for it."
                         + " Raise it with -Dlucee.coverage.maxRequestEntries=<n>.");
@@ -370,6 +372,11 @@ public final class Requests {
                 return 0;
             }
             return (long) JUMPS.getOpaque(all[chunk], ((id & (JUMP_CHUNK - 1)) << 1) | (taken ? 1 : 0));
+        }
+
+        /** Counters this part holds, what its budget is about. */
+        int held() {
+            return entries - forgotten;
         }
 
         long dropped() {
@@ -591,7 +598,7 @@ public final class Requests {
         long cap = Recorder.maxEntries();
         long entries = 0;
         for (Request e : ENDED) {
-            entries += e.report.entries;
+            entries += e.report.held();
         }
         int count = ENDED.size();
         int max = maxReports();
@@ -601,7 +608,7 @@ public final class Requests {
             REQUESTS.remove(oldest.id, oldest);
             oldest.released = true;
             count--;
-            entries -= oldest.report.entries;
+            entries -= oldest.report.held();
         }
     }
 
@@ -845,10 +852,13 @@ public final class Requests {
         synchronized (p.request) {
             FOLD.writeLock().lock();
             try {
-                p.byPath.remove(canonicalPath);
+                Map<Integer, Cell> removed = p.byPath.remove(canonicalPath);
+                int freed = removed == null ? 0 : removed.size();
                 for (Class<?> pageClass : pageClasses) {
-                    p.byPage.remove(pageClass);
+                    removed = p.byPage.remove(pageClass);
+                    freed += removed == null ? 0 : removed.size();
                 }
+                p.forgotten += freed;
                 p.sitesStale = true;
             } finally {
                 FOLD.writeLock().unlock();
@@ -1033,7 +1043,7 @@ public final class Requests {
         }
 
         public long entries() {
-            return request == null ? 0 : request.report.entries;
+            return request == null ? 0 : request.report.held();
         }
     }
 

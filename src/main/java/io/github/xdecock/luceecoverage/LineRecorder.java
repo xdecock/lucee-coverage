@@ -28,7 +28,7 @@ public class LineRecorder implements ExecutionLog, Requests.Holder {
 
     private PageContext pc;
     /** The counters of this log's request (per-request coverage), or null: it records globally. Only the thread running the page context touches it. */
-    private Requests.Part part;
+    private volatile Requests.Part part; // volatile: end() replaces it from another thread (the cap on open requests)
     private boolean attachTried;
 
     @Override

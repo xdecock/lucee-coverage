@@ -152,6 +152,24 @@ class RequestTasksTest {
         }
     }
 
+    @Test
+    void aRecompileGivesTheRequestItsBudgetBack() {
+        System.setProperty("lucee.coverage.maxRequestEntries", "1");
+        try {
+            Page page = new Page();
+            Requests.begin("r", page);
+            Requests.Part part = Requests.current();
+            part.cell(PATH, 7).inc();
+            Recorder.state().forget(PATH, java.util.Collections.emptyList());
+            part.cell(PATH, 8).inc();
+            Requests.end("r");
+            assertEquals(1, Requests.view("r").byPath(PATH).get(8));
+            assertEquals(1, Requests.view("r").entries());
+        } finally {
+            System.clearProperty("lucee.coverage.maxRequestEntries");
+        }
+    }
+
     /** A page context as Requests sees one: what gives its execution log. */
     public static final class Page {
         private final Box log = new Box(null);
