@@ -59,6 +59,14 @@ if (url.keyExists("capabilities")) {
     writeOutput(serializeJSON(roots[1].cov.capabilities()));
     abort;
 }
+if (url.keyExists("astprobe")) {
+    // the raw answer of the AST probe (q1 .. q13: "true", "false" or "unknown"), which astquirks-expected.txt pins; capabilities().astQuirks has the present words only
+    raw = createObject("java", "io.github.xdecock.luceecoverage.BranchAnalysis").astQuirks(getPageContext().getClass());
+    answer = {};
+    for (n = 1; n <= 13; n++) answer["q" & n] = raw.get("q" & n);
+    writeOutput(serializeJSON(answer));
+    abort;
+}
 if (url.keyExists("offsets")) {
     // where the tested expression of each decision is (conditions, offsets.txt-like listing: the same on every engine that has offsets) and the
     // check of the offsets of every span and condition (offsetcheck.cfm); an engine without offsets has none of them, and capabilities().offsets says so

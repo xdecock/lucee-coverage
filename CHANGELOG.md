@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- **`capabilities().astQuirks`: the position quirks of Lucee's own AST that the engine has** (optional, additive, `apiVersion` stays 1). A sorted array of labels (`ast-extent-trailing-whitespace`, `ast-statement-starts-after-keyword`, `ast-child-before-parent`, `ast-node-without-position`, `ast-new-and-closure-span`, `ast-member-first-part-only`, `ast-column-base-differs`, `ast-call-extent-before-semicolon`, `ast-do-while-without-start`, `ast-var-children-without-position`, and three that describe the tree of other engines more than Lucee's: `ast-else-if-spans-chain`, `ast-unary-plus-without-node`, `ast-lowered-tag-shares-extent`), each a quirk that a static probe found present; absent or unknown ones are left out; the field is absent where the probe could not run (`branches` false). Informational: it explains an AST extent for a consumer that maps nodes to source, no figure is wrong because of it. The probe parses a small source of ours once per JVM, on the tree the analysis uses (`astFromPath`, or the compiler's on Lucee 5.3 to 7.0.1.50); On Lucee only `ast-unary-plus-without-node` is found, on 7.0 and on the compiler's tree of 5.3 and 6.2; see [docs/usage.md](docs/usage.md#astquirks-the-position-quirks-of-the-engines-ast).
+
 ### Removed
 - **`Coverage.pageHits( pageClass, path, shift )` (and the request variant) leaves the recorder.** It read one page class and needed the caller's script shift. Use `fileHits( path )` (`offsets`, `lines`, `crc32`, `instrumented`), or `pageHitsOf( [ pageClasses ], path, shift )` from Java. `Coverage.cfc` no longer has a path for a recorder that cannot add the page classes of a file.
 

@@ -43,6 +43,48 @@ if (corpus == "traits") {
     abort;
 }
 
+if (corpus == "astquirks") {
+    // capabilities().astQuirks: the label table and the mapping (cfml/AstQuirks.cfc, the reference, and analysis/AstQuirks.java), and, on an engine with astFromPath, the
+    // probe itself: what the CFML probe finds in the tree of astFromPath and what the Java one finds in the same tree (the compiler's tree, 5.3 and 6.2, is reached by the Java side only)
+    ref = new luceecoverage.AstQuirks();
+    jt = createObject("java", "io.github.xdecock.luceecoverage.analysis.AstQuirks");
+    ja = createObject("java", "io.github.xdecock.luceecoverage.BranchAnalysis");
+    different = 0; n = 0;
+    qs = []; for (i = 1; i <= 10; i++) qs.append("q" & i);
+    cases = [{}, {"garbage": "true"}];
+    for (state in ["true", "false", "unknown", "garbage"]) {
+        all = {}; for (q in qs) all[q] = state; cases.append(all);
+    }
+    for (q in qs) {
+        one = {}; one[q] = "true"; cases.append(one);
+        others = {}; for (r in qs) others[r] = (r == q ? "false" : "true"); cases.append(others);
+    }
+    for (c in cases) {
+        n++;
+        jprobe = createObject("java", "java.util.HashMap");
+        for (k in c) jprobe.put(k, c[k]);
+        a = canon(ref.labels(c)); b = canon(jt.labels(jprobe));
+        if (a != b) { different++; writeOutput("DIFFERENT labels " & canon(c) & " cfml=" & a & " java=" & b & chr(10)); }
+    }
+    if (structKeyExists(getFunctionList(), "astFromPath")) {
+        n++;
+        cfmlFound = ref.run();
+        javaFound = ja.astQuirks(getPageContext().getClass());
+        a = {}; b = {};
+        for (q in qs) { a[q] = cfmlFound[q]; b[q] = javaFound.get(q); }
+        writeOutput("cfml probe: " & canon(a) & " " & canon(ref.labels(cfmlFound)) & chr(10) & "java probe: " & canon(b) & " " & canon(jt.labels(javaFound)) & " parser=" & javaFound.get("parser") & chr(10));
+        if (canon(a) != canon(b) || canon(ref.labels(cfmlFound)) != canon(jt.labels(javaFound))) {
+            different++;
+            writeOutput("DIFFERENT probe cfml=" & canon(a) & " java=" & canon(b) & chr(10));
+        }
+        // the parts too: where the two probes read the same tree they find the same finer facts
+        n++;
+        if (canon(cfmlFound.parts) != canon(javaFound.get("parts"))) { different++; writeOutput("DIFFERENT parts cfml=" & canon(cfmlFound.parts) & " java=" & canon(javaFound.get("parts")) & chr(10)); }
+    }
+    writeOutput("SUMMARY corpus=astquirks files=1 decisions=" & n & " notMeasured=0 different=" & different & chr(10));
+    abort;
+}
+
 if (corpus == "branches") {
     root = "/fx/branches/";
     cov = new luceecoverage.Coverage(root = root, mapping = "/fixture", source = "src");

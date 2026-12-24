@@ -32,7 +32,7 @@ for tag in "${tags[@]}"; do
   actual=$(curl -s -m 120 "${base}statements/run.cfm")
   caps=$(curl -s -m 120 "${base}statements/run.cfm?capabilities=1")
   offs=$(curl -s -m 120 "${base}statements/run.cfm?offsets=1")
-  probe=""
+  probe=$(curl -s -m 120 "${base}statements/run.cfm?astprobe=1")
   # the server judges its own answers, before it is removed (a failure is reported below)
   judged=0
   if grep -q '^begin: ' <<< "${actual}"; then judgement=$(verdict blocked --data-urlencode "actual=${actual}") || judged=1

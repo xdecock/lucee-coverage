@@ -570,12 +570,15 @@ component {
      *         positions on its tree and a ternary whose alternate is its consequent; the recorder's first call), never a version number. The only
      *         version cutoffs are in the messages: the recorder is blocked on Lucee 7.0.0.294 to 7.0.2.97 (an agent jar without the boot delegation), the AST has no usable positions on 7.0.0.296 to 7.0.1.50 (the compiler's tree is used there),
      *         the ternary is wrong before 7.1.2.130 (LDEV-5977). The two exceptions are a table of builds (EngineTraits), because what they tell is how a build compiles, which no probe of ours asks: the limit try-finally-return and the quirks.
+     *         astQuirks (array of labels, sorted, informational and additive: the quirks of the position of Lucee's own AST that a static probe found PRESENT on this engine, e.g. ast-extent-trailing-whitespace;
+     *         one that is absent or unknown is left out, an empty array means none found; it explains an AST extent, it never makes a figure wrong, spans and conditions are completed and
+     *         trimmed from the text. Present whenever the probe could run (branches true: the tree of astFromPath or of the compiler), absent otherwise; a consumer ignores unknown labels. AstQuirks.labels() / analysis/AstQuirks.java; docs/usage.md).
      *         On Lucee before 7.0.1.100 (no astFromPath, or one whose tree has no usable positions, 7.0.0.296 to 7.0.1.50; the Java analysis parses with the
      *         engine's compiler): branches, spans, offsets and, with the agent started with =expressions, expressions are true as on 7.1, parser is "compiler"
      *         and analysis is "java"; limits has try-finally-return (the one shape that differs from 7.1, a return in the try of a try / finally, is left out per statement, see getBranchesNotMeasured())
      */
     struct function capabilities() {
-        return {
+        var found = {
             "apiVersion": 1,
             "branches": canParse(),
             // a decision inside an expression needs the jumps the agent counts (=expressions) and a tree: astFromPath's, or the compiler's on the engines before it
@@ -610,6 +613,37 @@ component {
             // what the engine does that explains a surprising figure without making one wrong: informational, additive (a table of builds, EngineTraits)
             "quirks": new EngineTraits().quirks(server.lucee.version)
         };
+        // the AST quirks the probe found (informational, additive): only where the probe could run
+        var astQuirks = astQuirkLabels();
+        if (!isNull(astQuirks)) {
+            found["astQuirks"] = astQuirks;
+        }
+        return found;
+    }
+
+    /**
+     * The labels of the AST position quirks that the static probe found on this engine (AstQuirks): sorted, empty when none was found. Null (so: no astQuirks in
+     * capabilities()) when branches is false or the probe could not run (no tree, the parse failed). The probe parses a small source of ours once per JVM
+     * (the Java analysis keeps the answer per class loader, the CFML one in the server scope); never throws, never touches another field.
+     */
+    private any function astQuirkLabels() {
+        try {
+            if (!canParse()) {
+                return;
+            }
+            if (isObject(variables.javaAnalysis)) {
+                var labels = variables.javaAnalysis.astQuirkLabels(variables.hint);
+                return isNull(labels) ? javaCast("null", "") : listToArray(arrayToList(labels));
+            }
+            if (!structKeyExists(server, "luceeCoverageAstQuirks")) {
+                var probe = new AstQuirks();
+                var run = probe.run();
+                server["luceeCoverageAstQuirks"] = structKeyExists(run, "error") ? "" : probe.labels(run);
+            }
+            return isArray(server.luceeCoverageAstQuirks) ? server.luceeCoverageAstQuirks : javaCast("null", "");
+        } catch (any e) {
+            return;
+        }
     }
 
     /** What the figures cannot show on this engine, as fixed words (see capabilities() and EngineTraits). */
