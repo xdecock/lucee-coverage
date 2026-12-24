@@ -301,6 +301,8 @@ public final class Hook {
     private static final class Log implements InvocationHandler, Requests.Holder {
         private final Object pageContext;
         private final Reflection r;
+        /** the log is made when Lucee asks for it, on the thread that makes the page context */
+        private final Requests.Origin origin = Requests.Origin.here();
         /** The counters of this log's request (per-request coverage), or null: the log records globally. Only the thread running the page context touches it. */
         private volatile Requests.Part part; // volatile: end() replaces it from another thread (the cap on open requests)
         private int attachTried; // the Requests.autoGeneration() of the last attempt, 0 = none
@@ -318,6 +320,16 @@ public final class Hook {
         @Override
         public Requests.Holder parentHolder() {
             return Requests.holderOf(Requests.parentOf(pageContext));
+        }
+
+        @Override
+        public Requests.Origin origin() {
+            return origin;
+        }
+
+        @Override
+        public boolean isTask() {
+            return Requests.parentOf(pageContext) != null;
         }
 
         Log(Object pageContext, Reflection r) {

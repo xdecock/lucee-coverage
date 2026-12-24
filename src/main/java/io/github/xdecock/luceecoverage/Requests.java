@@ -47,7 +47,42 @@ public final class Requests {
 
         /** The holder of the log of the page context that started this one (cfthread, a parallel loop), or null. */
         Holder parentHolder();
+
+        /** What was so on the creating thread when this log was made, {@link Origin#here()} kept by the log. */
+        default Origin origin() {
+            return Origin.UNKNOWN;
+        }
+
+        /** Whether the page context of this log was started by another one (it may have been released, or be in use again, since). */
+        default boolean isTask() {
+            return parentHolder() != null;
+        }
     }
+
+    /**
+     * What a log remembers of the moment it was made. Lucee makes the log of a task (cfthread, a parallel loop) on the thread that starts it, before
+     * the task's page context knows its parent; by the task's first statement the parent's request may be over, and the parent page context serving
+     * another one.
+     */
+    public static final class Origin {
+        static final Origin UNKNOWN = new Origin(0, null);
+        /** logs and requests' parts are numbered in the order they are made; 0: not known */
+        final long number;
+        /** the part the creating thread wrote to */
+        final Part part;
+
+        private Origin(long number, Part part) {
+            this.number = number;
+            this.part = part;
+        }
+
+        /** Call where the log is made. */
+        public static Origin here() {
+            return new Origin(NUMBERS.incrementAndGet(), on ? current() : null);
+        }
+    }
+
+    private static final AtomicLong NUMBERS = new AtomicLong();
 
     /** A counter written by one thread (an opaque store, no fence) and read by any. */
     public static final class Cell {
@@ -217,6 +252,8 @@ public final class Requests {
         final Request request;
         final Recorder.State state;
         final Holder holder;
+        /** see {@link Origin#number} */
+        private final long number = NUMBERS.incrementAndGet();
         final Map<String, Map<Integer, Cell>> byPath = new ConcurrentHashMap<>();
         final Map<Class<?>, Map<Integer, Cell>> byPage = new ConcurrentHashMap<>();
         private HashMap<Object, HashMap<String, Site>> sites = new HashMap<>();
@@ -660,16 +697,10 @@ public final class Requests {
             if (p != null) {
                 return p;
             }
-            Request r = null;
-            Holder parent = h.parentHolder();
-            if (parent != null && parent != h) {
-                Part pp = parent.requestPart();
-                if (pp == null && auto) {
-                    pp = attach(parent, false);
-                }
-                if (pp != null && !pp.isEnded() && pp.state == Recorder.state()) {
-                    r = pp.request;
-                }
+            Origin origin = h.origin();
+            Request r = origin.part != null && h.isTask() ? origin.part.request : requestOfParent(h, origin);
+            if (r != null && r.state != Recorder.state()) {
+                r = null;
             }
             if (r == null) {
                 if (!auto) {
@@ -690,6 +721,24 @@ public final class Requests {
             }
             return p;
         }
+    }
+
+    /** For a task whose creating thread had no part: the request of the parent's log, which may get its part only now; or null. */
+    private static Request requestOfParent(Holder h, Origin origin) {
+        Holder parent = h.parentHolder();
+        // a log made after this one is not the parent's: that page context was released and serves something else now
+        if (parent == null || parent == h || (origin.number != 0 && parent.origin().number > origin.number)) {
+            return null;
+        }
+        Part pp = parent.requestPart();
+        if (pp == null && auto) {
+            pp = attach(parent, false);
+        }
+        // an explicit request begun after the task was started is not the one the task began in
+        if (pp == null || pp.isEnded() || (origin.number != 0 && !pp.request.automatic && pp.number > origin.number)) {
+            return null;
+        }
+        return pp.request;
     }
 
     // ---- explicit requests ---------------------------------------------------------------------------------------------------------

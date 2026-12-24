@@ -155,6 +155,71 @@ class RequestTasksTest {
     }
 
     @Test
+    void aTaskJoinsTheRequestRunningWhenItWasStartedThoughItsParentServesAnotherByThen() {
+        Page parent = new Page();
+        Requests.begin("r", parent);
+        Task first = new Task(parent.log); // made on the request's thread, which is what starts it
+        Requests.Part before = Requests.attach(first); // keeps the request running
+        Task late = new Task(parent.log);
+        Requests.end("r");
+        Requests.begin("unrelated", parent); // the parent page context is in use again
+        assertEquals(before.request, Requests.attach(late).request);
+        Requests.released(first);
+        Requests.released(late);
+        Requests.released(parent.log);
+    }
+
+    @Test
+    void aTaskWhoseRequestIsOverOrThatBeganBeforeItIsNotGivenTheNextOne() {
+        Page parent = new Page();
+        Requests.begin("r", parent);
+        Task late = new Task(parent.log);
+        Requests.end("r");
+        Task early = new Task(parent.log); // no request is running
+        Requests.begin("unrelated", parent);
+        assertEquals(null, Requests.attach(late));
+        assertEquals(null, Requests.attach(early));
+        Requests.released(parent.log);
+    }
+
+    @Test
+    void aTaskDoesNotTakeALogMadeAfterItForItsParents() {
+        Coverage.perRequestAuto(true);
+        Task task = new Task(null) {
+            @Override
+            public Requests.Holder parentHolder() {
+                return reused;
+            }
+        };
+        reused = new Task(null); // the parent's page context, initialised again
+        Requests.Part other = Requests.attach(reused);
+        assertEquals(false, other.request == Requests.attach(task).request);
+        Requests.released(task);
+        Requests.released(reused);
+    }
+
+    private Task reused;
+
+    /** The log of a task, which remembers where it was made, as the recorders' logs do. */
+    static class Task extends Box {
+        private final Requests.Origin origin = Requests.Origin.here();
+
+        Task(Requests.Holder parent) {
+            super(parent);
+        }
+
+        @Override
+        public Requests.Origin origin() {
+            return origin;
+        }
+
+        @Override
+        public boolean isTask() {
+            return true;
+        }
+    }
+
+    @Test
     void aReportExpiresThoughNoOtherRequestFinishes() throws Exception {
         System.setProperty("lucee.coverage.requestTtl", "1");
         try {

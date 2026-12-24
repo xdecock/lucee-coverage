@@ -27,6 +27,7 @@ public class LineRecorder implements ExecutionLog, Requests.Holder {
     private static final StackWalker PAGE_WALKER = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
 
     private PageContext pc;
+    private Requests.Origin origin;
     /** The counters of this log's request (per-request coverage), or null: it records globally. Only the thread running the page context touches it. */
     private volatile Requests.Part part; // volatile: end() replaces it from another thread (the cap on open requests)
     private int attachTried; // the Requests.autoGeneration() of the last attempt, 0 = none
@@ -49,6 +50,17 @@ public class LineRecorder implements ExecutionLog, Requests.Holder {
     @Override
     public void init(PageContext pc, Map<String, String> arguments) {
         this.pc = pc;
+        origin = Requests.Origin.here(); // init() runs on the thread that makes the page context
+    }
+
+    @Override
+    public Requests.Origin origin() {
+        return origin;
+    }
+
+    @Override
+    public boolean isTask() {
+        return Requests.parentOf(pc) != null;
     }
 
     @Override
