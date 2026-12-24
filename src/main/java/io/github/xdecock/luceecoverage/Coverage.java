@@ -124,11 +124,6 @@ public final class Coverage {
 
     // ---- per-request coverage (see Requests) ---------------------------------------------------------------------------------------
 
-    /** Whether this recorder offers per-request coverage (always, for this build): the explicit pair and the automatic mode. */
-    public static boolean supportsRequests() {
-        return true;
-    }
-
     /** Turns the automatic mode on or off: while on, every request (every page context that no request started) is a request of its own, with an id of its own ({@link #currentRequest()}). */
     public static void perRequestAuto(boolean on) {
         Requests.auto(on);

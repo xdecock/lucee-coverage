@@ -35,6 +35,9 @@ component {
         if (!listFindNoCase("line,full", arguments.level)) {
             throw(type = "lucee.coverage.level", message = 'level must be "line" or "full", not "' & arguments.level & '"');
         }
+        variables.initArgs = {"root": arguments.root, "mapping": arguments.mapping, "source": arguments.source, "include": arguments.include, "exclude": arguments.exclude, "level": arguments.level, "analysis": arguments.analysis};
+        variables.requestId = ""; // set on the instance forRequest() gives: its figures are the ones of that request
+        variables.scopes = createObject("java", "java.util.concurrent.ConcurrentHashMap").init(); // by id, case-sensitive like the recorder's ids; threads share it
         variables.level = lcase(arguments.level);
         // one slash at the end: the canonical form of the file system root ("/", "C:\") has one already
         variables.root = reReplace(normalize(createObject("java", "java.io.File").init(arguments.root).getCanonicalPath()), "/+$", "") & "/";
@@ -62,6 +65,8 @@ component {
             }
         }
         variables.probeFound = {};
+        // per-request coverage is the recorder's: there is none without it
+        variables.requestsSupported = isObject(variables.java);
         variables.scriptShift = scriptOffsetShift();
         variables.hint = getPageContext().getClass(); // a class of the engine: where the Java analysis finds the parser
         variables.javaAnalysis = "";
@@ -104,10 +109,122 @@ component {
     }
 
     function begin() {
+        if (len(variables.requestId)) {
+            throw(type = "lucee.coverage.requests", message = "begin() starts a new capture, which forgets every request: call it on the Coverage, not on the report of request " & variables.requestId);
+        }
         recorder().start();
         if (variables.level == "full") {
             startPreparation();
         }
+    }
+
+    // ---- per-request coverage (docs/usage.md#per-request-coverage) ----------------------------------------------------------------------
+
+    private any function requests() {
+        if (!variables.requestsSupported) {
+            throw(type = "lucee.coverage.requests", message = "This recorder has no per-request coverage: use the bundle or the agent of this version or later");
+        }
+        return recorder();
+    }
+
+    /**
+     * Opens the request {@code id} on the current page context (the caller's request): what the request runs from now on is counted for it, and added
+     * to the global counters when it ends. Call it, and endRequest(), on the thread of the request, in the same request.
+     * @id a string chosen by the caller (a spec, a bundle)
+     * @throws lucee.coverage.requests when the recorder has none; java.lang.IllegalStateException when the id is in use by a request that has not ended
+     */
+    void function beginRequest(required string id) {
+        requests().beginRequest(arguments.id, getPageContext());
+    }
+
+    /**
+     * Ends the request and returns its report: a Coverage that answers lines(), branches(), partialLines(), getBranchesNotMeasured(), measure() and report()
+     * for this request alone (see forRequest()). An id that is unknown or expired gives an empty report, not an error. The report is kept until releaseRequest().
+     */
+    any function endRequest(required string id) {
+        requests().endRequest(arguments.id);
+        return forRequest(arguments.id);
+    }
+
+    /** Frees the report of a request (nothing for an unknown id). */
+    void function releaseRequest(required string id) {
+        requests().releaseRequest(arguments.id);
+        variables.scopes.remove(arguments.id);
+    }
+
+    /**
+     * The same calls, answered for one request: a Coverage with the settings of this one whose lines(), branches(), partialLines(), getBranchesNotMeasured(),
+     * measure() and report() read the counters of the request (a running request too: what it has counted so far). A file the request did not run is not in
+     * measure() or report(); lines( path ) of such a file answers with 0 hits. Unknown, released or expired ids answer as a request that ran nothing.
+     */
+    any function forRequest(required string id) {
+        var known = createObject("java", "java.util.HashSet").init(requests().requests());
+        // the scopes of the ids the recorder no longer knows (released, expired) are let go
+        variables.scopes.keySet().retainAll(known);
+        if (!known.contains(arguments.id)) {
+            // unknown, released or expired: a request that ran nothing, one scope for all of them (none is kept for the id the caller asked about)
+            var empty = variables.emptyScope ?: "";
+            if (!isObject(empty)) {
+                empty = createObject("component", getMetadata(this).name).init(argumentCollection = variables.initArgs);
+                empty.scopeTo(chr(0) & "no-request", structKeyExists(variables, "prepared") ? variables.prepared : "");
+                variables.emptyScope = empty;
+            }
+            return empty;
+        }
+        // a local reference throughout: another thread's call can let the scope of the map go at any time
+        var scoped = variables.scopes.get(arguments.id);
+        if (isNull(scoped)) {
+            var made = createObject("component", getMetadata(this).name).init(argumentCollection = variables.initArgs);
+            made.scopeTo(arguments.id, structKeyExists(variables, "prepared") ? variables.prepared : "");
+            var first = variables.scopes.putIfAbsent(arguments.id, made);
+            return isNull(first) ? made : first;
+        }
+        return scoped;
+    }
+
+    /** For forRequest(): binds this instance to a request, and shares the parse of the sources that the parent prepared. */
+    void function scopeTo(required string id, any prepared = "") {
+        variables.requestId = arguments.id;
+        if (isStruct(arguments.prepared)) {
+            variables.prepared = arguments.prepared;
+        }
+    }
+
+    /** The id of the request the caller runs in ("" outside one; see perRequestAuto() for the ids of automatic requests). */
+    string function currentRequest() {
+        return requests().currentRequest();
+    }
+
+    /** Ids of the reports held, running and finished. */
+    array function requestIds() {
+        var ids = [];
+        for (var id in requests().requests()) {
+            ids.append(id);
+        }
+        return ids;
+    }
+
+    /** Switches the automatic mode: every request is counted for itself, with an id of its own (currentRequest()), and ends with its page context, aborted or not. */
+    void function perRequestAuto(required boolean on) {
+        requests().perRequestAuto(arguments.on);
+    }
+
+    /**
+     * How many requests (and tasks of requests) are still running: 0 means the global counters and every report are final. While it is above 0 a global
+     * read does not include those requests (unless liveGlobalRead( true )).
+     */
+    numeric function requestsRunning() {
+        return requests().requestsRunning();
+    }
+
+    /** Whether a global read also adds the requests still running (a count may then be low, never high). Off by default. */
+    void function liveGlobalRead(required boolean on) {
+        requests().liveGlobalRead(arguments.on);
+    }
+
+    /** The request this instance answers for ("" for the global figures). */
+    string function getRequestId() {
+        return variables.requestId;
     }
 
     /**
@@ -212,7 +329,9 @@ component {
         if (arguments.withBranches) {
             requireParser(); // before stopping: a report that cannot be written must not end the recording
         }
-        recorder().stop();
+        if (!len(variables.requestId)) {
+            recorder().stop(); // the report of one request does not stop the recording of the others
+        }
         var result = measure();
         var unanalysed = arguments.withBranches ? analyzeBranches(result.files) : [];
         return write(result.files, result.skipped, arguments.outputDir, true, arguments.withOffsets, unanalysed);
@@ -467,6 +586,9 @@ component {
             "pseudoConstructorLogged": recorderFlag("pseudoConstructorLogged"),
             // partialLines( path ) answers: it needs the recorder (the statements' own counts) and nothing of the engine
             "partialLines": isObject(variables.java),
+            // per-request coverage: the explicit pair (beginRequest / endRequest) and the automatic mode (perRequestAuto( true )); docs/usage.md
+            "perRequest": variables.requestsSupported,
+            "perRequestAuto": variables.requestsSupported,
             "version": recorderText("version", "unknown"),
             "expressionsReason": !canParse() ? "engine-without-ast" : (variables.recorderState == "blocked" ? "recorder-blocked" : (!isObject(variables.java) ? "no-agent" : recorderText("expressionsReason", ""))),
             "recorder": variables.recorderState,
@@ -493,7 +615,10 @@ component {
      * @return struct: line number (as a string) -> hits; empty for a page that was not instrumented
      * @throws lucee.coverage.page when the page cannot be loaded (it does not compile, it is too large, the file is not there)
      */
-    struct function lines(required string path) {
+    struct function lines(required string path, string requestId = "") {
+        if (len(arguments.requestId)) {
+            return forRequest(arguments.requestId).lines(arguments.path);
+        }
         var found = analysisOf(arguments.path);
         if (structKeyExists(found, "error")) {
             throw(type = "lucee.coverage.page", message = found.error);
@@ -507,7 +632,10 @@ component {
      * cannot be analysed (see getBranchesNotMeasured()), when the engine cannot parse sources, and when the source is not the one the
      * capture recorded (its CRC-32 is not the one of the page's recording).
      */
-    array function branches(required string path) {
+    array function branches(required string path, string requestId = "") {
+        if (len(arguments.requestId)) {
+            return forRequest(arguments.requestId).branches(arguments.path);
+        }
         var found = analysisOf(arguments.path);
         return structKeyExists(found, "decisions") && !changedSince(found) ? found.decisions : [];
     }
@@ -525,10 +653,13 @@ component {
      * it is [] (never an error) for a file that cannot be analysed or that changed since the capture, for a page that was not instrumented, and for
      * a capture that dropped hits (the budget of recorded statements was spent: a statement that ran may read 0, so nothing is said).
      */
-    array function partialLines(required string path) {
+    array function partialLines(required string path, string requestId = "") {
+        if (len(arguments.requestId)) {
+            return forRequest(arguments.requestId).partialLines(arguments.path);
+        }
         var found = analysisOf(arguments.path);
         // a capture that dropped hits (the budget of recorded statements was spent) reads a statement that ran as one that did not: nothing is said
-        if (!structKeyExists(found, "file") || !found.file.instrumented || changedSince(found) || recorder().droppedHits() > 0) {
+        if (!structKeyExists(found, "file") || !found.file.instrumented || changedSince(found) || (len(variables.requestId) ? recorder().droppedHits(variables.requestId) : recorder().droppedHits()) > 0) {
             return [];
         }
         var source = createObject("java", "java.lang.String").init(fileReadBinary(found.file.path), "UTF-8");
@@ -554,7 +685,10 @@ component {
      *                        entry per line. A ternary, && or || there is measured from the jumps and is not listed
      * A file whose source changed since the capture has nothing valid to say: [], like branches().
      */
-    array function getBranchesNotMeasured(required string path) {
+    array function getBranchesNotMeasured(required string path, string requestId = "") {
+        if (len(arguments.requestId)) {
+            return forRequest(arguments.requestId).getBranchesNotMeasured(arguments.path);
+        }
         var found = analysisOf(arguments.path);
         return changedSince(found) ? [] : found.notMeasured;
     }
@@ -564,9 +698,17 @@ component {
      * depend on report() or measure() having run: it loads the page and reads the recorder itself.
      */
     private struct function analysisOf(required string path) {
-        if (variables.analysedCapture != recorder().captureId()) {
+        var stamp = recorder().captureId();
+        var running = false;
+        if (len(variables.requestId)) {
+            // a request's figures change while it runs: its analysis is kept only once it has ended
+            var requestStamp = recorder().requestStamp(variables.requestId);
+            running = left(requestStamp, 5) == "live-";
+            stamp &= "|" & requestStamp;
+        }
+        if (running || variables.analysedCapture != stamp) {
             variables.analysed = {};
-            variables.analysedCapture = recorder().captureId();
+            variables.analysedCapture = stamp;
         }
         var canonical = normalize(createObject("java", "java.io.File").init(arguments.path).getCanonicalPath());
         if (!structKeyExists(variables.analysed, canonical)) {
@@ -840,7 +982,7 @@ component {
      *
      * @return struct: file ({file, path, lines, offsets, executable, covered, crc32, instrumented, jumps when counted, mappings when several classes}) or skipped ({file, reason})
      */
-    private struct function measureFile(required string path, required string relative, array folders = mappingFolders()) {
+    private struct function measureFile(required string path, required string relative, array folders = mappingFolders(), boolean listing = false) {
         var psi = createObject("java", "lucee.runtime.PageSourceImpl");
         var pc = getPageContext();
         var path = arguments.path;
@@ -857,7 +999,15 @@ component {
                     viaMappings.append(other.virtual);
                 }
             }
-            var pageHits = recorder().pageHitsOf(classes, path, variables.scriptShift);
+            if (len(variables.requestId)) {
+                // the counters of one request, same shapes as the global ones; a listing leaves out the file the request did not run
+                if (arguments.listing && !recorder().requestTouched(classes, path, variables.requestId)) {
+                    return {"untouched": true};
+                }
+                var pageHits = recorder().pageHitsOf(classes, path, variables.scriptShift, variables.requestId);
+            } else {
+                var pageHits = recorder().pageHitsOf(classes, path, variables.scriptShift);
+            }
             var javaJumps = mergedJumps(classes);
             var javaOffsets = pageHits.getOffsets();
             var javaLines = pageHits.getLines();
@@ -904,7 +1054,7 @@ component {
     private array function mergedJumps(required array classes) {
         var merged = [];
         for (var cls in arguments.classes) {
-            var jumps = recorder().jumps(cls);
+            var jumps = len(variables.requestId) ? recorder().jumps(cls, variables.requestId) : recorder().jumps(cls);
             if (!jumps.size()) continue;
             if (!arrayLen(merged)) {
                 for (var jump in jumps) {
@@ -955,7 +1105,10 @@ component {
                 continue;
             }
             seen[path] = true;
-            var one = measureFile(path, relative, folders);
+            var one = measureFile(path, relative, folders, true);
+            if (structKeyExists(one, "untouched")) {
+                continue; // a request's report does not list a file it never ran
+            }
             if (structKeyExists(one, "skipped")) {
                 skipped.append(one.skipped);
                 continue;
