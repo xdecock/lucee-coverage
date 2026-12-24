@@ -13,14 +13,16 @@ import java.util.regex.Pattern;
  */
 public final class Spans {
 
-    /** A position: 1-based line and column. */
+    /** A position: 1-based line and column, and the 0-based offset (UTF-16 units from the start of the text, a byte order mark not counted). */
     public static final class Position {
         public final int line;
         public final int column;
+        public final int offset;
 
-        Position(int line, int column) {
+        Position(int line, int column, int offset) {
             this.line = line;
             this.column = column;
+            this.offset = offset;
         }
 
         boolean before(Position other) {
@@ -321,7 +323,135 @@ public final class Spans {
                 high = mid - 1;
             }
         }
-        return new Position(low, offset - starts[low - 1] + 1);
+        return new Position(low, offset - starts[low - 1] + 1, offset);
+    }
+
+    /** A position as the API gives it: line, column and offset. */
+    static java.util.Map<String, Object> toMap(Position p) {
+        java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("line", p.line);
+        m.put("column", p.column);
+        m.put("offset", p.offset);
+        return m;
+    }
+
+    /** A range as the API gives it: {from, to}. */
+    static java.util.Map<String, Object> toMap(Span span) {
+        java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("from", toMap(span.from));
+        m.put("to", toMap(span.to));
+        return m;
+    }
+
+    /** The range from the start of {@code a} to the end of {@code b} (the whole of two parts that follow each other), or null when one is missing or they are not in order. */
+    static Span join(Span a, Span b) {
+        return a == null || b == null || !a.from.before(b.to) ? null : new Span(a.from, b.to);
+    }
+
+    /**
+     * The range of the tested expression of a statement ({@code if (...)}, {@code while (...)}, {@code switch (...)}, a for's test): the
+     * range the parser gives, completed as a span is (so the brackets that belong to the expression and the comments inside it are in),
+     * except the brackets of the statement itself: when what encloses it is the {@code (} after the keyword {@code if}, {@code while} or
+     * {@code switch} and its {@code )}, they are left out, with the blanks and comments just inside them. Null when it cannot be closed.
+     */
+    Span condition(int from, int to) {
+        int[] range = complete(from, to);
+        if (range == null) {
+            return null;
+        }
+        int start = range[0];
+        int end = range[1];
+        if (at(start) == '(' && at(end - 1) == ')' && keywordBefore(comments.skipBack(start))) {
+            start = skipTrivia(start + 1);
+            end = comments.skipBack(end - 1);
+            if (end <= start || !reason(start, end).isEmpty()) {
+                return null;
+            }
+        }
+        return new Span(position(start), position(end));
+    }
+
+    // whether the text before p (the end of the last token before a bracket) ends with the keyword of a statement that has a condition in brackets
+    private boolean keywordBefore(int p) {
+        for (String word : new String[] {"if", "while", "switch"}) {
+            int begin = p - word.length();
+            if (begin >= 0 && src.regionMatches(true, begin, word, 0, word.length()) && (begin == 0 || !isNamePart(at(begin - 1)))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The range of the value of the attribute {@code name} of the tag that starts at {@code tagStart} (its {@code <}), between the quotes
+     * that delimit it (they are the tag's, not the expression's), with the blanks inside them left out; the text is kept as written, a
+     * {@code #} too. Null when the attribute is not there, is not quoted, is not closed or is blank.
+     */
+    Span attribute(int tagStart, String name) {
+        if (tagStart < 0 || tagStart >= n || at(tagStart) != '<') {
+            return null;
+        }
+        int p = tagStart + 1;
+        while (p < n && (isNamePart(at(p)) || at(p) == ':')) {
+            p++;
+        }
+        while (p < n) {
+            while (p < n && blank(p)) {
+                p++;
+            }
+            if (p >= n || at(p) == '>' || at(p) == '/') {
+                return null;
+            }
+            int nameStart = p;
+            while (p < n && (isNamePart(at(p)) || at(p) == '-' || at(p) == '.' || at(p) == ':')) {
+                p++;
+            }
+            if (p == nameStart) {
+                return null;
+            }
+            String found = src.substring(nameStart, p);
+            while (p < n && blank(p)) {
+                p++;
+            }
+            if (p >= n || at(p) != '=') {
+                continue; // an attribute with no value
+            }
+            p++;
+            while (p < n && blank(p)) {
+                p++;
+            }
+            if (p >= n) {
+                return null;
+            }
+            int valueStart = p;
+            if (isQuote(at(p))) {
+                State st = new State(p, false);
+                run(st, p + 1, true);
+                if (st.bad || !st.quote.isEmpty() || !st.stack.isEmpty()) {
+                    return null;
+                }
+                p = st.p;
+                if (found.equalsIgnoreCase(name)) {
+                    int from = valueStart + 1;
+                    int to = p - 1;
+                    while (from < to && blank(from)) {
+                        from++;
+                    }
+                    while (to > from && blank(to - 1)) {
+                        to--;
+                    }
+                    return to > from ? new Span(position(from), position(to)) : null;
+                }
+            } else {
+                while (p < n && !blank(p) && at(p) != '>') {
+                    p++;
+                }
+                if (found.equalsIgnoreCase(name)) {
+                    return null;
+                }
+            }
+        }
+        return null;
     }
 
     /** Whether a text is a complete expression: "" when it is, otherwise the reason. */

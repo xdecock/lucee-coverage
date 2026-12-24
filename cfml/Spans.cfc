@@ -6,7 +6,7 @@
  * given at all, never a shorter one.
  *
  * Offsets are 0-based characters (UTF-16 units) of the file as it is read, a range is [from, to). A position is a 1-based
- * line and a 1-based column in the same unit: a tab is one column, a carriage return before a line feed is the last character of its line.
+ * line and a 1-based column in the same unit, and the offset: a tab is one column, a carriage return before a line feed is the last character of its line.
  */
 component {
 
@@ -215,7 +215,7 @@ component {
         return mid(variables.src, arguments.from + 1, arguments.to - arguments.from);
     }
 
-    /** {line, column} (both 1-based) of an offset. */
+    /** {line, column, offset}: line and column 1-based, offset 0-based (UTF-16 units from the start of the text, a byte order mark not counted). */
     struct function position(required numeric offset) {
         if (!arrayLen(variables.starts)) {
             variables.starts = [0];
@@ -236,7 +236,128 @@ component {
                 high = mid - 1;
             }
         }
-        return {"line": low, "column": arguments.offset - variables.starts[low] + 1};
+        return {"line": low, "column": arguments.offset - variables.starts[low] + 1, "offset": arguments.offset};
+    }
+
+    /** The range from the start of a to the end of b (the whole of two parts that follow each other), or an empty struct when one is missing or they are not in order. */
+    struct function join(required struct a, required struct b) {
+        if (structIsEmpty(arguments.a) || structIsEmpty(arguments.b) || arguments.a.from.offset >= arguments.b.to.offset) {
+            return {};
+        }
+        return {"from": arguments.a.from, "to": arguments.b.to};
+    }
+
+    /**
+     * The range of the tested expression of a statement (if (...), while (...), switch (...), a for's test): the range the parser gives,
+     * completed as a span is (so the brackets that belong to the expression and the comments inside it are in), except the brackets of the
+     * statement itself: when what encloses it is the "(" after the keyword if, while or switch and its ")", they are left out, with the
+     * blanks and comments just inside them. An empty struct when it cannot be closed.
+     */
+    struct function condition(required numeric from, required numeric to) {
+        var range = complete(arguments.from, arguments.to);
+        if (structIsEmpty(range)) {
+            return {};
+        }
+        var start = range.from;
+        var end = range.to;
+        if (mid(variables.src, start + 1, 1) == "(" && mid(variables.src, end, 1) == ")") {
+            if (!isObject(variables.comments)) {
+                variables.comments = new Comments(variables.src);
+            }
+            if (keywordBefore(variables.comments.skipBack(start))) {
+                start = skipTrivia(start + 1);
+                end = variables.comments.skipBack(end - 1);
+                if (end <= start || reason(start, end) != "") {
+                    return {};
+                }
+            }
+        }
+        return {"from": position(start), "to": position(end)};
+    }
+
+    // whether the text before p (the end of the last token before a bracket) ends with the keyword of a statement that has a condition in brackets
+    private boolean function keywordBefore(required numeric p) {
+        for (var word in ["if", "while", "switch"]) {
+            var begin = arguments.p - len(word);
+            // not case-sensitive: IF, While
+            if (begin >= 0 && compareNoCase(mid(variables.src, begin + 1, len(word)), word) == 0 && (begin == 0 || !reFind("[A-Za-z0-9_$]", mid(variables.src, begin, 1)))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The range of the value of the attribute "name" of the tag that starts at tagStart (its "<"), between the quotes that delimit it
+     * (they are the tag's, not the expression's), with the blanks inside them left out; the text is kept as written, a # too. An empty struct
+     * when the attribute is not there, is not quoted, is not closed or is blank.
+     */
+    struct function attribute(required numeric tagStart, required string name) {
+        if (arguments.tagStart < 0 || arguments.tagStart >= variables.n || mid(variables.src, arguments.tagStart + 1, 1) != "<") {
+            return {};
+        }
+        var p = arguments.tagStart + 1;
+        while (p < variables.n && reFind("[A-Za-z0-9_$:]", mid(variables.src, p + 1, 1))) {
+            p++;
+        }
+        while (p < variables.n) {
+            while (p < variables.n && find(mid(variables.src, p + 1, 1), variables.BLANKS)) {
+                p++;
+            }
+            var c = p < variables.n ? mid(variables.src, p + 1, 1) : "";
+            if (p >= variables.n || c == ">" || c == "/") {
+                return {};
+            }
+            var nameStart = p;
+            while (p < variables.n && reFind("[A-Za-z0-9_$:.\-]", mid(variables.src, p + 1, 1))) {
+                p++;
+            }
+            if (p == nameStart) {
+                return {};
+            }
+            var found = mid(variables.src, nameStart + 1, p - nameStart);
+            while (p < variables.n && find(mid(variables.src, p + 1, 1), variables.BLANKS)) {
+                p++;
+            }
+            if (p >= variables.n || mid(variables.src, p + 1, 1) != "=") {
+                continue; // an attribute with no value
+            }
+            p++;
+            while (p < variables.n && find(mid(variables.src, p + 1, 1), variables.BLANKS)) {
+                p++;
+            }
+            if (p >= variables.n) {
+                return {};
+            }
+            var valueStart = p;
+            if (find(mid(variables.src, p + 1, 1), variables.QUOTES)) {
+                var st = {"p": p, "stack": [], "quote": "", "bad": false, "first": -1, "last": -1};
+                run(st, p + 1, true);
+                if (st.bad || st.quote != "" || arrayLen(st.stack)) {
+                    return {};
+                }
+                p = st.p;
+                if (found == arguments.name) {
+                    var from = valueStart + 1;
+                    var to = p - 1;
+                    while (from < to && find(mid(variables.src, from + 1, 1), variables.BLANKS)) {
+                        from++;
+                    }
+                    while (to > from && find(mid(variables.src, to, 1), variables.BLANKS)) {
+                        to--;
+                    }
+                    return to > from ? {"from": position(from), "to": position(to)} : {};
+                }
+            } else {
+                while (p < variables.n && !find(mid(variables.src, p + 1, 1), variables.BLANKS) && mid(variables.src, p + 1, 1) != ">") {
+                    p++;
+                }
+                if (found == arguments.name) {
+                    return {};
+                }
+            }
+        }
+        return {};
     }
 
     /**

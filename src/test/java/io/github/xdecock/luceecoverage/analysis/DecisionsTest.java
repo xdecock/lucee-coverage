@@ -183,4 +183,61 @@ class DecisionsTest {
         assertEquals(1, Branches.measurable(counted).size());
         assertEquals(java.util.Arrays.asList(1, 3), Branches.unloggedLines(counted));
     }
+
+    // ---- the tested expression ----
+
+    private static String sliced(String source, Spans.Span span) {
+        return span == null ? null : source.substring(span.from.offset, span.to.offset);
+    }
+
+    @Test
+    void theConditionOfAnIfAndOfItsElseIfLeaveTheBracketsOfTheStatementsOut() {
+        String source = "if (a && b) { x; } else if ( c ) { y; }";
+        Map<String, Object> elseIf = node("IfStatement", "test", at(node("Identifier", "name", "c"), 1, 29), "consequent", block(statement(1, 34)));
+        Map<String, Object> test = at(node("BinaryExpression", "operator", "AND", "left", at(node("Identifier", "name", "a"), 1, 4), "right", at(node("Identifier", "name", "b"), 1, 9)), 1, 4, 4, 1, 10, 10);
+        Map<String, Object> top = at(node("IfStatement", "test", test, "consequent", block(statement(1, 14)), "alternate", elseIf), 1, 3);
+        List<Decisions.Decision> found = Decisions.find(program(top), logged(3, 14, 34), null, source);
+        assertEquals("a && b", sliced(source, found.get(0).condition));
+        assertEquals("c", sliced(source, found.get(1).condition));
+    }
+
+    @Test
+    void aDecisionWithoutATestHasNoCondition() {
+        String source = "for (x in y) { z; }";
+        Map<String, Object> loop = at(node("ForInStatement", "left", at(node("Identifier", "name", "x"), 1, 5), "right", at(node("Identifier", "name", "y"), 1, 10), "body", block(statement(1, 14))), 1, 5);
+        assertNull(Decisions.find(program(loop), logged(5, 14), null, source).get(0).condition);
+        Map<String, Object> thrown = at(node("TryStatement", "handlers", list(node("CatchClause", "body", block(statement(1, 14))))), 1, 1);
+        assertNull(Decisions.find(program(thrown), logged(1, 14), null, source).get(0).condition, "a catch has none");
+    }
+
+    @Test
+    void withoutASourceOrWhenToldNotToThereIsNoCondition() {
+        Map<String, Object> top = at(node("IfStatement", "test", at(node("Identifier", "name", "a"), 1, 4), "consequent", block(statement(1, 14))), 1, 3);
+        assertNull(Decisions.find(program(top), logged(3, 14)).get(0).condition, "nothing to read the range from");
+        assertNull(Decisions.find(program(top), logged(3, 14), null, "if (a) { x; }", false).get(0).condition, "an engine whose tree has no usable offsets");
+    }
+
+    @Test
+    void theConditionOfASwitchIsItsDiscriminantAndTheOneOfATagIsItsAttribute() {
+        String source = "switch (a.b) { case 1: x; }";
+        Map<String, Object> kase = node("SwitchCase", "test", at(node("NumericLiteral"), 1, 20), "consequent", list(statement(1, 23)));
+        Map<String, Object> top = at(node("SwitchStatement", "discriminant", at(node("Identifier", "name", "a"), 1, 8), "cases", list(kase)), 1, 7);
+        assertEquals("a.b", sliced(source, Decisions.find(program(top), logged(7, 23), null, source).get(0).condition));
+        String tags = "<cfloop condition=\"x lt 3\">a</cfloop>";
+        Map<String, Object> attribute = node("Attribute", "name", "condition", "value", at(node("StringLiteral", "value", "x lt 3"), 1, 18, 18, 1, 26, 26));
+        Map<String, Object> loop = at(node("CFMLTag", "name", "loop", "isBuiltIn", true, "attributes", list(attribute), "body", node("BlockStatement", "body", list())), 1, 1, 0, 1, 38, 37);
+        assertEquals("x lt 3", sliced(tags, Decisions.find(program(loop), logged(), null, tags).get(0).condition));
+        Map<String, Object> other = at(node("CFMLTag", "name", "loop", "isBuiltIn", true, "attributes", list(node("Attribute", "name", "array", "value", at(node("Identifier", "name", "a"), 1, 18))),
+            "body", node("BlockStatement", "body", list())), 1, 1, 0, 1, 38, 37);
+        assertNull(Decisions.find(program(other), logged(), null, "<cfloop array=\"#a#\">a</cfloop>").get(0).condition, "a loop over a collection tests nothing");
+    }
+
+    @Test
+    void theConditionOfCfifIsItsExpressionWithItsOwnBrackets() {
+        String source = "<cfif (a) && b>x</cfif>";
+        Map<String, Object> value = at(node("BinaryExpression", "operator", "AND", "left", at(node("Identifier", "name", "a"), 1, 7), "right", at(node("Identifier", "name", "b"), 1, 13)), 1, 7, 7, 1, 14, 14);
+        Map<String, Object> attribute = node("Attribute", "name", "condition", "value", value);
+        Map<String, Object> tag = at(node("CFMLTag", "name", "if", "isBuiltIn", true, "attributes", list(attribute), "body", node("BlockStatement", "body", list(statement(1, 15)))), 1, 1, 0, 1, 24, 23);
+        assertEquals("(a) && b", sliced(source, Decisions.find(program(tag), logged(0, 15), null, source).get(0).condition));
+    }
 }

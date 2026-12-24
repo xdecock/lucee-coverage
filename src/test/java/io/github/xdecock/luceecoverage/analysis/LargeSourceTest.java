@@ -47,7 +47,7 @@ class LargeSourceTest {
         Thread walk = new Thread(null, () -> {
             try {
                 Expressions.find(ast, null, text);
-                result.set(Decisions.find(ast, java.util.Set.of(), null, text).size());
+                result.set(Decisions.find(ast, java.util.Set.of(), null, text, true).size());
             } catch (Throwable t) {
                 result.set(t);
             }

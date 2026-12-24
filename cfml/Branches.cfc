@@ -56,7 +56,11 @@ component {
             }
             // An else if has no statement of its own: it is in the region of its parent.
             var unlogged = total == 0 && reached == -1 && (has(decision, "offset") ? !structKeyExists(arguments.hits, decision.offset) : decision.parent > 0 && counted[decision.parent].unlogged);
-            counted.append({"kind": decision.kind, "line": decision.line, "reached": reached, "arms": arms, "covered": covered, "total": total, "unlogged": unlogged});
+            var one = {"kind": decision.kind, "line": decision.line, "reached": reached, "arms": arms, "covered": covered, "total": total, "unlogged": unlogged};
+            if (has(decision, "condition")) {
+                one["condition"] = decision.condition;
+            }
+            counted.append(one);
         }
         return counted;
     }

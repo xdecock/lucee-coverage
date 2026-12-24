@@ -25,12 +25,20 @@ m = new fixture.Mix();   m.run("a", 2); m.run("b", 3); m.run("a", 1);
 e = new fixture.Edge();  e.run(1); e.run(7);
 d = new fixture.DoWhile(); d.count(1); d.count(3); d.maybe(false);
 g = new extra.Engine();  g.run(1); g.run(3);
+// lines that hold several statements, some of which run and some do not (partialLines())
+ol = new extra.OneLine();
+ol.closureCalled(2); ol.closureNeverCalled(); ol.ifElse(true); ol.ifWithoutElse(false); ol.tryCatch(false); ol.tryCatch(true); ol.loopBody(0); ol.earlyReturn(true); ol.allRun();
+ol.lambdaNeverCalled(); ol.lambdaCalled(); ol.arrowInCall([1, 2]); ol.arrowInCallEmpty([]);
+bom = new extra.OneLineBom(); bom.a(true); bom.b();
+ol.switchCases(2); ol.oneRan();
+try { ol.thrown(); } catch (any ignored) { }
 // the statements outside the functions of a component (the pseudo-constructor): 3 instances of each, with request.pseudoMode 1, 2, 2
 for (mode in [1, 2, 2]) {
     request.pseudoMode = mode;
     savecontent variable="ignored" { new extra.PseudoScript(); new extra.PseudoTag(); new extra.PseudoChild(); new extra.PseudoOnly(); } // a tag component writes its whitespace
 }
 savecontent variable="ignored" {
+    url.flag = true; url.n = 0; include "/extra/oneline.cfm";
     url.n = 1; include "/fixture/tags.cfm";
     url.n = 3; include "/fixture/tags.cfm";
     include "/fixture/edge.cfm";
@@ -39,6 +47,30 @@ createObject("java", "io.github.xdecock.luceecoverage.Coverage").stop();
 if (url.keyExists("capabilities")) {
     // what differs per engine: not part of the common listing (statements.sh checks it)
     writeOutput(serializeJSON(roots[1].cov.capabilities()));
+    abort;
+}
+if (url.keyExists("offsets")) {
+    // where the tested expression of each decision is (conditions, offsets.txt-like listing: the same on every engine that has offsets) and the
+    // check of the offsets of every span and condition (offsetcheck.cfm); an engine without offsets has none of them, and capabilities().offsets says so
+    include "/offsetcheck.cfm";
+    total = {"spans": 0, "conditions": 0, "points": 0, "problems": 0};
+    for (r in roots) {
+        for (path in directoryList(r.root & "src", true, "path", "*.cfc|*.cfm").sort("text")) {
+            path = replace(path, "\", "/", "all");
+            writeOutput("== " & replace(path, r.root, "") & chr(10));
+            decisions = r.cov.branches(path);
+            source = offsetSource(path);
+            for (d in decisions) {
+                if (!structKeyExists(d, "condition")) continue;
+                c = d.condition;
+                writeOutput(d.kind & " line " & d.line & " condition " & c.from.line & ":" & c.from.column & "-" & c.to.line & ":" & c.to.column & " @" & c.from.offset & "-" & c.to.offset & " [" & replace(replace(mid(source, c.from.offset + 1, c.to.offset - c.from.offset), chr(13), "", "all"), chr(10), "⏎", "all") & "]" & chr(10));
+            }
+            found = offsetProblems(path, decisions);
+            total.spans += found.spans; total.conditions += found.conditions; total.points += found.points; total.problems += arrayLen(found.problems);
+            for (problem in found.problems) writeOutput("PROBLEM " & problem & chr(10));
+        }
+    }
+    writeOutput("TOTAL offsets=" & roots[1].cov.capabilities().offsets & " spans=" & total.spans & " conditions=" & total.conditions & " points=" & total.points & " problems=" & total.problems & chr(10));
     abort;
 }
 for (r in roots) {
@@ -59,6 +91,7 @@ for (r in roots) {
             for (k in structKeyArray(hits).sort("numeric")) parts.append(k & "=" & hits[k]);
             writeOutput("lines " & arrayToList(parts, " ") & chr(10));
         }
+        for (p in r.cov.partialLines(path)) writeOutput("partial line " & p.line & " " & p.reason & " statements=" & p.statements & " notRun=" & p.notRun & chr(10));
         for (n in r.cov.getBranchesNotMeasured(path)) writeOutput("not measured: line " & n.line & " " & n.reason & chr(10));
     }
 }

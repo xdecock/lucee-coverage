@@ -423,6 +423,7 @@ component {
      * @return struct: apiVersion (1), branches (the engine parses sources: branches(path) is meaningful; known before a capture),
      *         expressions (the agent counts the jumps, so decisions of &&, ||, ?: and ternaries are there: a fact of the running JVM),
      *         spans (the decisions carry the parts of the source they tell about),
+     *         offsets (the spans and the conditions carry offsets, in the coordinates of pageHits().getOffsets(): same as spans, false where branches is false),
      *         exactCounts (false: the counts of expression arms may be low when threads share a jump; hits > 0 is exact),
      *         and, informational and additive (apiVersion stays 1): lucee (the engine's version string), astFromPath (the engine has the
      *         astFromPath function: not a promise that its tree is the one used, see parser), parser ("compiler": the sources are parsed by the engine's own
@@ -454,6 +455,8 @@ component {
             // a decision inside an expression needs the jumps the agent counts (=expressions) and a tree: astFromPath's, or the compiler's on the engines before it
             "expressions": canParse() && isObject(variables.java) && variables.java.countsJumps(),
             "spans": canParse(),
+            // the spans and the conditions carry offsets (0-based UTF-16 units of the file, a byte order mark not counted): wherever the analysis has a tree with positions
+            "offsets": canParse(),
             // the counts of the arms of an expression (and, or, ternary, elvis) are plain stores: hits > 0 is exact, the number may be low under concurrency
             "exactCounts": false,
             "lucee": server.lucee.version,
@@ -462,6 +465,8 @@ component {
             "parser": variables.compilerParse ? "compiler" : (canParse() ? "astFromPath" : "none"),
             "analysis": isObject(variables.javaAnalysis) ? "java" : "cfml",
             "pseudoConstructorLogged": recorderFlag("pseudoConstructorLogged"),
+            // partialLines( path ) answers: it needs the recorder (the statements' own counts) and nothing of the engine
+            "partialLines": isObject(variables.java),
             "version": recorderText("version", "unknown"),
             "expressionsReason": !canParse() ? "engine-without-ast" : (variables.recorderState == "blocked" ? "recorder-blocked" : (!isObject(variables.java) ? "no-agent" : recorderText("expressionsReason", ""))),
             "recorder": variables.recorderState,
@@ -505,6 +510,32 @@ component {
     array function branches(required string path) {
         var found = analysisOf(arguments.path);
         return structKeyExists(found, "decisions") && !changedSince(found) ? found.decisions : [];
+    }
+
+    /**
+     * The lines of a file that lines() reports as run, where a statement that starts on the same line did not: a one-line function, closure
+     * or lambda that was not called (its body is a statement of its own, on the line of the assignment that ran), an if / else or a try /
+     * catch written on one line with an arm that did not run. An array of {line, reason, statements, notRun} by line, empty when there is none:
+     *   line        the line, as a number: a key of lines() with hits above 0
+     *   reason      "statements-not-run" (the only one for now; a consumer ignores a reason it does not know and still has the line)
+     *   statements  how many statements start on the line (2 or more)
+     *   notRun      how many of them never ran (1 or more, fewer than statements)
+     * It says that a statement of the line did not run, not which part of the line it is, and not that the ones that ran ran to their end.
+     * Computed from the hits of each statement, with no parse of the source: the same on every engine and for both analyses. Like branches()
+     * it is [] (never an error) for a file that cannot be analysed or that changed since the capture, for a page that was not instrumented, and for
+     * a capture that dropped hits (the budget of recorded statements was spent: a statement that ran may read 0, so nothing is said).
+     */
+    array function partialLines(required string path) {
+        var found = analysisOf(arguments.path);
+        // a capture that dropped hits (the budget of recorded statements was spent) reads a statement that ran as one that did not: nothing is said
+        if (!structKeyExists(found, "file") || !found.file.instrumented || changedSince(found) || recorder().droppedHits() > 0) {
+            return [];
+        }
+        var source = createObject("java", "java.lang.String").init(fileReadBinary(found.file.path), "UTF-8");
+        if (isObject(variables.javaAnalysis)) {
+            return nativeValue(variables.javaAnalysis.partialLines(found.file.offsets, source));
+        }
+        return new PartialLines().find(found.file.offsets, source);
     }
 
     /**

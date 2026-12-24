@@ -76,7 +76,7 @@ for (n in names) {
     // the API of one file
     for (name in ["cfml", "java"]) {
         try {
-            api = {"lines": variants[name].lines(root & n), "branches": variants[name].branches(root & n), "notMeasured": variants[name].getBranchesNotMeasured(root & n)};
+            api = {"lines": variants[name].lines(root & n), "branches": variants[name].branches(root & n), "notMeasured": variants[name].getBranchesNotMeasured(root & n), "partialLines": variants[name].partialLines(root & n)};
             res[name] = canon(api);
         } catch (any ex) {
             res[name] = "error " & ex.type;

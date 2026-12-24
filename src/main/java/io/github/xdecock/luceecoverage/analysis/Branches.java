@@ -36,8 +36,10 @@ public final class Branches {
         public final int total;
         /** A decision of a region Lucee never logs (the pseudo-constructor of a component): nothing can be said about it, it is not reported. */
         public final boolean unlogged;
+        /** The tested expression of the decision (null when it has none or no usable range): see {@link Spans#condition}. */
+        public final Spans.Span condition;
 
-        Counted(String kind, int line, long reached, List<ArmCount> arms, int covered, int total, boolean unlogged) {
+        Counted(String kind, int line, long reached, List<ArmCount> arms, int covered, int total, boolean unlogged, Spans.Span condition) {
             this.kind = kind;
             this.line = line;
             this.reached = reached;
@@ -45,6 +47,7 @@ public final class Branches {
             this.covered = covered;
             this.total = total;
             this.unlogged = unlogged;
+            this.condition = condition;
         }
 
         public Map<String, Object> toMap() {
@@ -64,6 +67,9 @@ public final class Branches {
             decision.put("arms", armMaps);
             decision.put("covered", covered);
             decision.put("total", total);
+            if (condition != null) {
+                decision.put("condition", Spans.toMap(condition));
+            }
             return decision;
         }
     }
@@ -108,7 +114,7 @@ public final class Branches {
             // An else if has no statement of its own: it is in the region of its parent.
             boolean unlogged = total == 0 && reached == -1
                 && (decision.offset != null ? !hits.containsKey(decision.offset) : decision.parent > 0 && counted.get(decision.parent - 1).unlogged);
-            counted.add(new Counted(decision.kind, decision.line, reached, arms, covered, total, unlogged));
+            counted.add(new Counted(decision.kind, decision.line, reached, arms, covered, total, unlogged, decision.condition));
         }
         return counted;
     }

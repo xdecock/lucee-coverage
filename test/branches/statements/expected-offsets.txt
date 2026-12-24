@@ -1,0 +1,71 @@
+== src/Calc.cfc
+if line 4 condition 4:13-4:18 @65-70 [n > 0]
+if line 6 condition 6:20-6:25 @115-120 [n < 0]
+== src/DoWhile.cfc
+loop line 7 condition 8:18-8:23 @242-247 [i < n]
+if line 15 condition 15:13-15:15 @412-414 [go]
+loop line 17 condition 18:22-18:27 @480-485 [i < 5]
+== src/Edge.cfc
+if line 5 condition 5:13-5:18 @83-88 [x > 0]
+if line 6 condition 6:13-6:18 @121-126 [x > 5]
+loop line 8 condition 9:22-9:27 @189-194 [y < 3]
+switch line 11 condition 11:17-11:18 @223-224 [x]
+== src/ElseIf.cfc
+if line 6 condition 6:13-6:19 @183-189 [x == 1]
+if line 8 condition 9:13-9:19 @244-250 [x == 2]
+if line 12 condition 12:28-12:34 @309-315 [x == 3]
+if line 15 condition 15:13-15:19 @365-371 [x == 4]
+if line 18 condition 18:17-18:23 @437-443 [x == 5]
+if line 19 condition 20:13-20:22 @516-525 [!(x == 6)]
+if line 23 condition 24:13-24:35 @589-611 [not isNull( url.nope )]
+if line 34 condition 34:13-34:19 @786-792 [x == 1]
+if line 36 condition 36:20-36:26 @837-843 [x == 2]
+== src/Mix.cfc
+switch line 5 condition 5:17-5:21 @112-116 [kind]
+loop line 15 condition 15:25-15:31 @350-356 [i <= n]
+loop line 18 condition 18:16-18:23 @412-419 [n > 100]
+if line 22 condition 22:17-22:22 @480-485 [n < 0]
+if line 28 condition 28:13-28:18 @616-621 [n > 1]
+if line 33 condition 33:13-33:20 @718-725 [n == 99]
+== src/edge.cfm
+loop line 2 condition 2:20-2:26 @127-133 [a lt 3]
+if line 4 condition 4:7-4:8 @216-217 [a]
+== src/imported.cfm
+switch line 3 condition 3:23-3:30 @93-100 [#url.n#]
+== src/lib/case.cfm
+== src/tags.cfm
+if line 2 condition 2:7-2:17 @41-51 [url.n eq 0]
+if line 4 condition 4:11-4:21 @81-91 [url.n eq 1]
+switch line 9 condition 9:23-9:30 @168-175 [#url.n#]
+if line 16 condition 16:7-16:17 @359-369 [url.n eq 0]
+if line 18 condition 19:5-19:15 @403-413 [url.n eq 1]
+== src/Engine.cfc
+if line 7 condition 7:9-7:15 @263-269 [i == 2]
+if line 13 condition 13:9-13:24 @387-402 [arguments.n > 1]
+if line 20 condition 20:9-20:24 @486-501 [arguments.n > 2]
+if line 25 condition 25:9-25:24 @609-624 [arguments.n > 5]
+== src/OneLine.cfc
+loop line 7 condition 7:20-7:40 @372-392 [i <= arguments.calls]
+if line 18 condition 18:8-18:22 @609-623 [arguments.flag]
+if line 24 condition 24:8-24:22 @740-754 [arguments.flag]
+if line 30 condition 30:21-30:35 @863-877 [arguments.boom]
+loop line 36 condition 36:20-36:36 @1028-1044 [i <= arguments.n]
+if line 41 condition 41:8-41:22 @1136-1150 [arguments.flag]
+switch line 51 condition 51:12-51:23 @1328-1339 [arguments.n]
+== src/OneLineBom.cfc
+if line 5 condition 5:8-5:22 @72-86 [arguments.flag]
+== src/PseudoChild.cfc
+if line 3 condition 3:7-3:27 @80-100 [variables.child == 2]
+== src/PseudoOnly.cfc
+== src/PseudoParent.cfc
+if line 3 condition 3:7-3:28 @58-79 [variables.parent == 1]
+== src/PseudoScript.cfc
+if line 7 condition 7:7-7:26 @255-274 [variables.mode == 1]
+loop line 12 condition 12:25-12:41 @364-380 [variables.i <= 3]
+switch line 15 condition 15:11-15:25 @447-461 [variables.mode]
+== src/PseudoTag.cfc
+if line 4 condition 4:8-4:27 @96-115 [variables.mode EQ 1]
+== src/oneline.cfm
+if line 1 condition 1:20-1:28 @19-27 [url.flag]
+if line 2 condition 2:7-2:15 @55-63 [url.flag]
+TOTAL offsets=true spans=0 conditions=52 points=104 problems=0

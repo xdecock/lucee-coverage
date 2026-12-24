@@ -5,9 +5,12 @@ import static io.github.xdecock.luceecoverage.analysis.Nodes.list;
 import static io.github.xdecock.luceecoverage.analysis.Nodes.node;
 import static io.github.xdecock.luceecoverage.analysis.Nodes.program;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,6 +54,54 @@ class ExpressionsTest {
         assertEquals(1L, ((Map<?, ?>) arms.get(1)).get("hits"));
         assertEquals(2, ((List<?>) d.get("spans")).size(), "the then and else parts are in the source");
         assertTrue(counted.unmeasured.isEmpty());
+    }
+
+    private static Map<String, Object> asMap(Object o) {
+        @SuppressWarnings("unchecked") Map<String, Object> m = (Map<String, Object>) o;
+        return m;
+    }
+
+    @Test
+    void theSpansOfATernaryNameTheArmTheyAreEvaluatedFor() {
+        Expressions.Expected expected = Expressions.find(ternaryProgram(), null, "x = a ? b : c;\n");
+        Expressions.Counted counted = Expressions.count(expected, Collections.singletonList(jump(1, 153, 3L, 1L)));
+        List<?> spans = (List<?>) counted.decisions.get(0).get("spans");
+        assertEquals("then", asMap(spans.get(0)).get("arm"));
+        assertEquals(3L, asMap(spans.get(0)).get("hits"), "as often as the arm");
+        assertEquals("else", asMap(spans.get(1)).get("arm"));
+        assertEquals(1L, asMap(spans.get(1)).get("hits"));
+    }
+
+    @Test
+    void theTestedOperandOfAndHasNoArm() {
+        // x = a && b;  the span is the operand tested: it is evaluated whatever the outcome
+        Map<String, Object> and = at(node("BinaryExpression", "operator", "AND", "left", Nodes.id("a", 1, 4, 1), "right", Nodes.id("b", 1, 9, 1)), 1, 4, 4, 1, 10, 10);
+        Map<String, Object> assign = at(node("AssignmentExpression", "operator", "ASSIGN", "left", Nodes.id("x", 1, 0, 1), "right", and), 1, 0, 0, 1, 10, 10);
+        Map<String, Object> program = program(at(node("ExpressionStatement", "expression", assign), 1, 0, 0, 1, 11, 11));
+        Expressions.Expected expected = Expressions.find(program, null, "x = a && b;\n");
+        Expressions.Counted counted = Expressions.count(expected, Arrays.asList(jump(1, 153, 2L, 1L), jump(1, 153, 1L, 1L)));
+        assertEquals(2, counted.decisions.size());
+        for (Map<String, Object> decision : counted.decisions) {
+            List<?> spans = (List<?>) decision.get("spans");
+            assertEquals(1, spans.size());
+            assertFalse(asMap(spans.get(0)).containsKey("arm"));
+        }
+    }
+
+    @Test
+    void onlyTheRightSideOfElvisIsAnArm() {
+        Map<String, Object> elvis = at(node("BinaryExpression", "operator", "ELVIS", "left", Nodes.id("a", 1, 4, 1), "right", Nodes.id("b", 1, 9, 1)), 1, 4, 4, 1, 10, 10);
+        Map<String, Object> assign = at(node("AssignmentExpression", "operator", "ASSIGN", "left", Nodes.id("x", 1, 0, 1), "right", elvis), 1, 0, 0, 1, 10, 10);
+        Map<String, Object> program = program(at(node("ExpressionStatement", "expression", assign), 1, 0, 0, 1, 11, 11));
+        Expressions.Expected expected = Expressions.find(program, null, "x = a ?: b;\n");
+        // IFNULL (198) jumps when the left side is null: 3 times it was there, 2 times it was not
+        Expressions.Counted counted = Expressions.count(expected, Collections.singletonList(jump(1, 198, 3L, 2L)));
+        List<?> spans = (List<?>) counted.decisions.get(0).get("spans");
+        assertEquals(2, spans.size());
+        assertFalse(asMap(spans.get(0)).containsKey("arm"), "the left side is tested whatever the outcome");
+        assertEquals(5L, asMap(spans.get(0)).get("hits"));
+        assertEquals("right", asMap(spans.get(1)).get("arm"));
+        assertEquals(2L, asMap(spans.get(1)).get("hits"));
     }
 
     @Test
@@ -246,5 +297,47 @@ class ExpressionsTest {
     void theJumpAfterATryBodyThatEndsWithAnIfIsOnTheLineTheCompilerEndsTheIfAtOnTheEnginesBefore7() {
         Expressions.Expected expected = Expressions.find(tryProgram(true), null, "try {\n if (c) {\n  x = a ? b : c;\n }\n} catch (any e) {\n y = 1;\n}\n");
         assertEquals(list(5, 6, 6), tryJumpLines(expected), "after the body: the line the compiler ends the if at, the next token after its brace");
+    }
+
+    private static Map<?, ?> condition(Expressions.Counted counted, int decision) {
+        return (Map<?, ?>) counted.decisions.get(decision).get("condition");
+    }
+
+    private static String slice(String source, Map<?, ?> range) {
+        return source.substring(((Number) ((Map<?, ?>) range.get("from")).get("offset")).intValue(), ((Number) ((Map<?, ?>) range.get("to")).get("offset")).intValue());
+    }
+
+    @Test
+    void theConditionOfAnAndIsTheWholeExpressionOnBothOfItsDecisions() {
+        String source = "x = (a) && b;\n";
+        Map<String, Object> and = at(node("BinaryExpression", "operator", "AND", "left", Nodes.id("a", 1, 5, 1), "right", Nodes.id("b", 1, 11, 1)), 1, 5, 5, 1, 12, 12);
+        Map<String, Object> assign = at(node("AssignmentExpression", "operator", "ASSIGN", "left", Nodes.id("x", 1, 0, 1), "right", and), 1, 0, 0, 1, 12, 12);
+        Expressions.Counted counted = Expressions.count(Expressions.find(program(at(node("ExpressionStatement", "expression", assign), 1, 0, 0, 1, 13, 13)), null, source),
+            Arrays.asList(jump(1, 153, 2L, 1L), jump(1, 153, 1L, 1L)));
+        assertEquals(2, counted.decisions.size());
+        assertEquals("(a) && b", slice(source, condition(counted, 0)), "the brackets of an operand are the operand's");
+        assertEquals(condition(counted, 0), condition(counted, 1));
+    }
+
+    @Test
+    void theConditionOfATernaryAndOfAnElvisIsTheWholeExpression() {
+        String ternary = "x = a ? b : c;\n";
+        Expressions.Counted counted = Expressions.count(Expressions.find(ternaryProgram(), null, ternary), Collections.singletonList(jump(1, 153, 3L, 1L)));
+        assertEquals("a ? b : c", slice(ternary, condition(counted, 0)));
+        String source = "x = a ?: b;\n";
+        Map<String, Object> elvis = at(node("BinaryExpression", "operator", "ELVIS", "left", Nodes.id("a", 1, 4, 1), "right", Nodes.id("b", 1, 9, 1)), 1, 4, 4, 1, 10, 10);
+        Map<String, Object> assign = at(node("AssignmentExpression", "operator", "ASSIGN", "left", Nodes.id("x", 1, 0, 1), "right", elvis), 1, 0, 0, 1, 10, 10);
+        Expressions.Counted viaElvis = Expressions.count(Expressions.find(program(at(node("ExpressionStatement", "expression", assign), 1, 0, 0, 1, 11, 11)), null, source), Collections.singletonList(jump(1, 198, 3L, 2L)));
+        assertEquals("a ?: b", slice(source, condition(viaElvis, 0)));
+    }
+
+    @Test
+    void aTernaryWithNoSpansHasNoCondition() {
+        Map<String, Object> ternary = at(node("ConditionalExpression", "test", Nodes.id("c", 1, 4, 1), "consequent", at(node("NumericLiteral"), 1, 8),
+            "alternate", at(node("NumericLiteral"), 1, 8)), 1, 4, 4, 1, 13, 13);
+        Map<String, Object> assign = at(node("AssignmentExpression", "operator", "ASSIGN", "left", Nodes.id("x", 1, 0, 1), "right", ternary), 1, 0, 0, 1, 13, 13);
+        Map<String, Object> program = program(at(node("ExpressionStatement", "expression", assign), 1, 0, 0, 1, 14, 14));
+        Expressions.Counted counted = Expressions.count(Expressions.find(program, null, "x = c ? 1 : 2;\n"), jumps(1));
+        assertFalse(counted.decisions.get(0).containsKey("condition"));
     }
 }

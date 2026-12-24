@@ -192,7 +192,7 @@ public final class BranchAnalysis {
      * @param offsets the statement offsets Lucee logs for the file (the keys are used)
      */
     public static Prepared prepare(Class<?> hint, String path, Map<?, ?> offsets, boolean expressions) {
-        Object ast;
+                Object ast;
         try {
             ast = parse(hint, path);
         } catch (RuntimeException | StackOverflowError e) {
@@ -200,14 +200,19 @@ public final class BranchAnalysis {
             failed.decisionsError = message(e);
             return failed;
         }
-        return prepare(ast, path, null, offsets, expressions);
+        return prepare(ast, path, null, offsets, expressions, true);
     }
 
     /** As above, from a parse that is there already (a converted one); {@code source} is the text under the spans, read from the path when null. */
     public static Prepared prepare(Object ast, String path, String source, Map<?, ?> offsets, boolean expressions) {
+        return prepare(ast, path, source, offsets, expressions, true);
+    }
+
+    /** As above; {@code conditions} says whether the tested expression of the statements is located (the offsets of the tree can be used). */
+    public static Prepared prepare(Object ast, String path, String source, Map<?, ?> offsets, boolean expressions, boolean conditions) {
         Prepared prepared = new Prepared(expressions);
         try {
-            prepared.decisions = Decisions.find(ast, offsetSet(offsets), path, source);
+            prepared.decisions = Decisions.find(ast, offsetSet(offsets), path, source, conditions);
         } catch (RuntimeException | StackOverflowError e) {
             prepared.decisionsError = message(e);
             return prepared;
@@ -246,6 +251,17 @@ public final class BranchAnalysis {
             hits.put(Integer.parseInt(String.valueOf(entry.getKey())), ((Number) entry.getValue()).longValue());
         }
         return hits;
+    }
+
+    /**
+     * The lines where a statement ran and another that starts on the same line did not (see {@link io.github.xdecock.luceecoverage.analysis.PartialLines}).
+     * Needs no parse, so it is the same on every engine.
+     *
+     * @param offsets statement offset -> hits
+     * @param source  the text of the file as the recorder reads it
+     */
+    public static List<Map<String, Object>> partialLines(Map<?, ?> offsets, String source) {
+        return io.github.xdecock.luceecoverage.analysis.PartialLines.find(offsets, source);
     }
 
     // ---- counting ----
