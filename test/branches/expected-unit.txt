@@ -3,6 +3,7 @@ string expression without a position: lines [5]
 ?: in an if test, jumps of 5.3: elvis left 1, elvis right 2
 ?: in an if test, jumps of 6.0: elvis left 1, elvis right 2
 ?: after a try on one line: left 5, right 2
+pseudo-constructor: unlogged=true,true,false,false kept=2 lines=1,3
 all unanalysed, branch-rate of the root: branch-rate="0" lines-covered
 Total coverage: 75.86%
 66 of 87 executable lines in 9 files

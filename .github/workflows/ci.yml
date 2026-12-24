@@ -155,6 +155,7 @@ jobs:
           name: lucee-coverage-${{ needs.build.outputs.version }}
           path: build
       - run: bash test/branches/statements.sh
+      - run: bash test/branches/preagent.sh 7.1
 
   # The branches inside expressions (and, or, ternary, elvis) with the agent started with =expressions, on every engine from Lucee 5.3: the engines without
   # astFromPath (before 7.0.0.296) parse with their own compiler, and the decisions, their counts and spans must be the ones of 7.1 apart from the

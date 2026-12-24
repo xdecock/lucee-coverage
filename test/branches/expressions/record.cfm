@@ -35,6 +35,7 @@ m = new fixture.Multi();
 m.m1(true, 1, 2); m.m1(false, 1, 2); m.m2(true, false); m.m2(true, true);
 m.m3(1, 0); m.m3(2, 1); m.m3(2, 0); m.m3(3, 0);
 m.m4(1, 0); m.m4(2, 2); m.m4(2, 3); m.m5(1, 0); m.m5(2, 2); m.m5(2, 3);
+u = new fixture.Unlogged(); u.inside(1); u.inside(2); u.inside(3);
 sp = new fixture.Spread();
 for (args in [[1, 1], [2, 1], [3, 0], [3, 1], [0, 2]]) {
     sp.s1(args[1], args[2]); sp.s2(args[1], args[2]); sp.s3(args[1], args[2]); sp.s4(args[1], args[2]); sp.s5(args[1], args[2]);
@@ -61,6 +62,8 @@ for (fn in ["t01", "t02", "t03", "t04", "t05", "t06", "t07", "t08"]) {
 try { tu = new fixture.ElvisThrowStaticUse(); for (args in modes) { try { tu.u1(args[1]); } catch (any ignored) { } } } catch (any ignored) { }
 try { tu = new fixture.ElvisThrowStaticUse(); tu.u2(true); tu.u2(false); } catch (any ignored) { }
 new fixture.Str().s1();
+// the expressions of a pseudo-constructor: three instances (request.pcA 1, 1, -1)
+for (v in [1, 1, -1]) { request.pcA = v; new fixture.PseudoExpr(); }
 // The shapes whose spans are checked: member access, calls, literals, tabs, multi-byte text, CRLF, a byte order mark.
 shape = {name: true, k: true, y: true, items: [true], a: {k: true}, f: function(x = 0, y = 0) { return x; }, g: function(x = 0) { return x; }};
 for (fixture in ["Odd", "Crlf", "Astral", "Bom"]) {

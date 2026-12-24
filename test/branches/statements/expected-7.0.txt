@@ -52,3 +52,20 @@ if line 7 reached=4 then:1,else:3 covered 2/2
 if line 13 reached=2 then:1,else:1 covered 2/2
 if line 20 reached=2 then:1,else:1 covered 2/2
 if line 25 reached=2 then:0,else:2 covered 1/2
+== src/PseudoChild.cfc
+if line 3 reached=3 then:2,else:1 covered 2/2
+lines 2=3 3=3 4=2
+== src/PseudoOnly.cfc
+lines 2=3
+== src/PseudoParent.cfc
+if line 3 reached=3 then:1,else:2 covered 2/2
+lines 2=3 3=3 4=1
+== src/PseudoScript.cfc
+if line 7 reached=3 then:1,else:2 covered 2/2
+loop line 12 reached=3 body:9 covered 1/1
+switch line 15 reached=3 case:1,case:2,default:0 covered 2/3
+catch line 25 reached=3 catch:0 covered 0/1
+lines 3=3 4=3 5=3 6=3 7=3 8=1 10=2 12=3 13=9 15=3 17=1 18=1 20=2 21=2 23=0 25=3 26=3 28=0 30=3 33=0
+== src/PseudoTag.cfc
+if line 4 reached=3 then:1,else:2 covered 2/2
+lines 2=3 3=3 4=3 5=1 7=2 10=0

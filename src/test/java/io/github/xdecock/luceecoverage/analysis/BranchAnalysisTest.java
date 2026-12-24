@@ -119,6 +119,41 @@ class BranchAnalysisTest {
         assertTrue(LoggedStatements.has(program(blank, text)));
     }
 
+    private static Map<String, Object> componentOf(Object... statements) {
+        return node("CFMLTag", "name", "component", "isBuiltIn", Boolean.TRUE, "body", block(statements));
+    }
+
+    @Test
+    void aStatementOutsideTheFunctionsIsLoggedOnlyByAnAgentThatRewritesLuceesCompiler() {
+        Map<String, Object> assignment = node("AssignmentExpression", "operator", "=");
+        Map<String, Object> hollowFunction = node("FunctionDeclaration", "body", block());
+        Map<String, Object> pseudo = componentOf(assignment, hollowFunction);
+        assertFalse(LoggedStatements.has(program(pseudo)), "the bundle: never logged, so a page that logged nothing is not at fault");
+        assertFalse(LoggedStatements.has(program(pseudo), false));
+        assertTrue(LoggedStatements.has(program(pseudo), true), "the agent: a page compiled before it has statements it should have logged");
+        for (Object statement : new Object[] {
+                node("IfStatement"), node("ForStatement"), node("SwitchStatement"), node("TryStatement"),
+                node("CFMLTag", "name", "set"), node("CFMLTag", "name", "if"), node("CFMLTag", "name", "property")}) {
+            assertTrue(LoggedStatements.has(program(componentOf(statement)), true), statement.toString());
+        }
+        // what stays unlogged: functions, the whitespace between tags, import, static { }
+        Map<String, Object> blank = node("ExpressionStatement", "expression", node("StringLiteral", "value", "\n\t"));
+        Map<String, Object> staticBlock = block(node("AssignmentExpression"));
+        Map<String, Object> tagFunction = node("CFMLTag", "name", "function", "body", block());
+        Map<String, Object> importTag = node("CFMLTag", "name", "import");
+        assertFalse(LoggedStatements.has(program(componentOf(blank, hollowFunction, tagFunction, importTag, staticBlock, blank)), true));
+        // text in a component is a statement of its pseudo-constructor
+        Map<String, Object> text = node("ExpressionStatement", "expression", node("StringLiteral", "value", "hello"));
+        assertTrue(LoggedStatements.has(program(componentOf(text)), true));
+        // an interface has no pseudo-constructor
+        Map<String, Object> iface = node("CFMLTag", "name", "interface", "isBuiltIn", Boolean.TRUE, "body", block(assignment));
+        assertFalse(LoggedStatements.has(program(iface), true));
+        // a function with a statement counts as before, with or without the rewrite
+        Map<String, Object> function = node("FunctionDeclaration", "body", block(statement(2, 20)));
+        assertTrue(LoggedStatements.has(program(componentOf(function)), false));
+        assertTrue(LoggedStatements.has(program(componentOf(function)), true));
+    }
+
     @Test
     void theEngineCannotBeAskedWithoutLucee() {
         assertFalse(BranchAnalysis.available(String.class), "no lucee.runtime.util.AstUtil on the class path of the tests");

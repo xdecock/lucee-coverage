@@ -25,6 +25,11 @@ m = new fixture.Mix();   m.run("a", 2); m.run("b", 3); m.run("a", 1);
 e = new fixture.Edge();  e.run(1); e.run(7);
 d = new fixture.DoWhile(); d.count(1); d.count(3); d.maybe(false);
 g = new extra.Engine();  g.run(1); g.run(3);
+// the statements outside the functions of a component (the pseudo-constructor): 3 instances of each, with request.pseudoMode 1, 2, 2
+for (mode in [1, 2, 2]) {
+    request.pseudoMode = mode;
+    savecontent variable="ignored" { new extra.PseudoScript(); new extra.PseudoTag(); new extra.PseudoChild(); new extra.PseudoOnly(); } // a tag component writes its whitespace
+}
 savecontent variable="ignored" {
     url.n = 1; include "/fixture/tags.cfm";
     url.n = 3; include "/fixture/tags.cfm";
@@ -47,6 +52,12 @@ for (r in roots) {
             arms = [];
             for (arm in d.arms) arms.append(arm.label & ":" & arm.hits);
             writeOutput(d.kind & " line " & d.line & " reached=" & d.reached & " " & arrayToList(arms, ",") & " covered " & d.covered & "/" & d.total & (structKeyExists(hits, d.line) ? "" : " NOT-A-LINE") & chr(10));
+        }
+        if (listFirst(getFileFromPath(path), ".") contains "Pseudo") {
+            // the lines of the pseudo-constructor files are listed: a statement outside the functions is logged (and counted once per instance)
+            parts = [];
+            for (k in structKeyArray(hits).sort("numeric")) parts.append(k & "=" & hits[k]);
+            writeOutput("lines " & arrayToList(parts, " ") & chr(10));
         }
         for (n in r.cov.getBranchesNotMeasured(path)) writeOutput("not measured: line " & n.line & " " & n.reason & chr(10));
     }

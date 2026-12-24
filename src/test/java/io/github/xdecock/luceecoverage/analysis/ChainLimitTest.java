@@ -102,7 +102,7 @@ class ChainLimitTest {
         Thread thread = new Thread(null, () -> {
             assertTrue(Decisions.find(copy, Collections.<Integer>emptySet()).isEmpty());
             assertTrue(StringExpressions.lines(copy).isEmpty());
-            assertTrue(LoggedStatements.has(copy));
+            assertTrue(LoggedStatements.has(copy, true));
             Expressions.Counted counted = count(Ast.map(copy), 7, 153);
             assertEquals("expression-too-long", counted.unmeasured.get(0).get("reason"));
             assertEquals(2, counted.decisions.size());

@@ -167,4 +167,20 @@ class DecisionsTest {
         assertFalse(c.arms.get(1).measurable, "the implicit else needs the reach count");
         assertEquals(1, c.total);
     }
+
+    @Test
+    void aDecisionOfARegionLuceeNeverLogsIsLeftOutAndItsLineIsListed() {
+        // if (a) {s10} else if (b) {s20} at offsets that are not logged (the pseudo-constructor), then a second if that has a logged statement
+        Map<String, Object> elseIf = node("IfStatement", "test", at(node("Identifier", "name", "b"), 3, 40), "consequent", block(statement(4, 20)));
+        Map<String, Object> top = at(node("IfStatement", "test", node("Identifier", "name", "a"), "consequent", block(statement(2, 10)), "alternate", elseIf), 1, 1);
+        Map<String, Object> inFunction = at(node("IfStatement", "test", node("Identifier", "name", "c"), "consequent", block(statement(8, 70))), 7, 60);
+        List<Decisions.Decision> found = Decisions.find(program(top, inFunction), logged(70));
+        List<Branches.Counted> counted = Branches.count(found, new HashMap<>(Map.of(70, 3L)));
+        assertEquals(3, counted.size());
+        assertTrue(counted.get(0).unlogged);
+        assertTrue(counted.get(1).unlogged, "an else if is in the region of its parent");
+        assertFalse(counted.get(2).unlogged, "the decision of a statement Lucee logs is a decision, whatever its reach count");
+        assertEquals(1, Branches.measurable(counted).size());
+        assertEquals(java.util.Arrays.asList(1, 3), Branches.unloggedLines(counted));
+    }
 }

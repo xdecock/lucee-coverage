@@ -16,6 +16,9 @@ component {
      *                       or a count that depends on one
      *              covered  measurable arms that ran
      *              total    measurable arms
+     *              unlogged true for a decision of a region Lucee never logs (the pseudo-constructor of a component: the statements outside
+     *                       its functions): its own statement is not logged and no arm has a statement that is. Nothing can be said about
+     *                       it, and its lines are not executable lines either; measurable() leaves it out and unloggedLines() lists its line
      */
     array function count(required array decisions, required struct hits) {
         var counted = [];
@@ -51,9 +54,36 @@ component {
                     }
                 }
             }
-            counted.append({"kind": decision.kind, "line": decision.line, "reached": reached, "arms": arms, "covered": covered, "total": total});
+            // An else if has no statement of its own: it is in the region of its parent.
+            var unlogged = total == 0 && reached == -1 && (has(decision, "offset") ? !structKeyExists(arguments.hits, decision.offset) : decision.parent > 0 && counted[decision.parent].unlogged);
+            counted.append({"kind": decision.kind, "line": decision.line, "reached": reached, "arms": arms, "covered": covered, "total": total, "unlogged": unlogged});
         }
         return counted;
+    }
+
+    /** What count() gave, without the decisions of a region Lucee never logs (the pseudo-constructor): no figure can be given for them, see unloggedLines(). */
+    array function measurable(required array counted) {
+        var kept = [];
+        for (var decision in arguments.counted) {
+            if (!decision.unlogged) {
+                // the shape of a decision of the API has no "unlogged" (the Java analysis gives none)
+                var copy = duplicate(decision);
+                structDelete(copy, "unlogged");
+                kept.append(copy);
+            }
+        }
+        return kept;
+    }
+
+    /** The lines (sorted, once each) of the decisions that measurable() leaves out: reported as not measured, reason "pseudo-constructor". */
+    array function unloggedLines(required array counted) {
+        var lines = {};
+        for (var decision in arguments.counted) {
+            if (decision.unlogged) {
+                lines[toString(decision.line)] = true;
+            }
+        }
+        return structKeyArray(lines).sort("numeric").map(function(line) { return val(line); });
     }
 
     /** A key with a value: with full null support a key can exist and hold null (see Decisions.cfc). */

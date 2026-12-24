@@ -135,8 +135,11 @@ public final class Hook {
                         continue;
                     }
                     String key = option.substring(0, eq).trim();
+                    if (key.equals("pseudoconstructor")) {
+                        continue; // read by the Agent, see PseudoConstructor
+                    }
                     if (!key.equals("include") && !key.equals("exclude")) {
-                        warn("ignored unknown option '" + key + "' (expected include or exclude)");
+                        warn("ignored unknown option '" + key + "' (expected include, exclude or pseudoconstructor)");
                         continue;
                     }
                     for (String path : option.substring(eq + 1).split(";")) {

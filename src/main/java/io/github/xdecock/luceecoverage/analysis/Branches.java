@@ -34,14 +34,17 @@ public final class Branches {
         public final List<ArmCount> arms;
         public final int covered;
         public final int total;
+        /** A decision of a region Lucee never logs (the pseudo-constructor of a component): nothing can be said about it, it is not reported. */
+        public final boolean unlogged;
 
-        Counted(String kind, int line, long reached, List<ArmCount> arms, int covered, int total) {
+        Counted(String kind, int line, long reached, List<ArmCount> arms, int covered, int total, boolean unlogged) {
             this.kind = kind;
             this.line = line;
             this.reached = reached;
             this.arms = arms;
             this.covered = covered;
             this.total = total;
+            this.unlogged = unlogged;
         }
 
         public Map<String, Object> toMap() {
@@ -102,8 +105,33 @@ public final class Branches {
                     }
                 }
             }
-            counted.add(new Counted(decision.kind, decision.line, reached, arms, covered, total));
+            // An else if has no statement of its own: it is in the region of its parent.
+            boolean unlogged = total == 0 && reached == -1
+                && (decision.offset != null ? !hits.containsKey(decision.offset) : decision.parent > 0 && counted.get(decision.parent - 1).unlogged);
+            counted.add(new Counted(decision.kind, decision.line, reached, arms, covered, total, unlogged));
         }
         return counted;
+    }
+
+    /** The lines (sorted, once each) of the decisions {@link #measurable} leaves out: reported as not measured, reason "pseudo-constructor". */
+    public static List<Integer> unloggedLines(List<Counted> counted) {
+        java.util.TreeSet<Integer> lines = new java.util.TreeSet<>();
+        for (Counted decision : counted) {
+            if (decision.unlogged) {
+                lines.add(decision.line);
+            }
+        }
+        return new ArrayList<>(lines);
+    }
+
+    /** What {@link #count} gave, without the decisions of a region Lucee never logs (see {@link Counted#unlogged}). */
+    public static List<Counted> measurable(List<Counted> counted) {
+        List<Counted> kept = new ArrayList<>();
+        for (Counted decision : counted) {
+            if (!decision.unlogged) {
+                kept.add(decision);
+            }
+        }
+        return kept;
     }
 }

@@ -328,6 +328,7 @@ component {
                 file.branches = one.branches;
                 file.branchCovered = one.branchCovered;
                 file.branchTotal = one.branchTotal;
+                file.unloggedLines = one.unloggedLines;
                 for (var candidate in one.lineCandidates) {
                     if (!structKeyExists(file.lines, candidate.line)) {
                         file.lines[toString(candidate.line)] = candidate.hits;
@@ -339,7 +340,9 @@ component {
             }
             try {
                 var parsed = current && found.statements == structKeyList(file.offsets) ? found.decisions : finder.find(file.path, file.offsets);
-                var decisions = counter.count(parsed, file.offsets);
+                var counted = counter.count(parsed, file.offsets);
+                var decisions = counter.measurable(counted);
+                file.unloggedLines = counter.unloggedLines(counted);
             } catch (any e) {
                 unanalysed.append({"file": file.file, "reason": left(e.message, 160)});
                 continue;
@@ -405,6 +408,15 @@ component {
         }
     }
 
+    /** A flag the recorder gives, false for a recorder that predates it (an older agent) or for the bundle. */
+    private boolean function recorderFlag(required string name) {
+        try {
+            return isObject(variables.java) && invoke(variables.java, arguments.name) == true;
+        } catch (any e) {
+            return false;
+        }
+    }
+
     /**
      * What this installation can answer, for a caller that decides what to ask or to show.
      *
@@ -416,6 +428,11 @@ component {
      *         astFromPath function: not a promise that its tree is the one used, see parser), parser ("compiler": the sources are parsed by the engine's own
      *         compiler, Lucee 5.3 to 7.0.1.50; "astFromPath": by the tree of astFromPath, Lucee 7.0.1.100 and later; "none": branches is false) and analysis ("java" or "cfml": the implementation this instance
      *         uses, "auto" resolved when it was created),
+     *         pseudoConstructorLogged (the agent logs the statements of a component outside its functions - this.x = 1, variables.x = 1,
+     *         property, an if or a cfset in a cfcomponent - so that lines() lists them: true for the agent of this version, false for the bundle, for an
+     *         agent started with pseudoconstructor=off, for an engine whose compiler the rewrite did not recognise, and for an older agent, which
+     *         never logs them; a pseudo-constructor line counts instantiations, an extends child credits its parent, so it is not comparable with
+     *         the count of a function's line; static blocks and default argument values are never logged),
      *         version (the build version of lucee-coverage, "unknown" with a recorder that predates it) and expressionsReason ("" when
      *         expressions is true; else "agent-not-started-with-expressions", "bundle-mode", "no-agent", "engine-without-ast" or "recorder-blocked": why it is false),
      *         recorder ("ok"; "absent": no recorder classes, neither the bundle nor the agent; "blocked": the pages of the engine cannot load them) and
@@ -444,6 +461,7 @@ component {
             // where the tree of the analysis comes from: "compiler" (the engine's own compiler: Lucee 5.3 to 7.0.1.50, whose astFromPath, if any, has no usable positions), "astFromPath" (7.0.1.100 and later), "none" (branches is false)
             "parser": variables.compilerParse ? "compiler" : (canParse() ? "astFromPath" : "none"),
             "analysis": isObject(variables.javaAnalysis) ? "java" : "cfml",
+            "pseudoConstructorLogged": recorderFlag("pseudoConstructorLogged"),
             "version": recorderText("version", "unknown"),
             "expressionsReason": !canParse() ? "engine-without-ast" : (variables.recorderState == "blocked" ? "recorder-blocked" : (!isObject(variables.java) ? "no-agent" : recorderText("expressionsReason", ""))),
             "recorder": variables.recorderState,
@@ -498,8 +516,11 @@ component {
      *   analysis-failed      the source could not be parsed or walked: every executable line (or every line with a jump) is listed
      *   not-instrumented     the page has statements Lucee would log, but was compiled without the execution log (before the agent, or loaded from
      *                        Lucee's class cache): line 1 stands for the file. A page with nothing executable (an interface, an empty component, a
-     *                        component of empty functions or of pseudo-constructor assignments only) is not in this list: it has nothing to cover (0 of 0)
+     *                        component of empty functions, or, for the bundle, of pseudo-constructor assignments only) is not in this list: it has nothing to cover (0 of 0)
      *   compile-error        the page could not be loaded: line 1 stands for the file
+     *   pseudo-constructor   an if / else if / switch / loop / try with catch directly in the body of a component, outside its functions: Lucee never logs
+     *                        those statements, so the decision has no figure and is not in branches() (its line is not an executable line either); one
+     *                        entry per line. A ternary, && or || there is measured from the jumps and is not listed
      * A file whose source changed since the capture has nothing valid to say: [], like branches().
      */
     array function getBranchesNotMeasured(required string path) {
@@ -532,7 +553,9 @@ component {
     /**
      * Whether a page that logs nothing has statements that Lucee logs when the execution log is on: a statement in the body of a function (a
      * function, a closure, a lambda, a cffunction), or, in a page that is not a component or an interface, any content that is not whitespace.
-     * The statements of a component outside its functions (the pseudo-constructor: this.name = "x") are never logged, so they do not count.
+     * The statements of a component outside its functions (the pseudo-constructor: this.name = "x") count only when the agent logs them
+     * (capabilities().pseudoConstructorLogged: the bundle and an agent started with pseudoconstructor=off do not), except functions, the
+     * whitespace between tags, import and static { } blocks, which stay unlogged.
      * When the page cannot be parsed (or the engine cannot parse), true: nothing proves that it is empty.
      */
     private boolean function hasLoggedStatements(required string path) {
@@ -549,7 +572,23 @@ component {
         }
         var first = arrayLen(ast.body) ? ast.body[1] : {};
         var isClass = (first.type ?: "") == "CFMLTag" && listFindNoCase("component,interface", first.name ?: "");
+        if (isClass && first.name == "component" && recorderFlag("pseudoConstructorLogged") && hasPseudoConstructorStatement(first)) {
+            return true;
+        }
         return isClass ? containsFunctionBody(ast) : hasContent(ast.body);
+    }
+
+    // Whether a component has, directly in its body, a statement the agent logs: anything but a function, whitespace between tags, import and a static { } block.
+    private boolean function hasPseudoConstructorStatement(required struct component) {
+        var block = arguments.component.body ?: {};
+        var statements = isStruct(block) && (block.type ?: "") != "BlockStatement" ? [block] : (isStruct(block) ? block.body ?: [] : []);
+        for (var statement in statements) {
+            var type = statement.type ?: "";
+            if (type == "FunctionDeclaration" || type == "BlockStatement") continue;
+            if (type == "CFMLTag" && listFindNoCase("function,import", statement.name ?: "")) continue;
+            if (hasContent([statement])) return true;
+        }
+        return false;
     }
 
     // Whether some function in the node has a statement in its body. No recursion: an expression can be very deep.
@@ -631,6 +670,9 @@ component {
             var copy = duplicate(decision);
             copy["spans"] = copy.spans ?: [];
             result.decisions.append(copy);
+        }
+        for (var line in file.unloggedLines ?: []) {
+            result.notMeasured.append({"line": line, "reason": "pseudo-constructor"});
         }
         for (var unmeasured in file.expressionUnmeasured ?: []) {
             result.notMeasured.append({"line": unmeasured.line, "reason": unmeasured.reason ?: "jump-count-mismatch"});

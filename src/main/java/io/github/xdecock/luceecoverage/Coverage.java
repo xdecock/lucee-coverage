@@ -96,6 +96,21 @@ public final class Coverage {
         }
     }
 
+    /**
+     * Whether this agent logs the statements of a component outside its functions (the pseudo-constructor: {@code this.x = 1},
+     * {@code variables.x = 1}, {@code property}, an {@code if} or a tag {@code cfset} in a {@code cfcomponent}): false for the bundle, for an
+     * agent started with {@code pseudoconstructor=off} and when the agent left Lucee's compiler as it was because it is not the one the rewrite
+     * knows. Informational: the lines of such a component are in {@code lines()} only when it is true. Before the first page is compiled it
+     * is the agent's intention.
+     */
+    public static boolean pseudoConstructorLogged() {
+        try {
+            return io.github.xdecock.luceecoverage.agent.Transformer.pseudoConstructorLogged();
+        } catch (NoClassDefFoundError e) {
+            return false;
+        }
+    }
+
     public static void stop() {
         Recorder.active = false;
     }
