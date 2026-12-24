@@ -40,7 +40,7 @@ public final class StringExpressions {
             for (Object attribute : Ast.listOrEmpty(map.get("attributes"))) {
                 Object value = Ast.get(attribute, "value");
                 if (Ast.isStruct(attribute) && Ast.text(attribute, "name", "").equalsIgnoreCase("condition") && Ast.isStruct(value)
-                    && Ast.isType(value, "StringLiteral") && branches(Ast.text(value, "value", ""))) {
+                    && Ast.isType(value, "StringLiteral") && (Ast.isTrue(Ast.get(value, "hasBranch")) || branches(Ast.text(value, "value", "")))) {
                     int line = Ast.lineOf(value);
                     found.add(line > 0 ? line : Ast.lineOf(map));
                 }

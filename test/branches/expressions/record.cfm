@@ -76,10 +76,20 @@ for (fixture in ["Chain", "ChainCrlf", "StaticAccess", "Comments", "CommentsCrlf
     object = new "fixture.#fixture#"();
     for (fn in getMetaData(object).functions) {
         if (fn.name == "foo") continue;
-        for (flag in [true, false]) invoke(object, fn.name, {a: flag});
+        // a function the engine cannot run (a static access to a Java class: Lucee 5.3 has none) is not counted: its decisions say reached=0 there
+        for (flag in [true, false]) try { invoke(object, fn.name, {a: flag}); } catch (any ignored) { }
+    }
+}
+tn = new fixture.Ternary();
+for (args in [[true, true, false], [false, true, true], [true, false, true], [false, false, false]]) {
+    for (fn in ["t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8"]) {
+        invoke(tn, fn, {c: args[1], a: args[2], b: args[3], d: args[2], e: args[3]});
     }
 }
 savecontent variable="ignored" {
+    url.a = 1; url.b = 0; url.c = 1; include "/fixture/ternary.cfm";
+    url.a = 0; url.b = 1; url.c = 0; include "/fixture/ternary.cfm";
+    structDelete(url, "c");
     url.a = 1; url.b = 0; include "/fixture/hard.cfm";
     url.a = 0; url.b = 1; include "/fixture/hard.cfm";
     include "/fixture/loops.cfm";

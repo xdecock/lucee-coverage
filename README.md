@@ -64,23 +64,26 @@ result = coverage.report("/path/to/project/coverage");   // struct: files, execu
 Every pipeline runs the integration test on each engine below (`LUCEE_ENGINE`, CommandBox's `lucee@<major.minor>`
 picks the latest patch; the versions in the last column are the ones the last full run resolved to).
 
-| Lucee | `Coverage.cfc` (smoke tests, Cypress, any recording) | TestBox generator | Tested on |
-|---|---|---|---|
-| 5.3, 5.4 | yes | no: Lucee cannot compile `TestBox.cfc` with the log on | 5.3.12.1, 5.4.8.2 |
-| 6.0 | yes | no: same | 6.0.4.10 |
-| 6.1 | yes | yes | 6.1.2.47 |
-| 6.2 | yes | yes | 6.2.9.4 |
-| 7.1 | yes | yes | 7.1.2.195 |
-| 8.0 | not run (CI: lucee@8 added, TestBox skipped until a run shows it works) | not run | 8.0.0.310: the branch suites only (`run.sh`, `expressions.sh`, equivalence), same results as 7.1 |
+| Lucee | `Coverage.cfc` (smoke tests, Cypress, any recording) | TestBox generator | Branch coverage | Tested on |
+|---|---|---|---|---|
+| 5.3, 5.4 | yes | no: Lucee cannot compile `TestBox.cfc` with the log on | statements; expressions with the agent (`=expressions`) | 5.3.12.1, 5.4.8.2 |
+| 6.0 | yes | no: same | statements; expressions with the agent | 6.0.4.10 |
+| 6.1 | yes | yes | statements; expressions with the agent | 6.1.2.47 |
+| 6.2 | yes | yes | statements; expressions with the agent | 6.2.9.4 |
+| 7.0 | not run | not run | statements (`astFromPath`); expressions partial, see [usage](docs/usage.md) | 7.0.6.10: the branch suites only (`statements.sh`, `expressions.sh`) |
+| 7.1 | yes | yes | statements and expressions | 7.1.2.195 |
+| 8.0 | not run (CI: lucee@8 added, TestBox skipped until a run shows it works) | not run | statements and expressions | 8.0.0.310: the branch suites only (`run.sh`, `expressions.sh`, `statements.sh`, equivalence), same results as 7.1 |
+
+Branch coverage on Lucee 5.3 to 7.0.1.50, which cannot parse a source into a usable AST (no `astFromPath`, or one without positions: 7.0.0.296 to 7.0.1.50), is analysed in Java with the engine's own compiler: the decisions of the statements (`if`, `switch`, loops, `catch`) and, with the agent started with `=expressions`, the branches inside expressions (`&&`, `||`, `?:`, ternary) with their spans, as on 7.1 (most of them: the statements whose compiled code the model does not know, mostly a `finally`, are reported as not measured; `capabilities().parser` says `compiler` there, and there are no expressions in bundle mode).
 
 Lucee 5 and 6.0/6.1 differ from 6.2 in two ways the scripts and components already handle: the config lives in
 `lucee-server.xml` on Lucee 5 (`bin/install-bundle.sh` picks the format), and the offsets of script components (`.cfc`
 without tags) are 10 characters off (compensated in `Coverage.cfc`). See [docs/how-it-works.md](docs/how-it-works.md#engine-differences).
-The supported line is Lucee 7.1 and 8.0 (8.0.0.310 verified); 7.0 is partial as documented below and the branch analysis of an older engine is CFML only as documented in [usage](docs/usage.md). Other versions are untested. Java 11 or later is required: the jars are compiled for it, and Java 8 cannot load them.
+The supported line is Lucee 7.1 and 8.0 (8.0.0.310 verified); 7.0 is partial as documented below, and an older engine (5.3 to 6.2) has the branches of its statements and, with the agent, of its expressions, as documented in [usage](docs/usage.md). Other versions are untested. Java 11 or later is required: the jars are compiled for it, and Java 8 cannot load them.
 
 ## Limits
 
-Line coverage by default; branch coverage is opt-in (`level = "full"`, decisions only, needs Lucee 7.0.0.296+ to parse the sources, see [usage](docs/usage.md#branch-coverage)); a template that doesn't compile with the log on is *skipped*, not measured; hit counts
+Line coverage by default; branch coverage is opt-in (`level = "full"`, decisions only; the branches inside expressions need the agent started with `=expressions` and, from Lucee 5.3 on, are most of them measured, see [usage](docs/usage.md#branch-coverage)); a template that doesn't compile with the log on is *skipped*, not measured; hit counts
 are statements, not exact executions. Details in [docs/how-it-works.md](docs/how-it-works.md#limits).
 
 ## License

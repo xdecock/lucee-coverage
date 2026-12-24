@@ -57,6 +57,9 @@ analyses = ["java"];
 if (caps.parser == "astFromPath") analyses.append("cfml");
 else writeOutput("SKIP: the CFML analysis (parser " & caps.parser & ")" & chr(10));
 if (!caps.expressions) writeOutput("SKIP: the decisions inside expressions (" & caps.expressionsReason & ")" & chr(10));
+// An astFromPath tree that says ternary-spans (LDEV-5977, Lucee 7.0.x) gives a ternary its consequent as its alternate too: a ternary nested in the
+// else result is not in the tree, so no chain of ternaries can be matched with the jumps, short or long, and its statement is left out.
+noAlternate = arrayFind(caps.limits, "ternary-spans") > 0;
 covs = {};
 for (a in analyses) covs[a] = new luceecoverage.Coverage(root = root, mapping = "/stale", source = "src", analysis = a);
 covs["java"].begin();
@@ -99,11 +102,12 @@ for (a in analyses) {
         check(structKeyExists(lines, 3) && lines[3] > 0 && structKeyExists(lines, c.neighbours[2]), label & "the lines are measured");
         if (c.name == "huge") check(ifs == 1, label & "the if keeps its own decision (" & ifs & ")");
         over = c.operators > 200;
+        lost = noAlternate && c.shape == "ternary";
         each = c.shape == "and" || c.shape == "paren" ? 2 : 1; // an operator: two operands, or one decision
         if (caps.expressions) {
-            want = over ? ["3 expression-too-long"] : [];
+            want = lost ? ["3 jump-count-mismatch"] : (over ? ["3 expression-too-long"] : []);
             check(serializeJSON(listed) == serializeJSON(want), label & "not measured " & serializeJSON(listed) & ", expected " & serializeJSON(want));
-            expected = over ? 0 : each * c.operators;
+            expected = over || lost ? 0 : each * c.operators;
             check((inside[3] ?: 0) == expected, label & "the chain has " & expected & " decisions (" & (inside[3] ?: 0) & ")");
             check((inside[c.neighbours[1]] ?: 0) == 2 && (inside[c.neighbours[2]] ?: 0) == 2, label & "the statements next to it are measured");
         } else {

@@ -13,13 +13,17 @@ import java.util.Set;
 import io.github.xdecock.luceecoverage.analysis.Ast;
 import io.github.xdecock.luceecoverage.analysis.Branches;
 import io.github.xdecock.luceecoverage.analysis.Decisions;
+import io.github.xdecock.luceecoverage.analysis.EngineProbe;
 import io.github.xdecock.luceecoverage.analysis.Expressions;
+import io.github.xdecock.luceecoverage.analysis.LegacyParser;
 import io.github.xdecock.luceecoverage.analysis.LoggedStatements;
 import io.github.xdecock.luceecoverage.analysis.StringExpressions;
 
 /**
  * The branch analysis of a source file, in Java (Lucee 7.0.0.296 and later, which parses a source into an AST): the decisions of its
- * statements, the branches inside its expressions matched with the jumps the agent counts, and what could not be measured. It is a
+ * statements, the branches inside its expressions matched with the jumps the agent counts, and what could not be measured. On the engines
+ * before (Lucee 5.3 to 7.0.0.295, no astFromPath) the sources are parsed with the engine's compiler ({@link LegacyParser}, {@link #compilerParse}):
+ * the same analysis, from a tree built from the compiler's. It is a
  * port of cfml/Decisions.cfc, Branches.cfc, Expressions.cfc, Spans.cfc and StringExpressions.cfc, which stay the reference: the answers
  * have the same content as the ones Coverage.cfc builds from them (see docs/java-analysis.md).
  *
@@ -56,19 +60,90 @@ public final class BranchAnalysis {
     }
 
     /**
-     * Whether this engine can parse a source from Java (Lucee 7.0.0.296 or later): the caller falls back to the CFML analysis when not.
+     * Whether this engine can parse a source from Java: Lucee 7.0.0.296 or later through AstUtil.astFromPath, earlier engines (5.3 and later)
+     * through their compiler, as the engines whose astFromPath tree has no positions do (see {@link #compilerParse}). The caller falls back to the CFML analysis when not.
      *
      * @param hint a class of the engine (a page class, or the page context's)
      */
     public static boolean available(Class<?> hint) {
-        return astMethod(hint) != null;
+        return astMethod(hint) != null || LegacyParser.available(hint);
+    }
+
+    /**
+     * Whether the parse of this engine is the one of its compiler, not astFromPath (Lucee before 7.0.0.296, and the builds of 7.0.0.296 up
+     * whose astFromPath has no usable positions: see {@link #probe}). The analysis is the same; the
+     * tree is built from the compiler's ({@link LegacyTree}).
+     */
+    public static boolean compilerParse(Class<?> hint) {
+        boolean hasAst = astMethod(hint) != null;
+        return compilerParse(hasAst, hasAst && Boolean.TRUE.equals(probe(hint).get("positions")), LegacyParser.available(hint));
+    }
+
+    /**
+     * The rule: the compiler's tree is used when the engine has no astFromPath, or when its astFromPath tree has no usable positions
+     * (the probe says so: Lucee 7.0.0.296 to 7.0.1.50), provided the compiler can be reached. Public so that the CFML side and the tests state it once.
+     */
+    public static boolean compilerParse(boolean hasAstFromPath, boolean astPositions, boolean legacyAvailable) {
+        return (!hasAstFromPath || !astPositions) && legacyAvailable;
+    }
+
+    private static final Map<ClassLoader, Map<String, Object>> PROBES = new java.util.WeakHashMap<>();
+
+    /**
+     * What the AST of this engine is like (see {@link EngineProbe}), found by parsing a tiny source of ours and kept for the engine: positions
+     * (the analysis can use the tree), ternaryDuplicated (the ternary's alternate is its consequent: LDEV-5977) and, when the parse failed,
+     * error. An engine without astFromPath has positions false (its tree comes from the compiler: {@link #compilerParse}).
+     *
+     * @param hint a class of the engine
+     */
+    public static Map<String, Object> probe(Class<?> hint) {
+        ClassLoader key = hint == null ? null : hint.getClassLoader();
+        synchronized (PROBES) {
+            Map<String, Object> known = key == null ? null : PROBES.get(key);
+            if (known != null) {
+                return known;
+            }
+        }
+        Map<String, Object> found = new LinkedHashMap<>();
+        java.io.File file = null;
+        try {
+            if (astMethod(hint) == null) {
+                found.put("positions", false);
+                found.put("ternaryDuplicated", false);
+                found.put("error", "no astFromPath");
+            } else {
+                file = java.io.File.createTempFile("lucee-coverage-probe", ".cfc");
+                java.nio.file.Files.write(file.toPath(), EngineProbe.SOURCE.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                found.putAll(EngineProbe.inspect(astParse(hint, file.getPath())));
+            }
+        } catch (java.io.IOException | RuntimeException | StackOverflowError e) {
+            found.clear();
+            found.put("positions", false);
+            found.put("ternaryDuplicated", false);
+            found.put("error", message(e));
+        } finally {
+            if (file != null) {
+                file.delete();
+            }
+        }
+        if (key != null) {
+            synchronized (PROBES) {
+                PROBES.put(key, found);
+            }
+        }
+        return found;
     }
 
     /** The parse of a source, copied into maps and lists. */
     static Object parse(Class<?> hint, String path) {
+        return compilerParse(hint) ? LegacyParser.tree(hint, path) : astParse(hint, path);
+    }
+
+    /** The parse of astFromPath. */
+    private static Object astParse(Class<?> hint, String path) {
         Method method = astMethod(hint);
         if (method == null) {
-            throw new IllegalStateException("the engine cannot parse a source (Lucee 7.0.0.296 or later is needed)");
+            throw new IllegalStateException("no astFromPath");
         }
         try {
             return Ast.convert(method.invoke(null, path));

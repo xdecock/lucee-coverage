@@ -13,7 +13,7 @@ root = getDirectoryFromPath(getCurrentTemplatePath());
 caps = cov.capabilities();
 writeOutput("capabilities apiVersion=" & caps.apiVersion & " branches=" & caps.branches & " expressions=" & caps.expressions & " spans=" & caps.spans & " exactCounts=" & caps.exactCounts & chr(10));
 // the version string differs per engine: only its stable forms are listed
-writeOutput("capabilities lucee=" & (len(caps.lucee) ? "set" : "empty") & " astFromPath=" & caps.astFromPath & " analysis=" & caps.analysis & " version=" & (len(caps.version) && caps.version != "unknown" ? "set" : "missing") & " expressionsReason=[" & caps.expressionsReason & "]" & chr(10));
+writeOutput("capabilities lucee=" & (len(caps.lucee) ? "set" : "empty") & " analysis=" & caps.analysis & " version=" & (len(caps.version) && caps.version != "unknown" ? "set" : "missing") & " expressionsReason=[" & caps.expressionsReason & "] limits=[" & arrayToList(caps.limits) & "]" & chr(10));
 function show(label, path) {
     writeOutput("== " & label & chr(10));
     try {

@@ -10,8 +10,8 @@
 #    are parsed by the engine's compiler, see docs/java-analysis.md; a version is never tested here, the engine says it): the decisions are
 #    those of 7.1 except the statements that carry the jumps of a try with a finally, which are not measured (a return in the try of a
 #    try / finally has one more jump there than on 7.1), and the fixtures an engine cannot run (a static access, ::, is parsed by Lucee 6.1 and
-#    later, and to a Java class by 6.2 and later: the decision of such a function says reached=0 there). 5.3, 5.4 and 6.0 give the same
-#    listing: expected-compiler-pre-6.1.txt, 6.1: expected-compiler-6.1.txt, 6.2: expected-compiler-6.2.txt, 7.0: expected-compiler-7.0.txt (the compiled code of
+#    later, and to a Java class by 6.2 and later: the decision of such a function says reached=0 there). Each series has its
+#    listing, 5.3: expected-compiler-5.3.txt, 5.4: expected-compiler-5.4.txt, 6.0: expected-compiler-6.0.txt, 6.1: expected-compiler-6.1.txt, 6.2: expected-compiler-6.2.txt, 7.0: expected-compiler-7.0.txt (the compiled code of
 #    7.0.0.294, 296, 297, 395, 7.0.1.0 and 7.0.1.50 has the same jumps: engines-70x.sh runs it on those builds, given as the image it built); the API answers: expected-api-compiler.txt.
 # SHARED_URL (with a trailing /): a server already running with =expressions and test/branches/expressions as its folder (test/shared/run.sh): the pages are asked of it (one JVM for all of them).
 # UPDATE=1 rewrites the expected files of each kind of engine from the first image of that kind: read the diff before committing it.
@@ -20,7 +20,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "${here}/../.." && pwd)
 agent="${repo}/build/libs/lucee-coverage-agent.jar"
 [ -f "${agent}" ] || { echo "ERROR: ${agent} not found: run gradle dist" >&2; exit 1; }
-images=("$@"); [ ${#images[@]} -gt 0 ] || images=(lucee/lucee:7.1 lucee/lucee:8.0)
+images=("$@"); [ ${#images[@]} -gt 0 ] || images=(lucee/lucee:5.3 lucee/lucee:5.4 lucee/lucee:6.0 lucee/lucee:6.1 lucee/lucee:6.2 lucee/lucee:7.0 lucee/lucee:7.1 lucee/lucee:8.0)
 names=(); trap 'for n in "${names[@]}"; do docker rm -f "$n" > /dev/null 2>&1; done' EXIT
 work=$(mktemp -d); trap 'for n in "${names[@]}"; do docker rm -f "$n" > /dev/null 2>&1; done; rm -rf "${work}"' EXIT
 failed=0; declare -A updated
@@ -58,7 +58,7 @@ for image in "${images[@]}"; do
   # what the engine says it is decides which listing is the expected one
   read -r suffix apiSuffix kind <<< "$(jq -r '
     if (has("parser") and (.limits | type) == "array") | not then error("the engine does not say its parser and limits")
-    elif .parser == "compiler" then "-compiler-" + (if .series == "5.3" or .series == "5.4" or .series == "6.0" then "pre-6.1" else .series end) + " -compiler compiler"
+    elif .parser == "compiler" then "-compiler-" + .series + " -compiler compiler"
     elif .limits | index("ternary-spans") then "-ternary-spans -ternary-spans ternary-spans"
     else "- - exact" end' "${w}.engine")"
   [ "${suffix}" = "-" ] && suffix="" && apiSuffix=""
@@ -70,20 +70,16 @@ for image in "${images[@]}"; do
     printf '%s\n' "${actual}" > "${expectedListing}"; printf '%s\n' "${api}" > "${expectedApi}"
     echo "expressions: ${expectedListing#${here}/} and ${expectedApi#${here}/} rewritten from ${image}"
   fi
-  first=0
   if [ "${api}" != "${apiAfter}" ]; then
     echo "FAIL: ${image}: the API answers differently after measure() and analyzeBranches()"; diff <(printf '%s\n' "${api}") <(printf '%s\n' "${apiAfter}") | head -20; failed=1
   fi
-  if [ "${UPDATE:-}" = 1 ] && [ "${image}" = "${images[0]}" ]; then printf '%s\n' "${api}" > "${expectedApi}"; fi
-  if ! diff <(printf '%s\n' "${api}") "${expectedApi}" > /tmp/expressions-api-diff.$$; then
-    echo "FAIL: ${image}: the API answers are not ${expectedApi#${here}/expressions/}"; head -40 /tmp/expressions-api-diff.$$; failed=1
+  if ! diff <(printf '%s\n' "${api}") "${expectedApi}" > "${work}/api.diff"; then
+    echo "FAIL: ${image}: the API answers are not ${expectedApi#${here}/expressions/}"; head -40 "${work}/api.diff"; failed=1
   fi
-  rm -f /tmp/expressions-api-diff.$$
-  if diff <(printf '%s\n' "${actual}") "${expectedListing}" > /tmp/expressions-diff.$$; then
-    echo "${image}: the branches inside expressions are the expected ones${suffix:+ (limit ternary-spans: ${expectedListing#${here}/expressions/})}"
+  if diff <(printf '%s\n' "${actual}") "${expectedListing}" > "${work}/run.diff"; then
+    echo "${image}: the branches inside expressions are the expected ones (${expectedListing#${here}/expressions/})"
   else
-    echo "FAIL: ${image}"; head -40 /tmp/expressions-diff.$$; failed=1
+    echo "FAIL: ${image}: not ${expectedListing#${here}/expressions/} (< actual, > expected)"; head -40 "${work}/run.diff"; failed=1
   fi
-  rm -f /tmp/expressions-diff.$$
 done
 exit "${failed}"

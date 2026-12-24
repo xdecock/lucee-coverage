@@ -14,7 +14,8 @@ component {
      * @include    folders under root to measure, with a trailing slash (default: the source folder)
      * @exclude    folders under root to leave out, with a trailing slash (vendored code, for one)
      * @level      "line" (the default) reports line coverage; "full" adds branch coverage (the decisions whose arms ran), which
-     *             parses every source at report time and needs Lucee 7.0.0.296 or later. Recording is the same at both levels.
+     *             parses every source at report time: Lucee 7.0.1.100 or later (statements and expressions), or the Java analysis of the bundle or
+     *             the agent on Lucee 5.3 to 7.0.1.50 (the engine's compiler parses; the decisions of the statements, and of the expressions with the agent's =expressions). Recording is the same at both levels.
      * @analysis   who analyses the sources for the branches: "auto" (the default) uses the Java analysis (BranchAnalysis, in the bundle and the
      *             agent) when the engine can parse a source from Java, and the CFML components (Decisions, Expressions, ...) otherwise;
      *             "cfml" always the components (the reference); "java" the Java analysis, or an error. Same answers either way: see docs/java-analysis.md.
@@ -35,9 +36,6 @@ component {
             throw(type = "lucee.coverage.level", message = 'level must be "line" or "full", not "' & arguments.level & '"');
         }
         variables.level = lcase(arguments.level);
-        if (variables.level == "full") {
-            requireParser(); // at the start, not after a whole run has been recorded
-        }
         // one slash at the end: the canonical form of the file system root ("/", "C:\") has one already
         variables.root = reReplace(normalize(createObject("java", "java.io.File").init(arguments.root).getCanonicalPath()), "/+$", "") & "/";
         variables.source = reReplace(normalize(arguments.source), "^/|/$", "", "all");
@@ -50,6 +48,20 @@ component {
             // Without the recorder (neither the bundle nor the agent) only what works from data is available: see reportFromOffsets()
             variables.java = "";
         }
+        // "ok", "absent" (no recorder classes: neither the bundle nor the agent) or "blocked": the class is there but the pages of the engine cannot
+        // use it (an agent jar without the boot delegation, on Lucee 7.0.0.294 to 7.0.2.97: any call fails with a NoClassDefFoundError). A feature test: the first call says.
+        variables.recorderState = isObject(variables.java) ? "ok" : "absent";
+        if (isObject(variables.java)) {
+            try {
+                variables.java.captureId();
+            } catch (any e) {
+                if (findNoCase("NoClassDefFoundError", e.type & " " & e.message)) {
+                    variables.recorderState = "blocked";
+                    variables.java = "";
+                }
+            }
+        }
+        variables.probeFound = {};
         variables.scriptShift = scriptOffsetShift();
         variables.hint = getPageContext().getClass(); // a class of the engine: where the Java analysis finds the parser
         variables.javaAnalysis = "";
@@ -63,8 +75,13 @@ component {
                 // an old bundle or agent, or an engine that cannot parse: the CFML analysis
             }
             if (lcase(arguments.analysis) == "java" && !isObject(variables.javaAnalysis)) {
-                throw(type = "lucee.coverage.analysis", message = "The Java analysis is not available: it needs the bundle or the agent of this version and Lucee 7.0.0.296 or later");
+                throw(type = "lucee.coverage.analysis", message = "The Java analysis is not available: it needs the bundle or the agent of this version (and Lucee 5.3 or later)");
             }
+        }
+        // Lucee before 7.0.0.296 has no astFromPath, and 7.0.0.296 to 7.0.1.50 have one without usable positions (EngineProbe): the Java analysis parses with the engine's compiler (the same analysis, from the tree of the compiler)
+        variables.compilerParse = isObject(variables.javaAnalysis) && variables.javaAnalysis.compilerParse(variables.hint);
+        if (variables.level == "full") {
+            requireParser(); // at the start, not after a whole run has been recorded
         }
         variables.analysed = {};
         variables.analysedCapture = -1;
@@ -72,6 +89,9 @@ component {
     }
 
     private any function recorder() {
+        if (variables.recorderState == "blocked") {
+            throw(type = "lucee.coverage.engine", message = "The recorder cannot run on Lucee " & server.lucee.version & ": the pages of this engine cannot load its classes (NoClassDefFoundError), which is the case for an agent jar without the boot delegation, on Lucee 7.0.0.294 to 7.0.2.97. Use the current agent jar, the bundle's execution log (docs/usage.md), or Lucee 7.0.2.98 or later");
+        }
         if (!isObject(variables.java)) {
             throw(type = "lucee.coverage.recorder", message = "The recorder is not loaded: start Lucee with the bundle's execution log or the agent (docs/usage.md)");
         }
@@ -199,8 +219,8 @@ component {
     }
 
     private void function requireParser() {
-        if (!structKeyExists(getFunctionList(), "astFromPath")) {
-            throw(type = "lucee.coverage.branches", message = "Branch coverage needs Lucee 7.0.0.296 or later: it parses the sources with astFromPath()");
+        if (!canParse()) {
+            throw(type = "lucee.coverage.branches", message = "Branch coverage needs Lucee 7.0.1.100 or later (it parses the sources with astFromPath(), whose tree has no usable positions in 7.0.0.296 to 7.0.1.50), or the Java analysis of the bundle or the agent (Lucee 5.3 to 7.0.1.50, which parse with the compiler of the engine)");
         }
     }
 
@@ -214,6 +234,26 @@ component {
             listed.prepend({"line": 1, "expected": 0, "actual": 0, "reason": "not-probed"});
             arguments.file.expressionUnmeasured = listed;
         }
+    }
+
+    /** Whether the engine's sources can be parsed: with astFromPath (Lucee 7.0.1.100+), or by the Java analysis from the engine's compiler (Lucee 5.3 to 7.0.1.50). */
+    private boolean function canParse() {
+        return variables.compilerParse || (structKeyExists(getFunctionList(), "astFromPath") && engineProbe().positions);
+    }
+
+    /**
+     * What the AST of the engine is like (EngineProbe): found once, by parsing a tiny source of ours: positions (the tree can be used: not
+     * on Lucee 7.0.0.296, whose root has none, nor on 7.0.0.395, which wraps the file in a cfscript tag) and ternaryDuplicated (LDEV-5977).
+     */
+    private struct function engineProbe() {
+        if (structIsEmpty(variables.probeFound)) {
+            try {
+                variables.probeFound = isObject(variables.javaAnalysis) ? nativeValue(variables.javaAnalysis.probe(variables.hint)) : new EngineProbe().run();
+            } catch (any e) {
+                variables.probeFound = new EngineProbe().run(); // a bundle or an agent that predates the probe
+            }
+        }
+        return variables.probeFound;
     }
 
     // The string expressions (cfloop condition="a and b") have no jump to count: they are listed as not measured, with their reason.
@@ -233,7 +273,8 @@ component {
 
     /**
      * Adds the branch figures to measured files: for every decision (if, else if, switch, loop, catch) which of its arms ran
-     * (see docs/branch-coverage-design.md). Needs Lucee 7.0.0.296 or later, which can parse a source file (astFromPath()).
+     * (see docs/branch-coverage-design.md). Needs Lucee 7.0.0.296 or later, which can parse a source file (astFromPath()), or the Java analysis, which
+     * parses with the engine's compiler on Lucee 5.3 to 7.0.0.295 (the decisions of the statements only: no expressions).
      * A file gets "branches" (see Branches.count()), "branchCovered" and "branchTotal". A line that holds a decision but
      * no statement Lucee logs (an else if) is added to the file's lines, as executable, with the hits of the decision.
      *
@@ -372,25 +413,52 @@ component {
      *         spans (the decisions carry the parts of the source they tell about),
      *         exactCounts (false: the counts of expression arms may be low when threads share a jump; hits > 0 is exact),
      *         and, informational and additive (apiVersion stays 1): lucee (the engine's version string), astFromPath (the engine has the
-     *         astFromPath function, which is what "branches" tests) and analysis ("java" or "cfml": the implementation this instance
+     *         astFromPath function: not a promise that its tree is the one used, see parser), parser ("compiler": the sources are parsed by the engine's own
+     *         compiler, Lucee 5.3 to 7.0.1.50; "astFromPath": by the tree of astFromPath, Lucee 7.0.1.100 and later; "none": branches is false) and analysis ("java" or "cfml": the implementation this instance
      *         uses, "auto" resolved when it was created),
      *         version (the build version of lucee-coverage, "unknown" with a recorder that predates it) and expressionsReason ("" when
-     *         expressions is true; else "agent-not-started-with-expressions", "bundle-mode" or "no-agent": why it is false)
+     *         expressions is true; else "agent-not-started-with-expressions", "bundle-mode", "no-agent", "engine-without-ast" or "recorder-blocked": why it is false),
+     *         recorder ("ok"; "absent": no recorder classes, neither the bundle nor the agent; "blocked": the pages of the engine cannot load them) and
+     *         limits (array of fixed words, empty when none: "ternary-spans" the engine's AST has no alternate of its own for a ternary, so the
+     *         decisions of a ternary carry no spans, and a statement with a ternary that holds && / || / ?: is not measured; "try-extra-jump" is
+     *         reserved: the compiled code of a try / finally has a jump the model does not know, it shows as jump-count-mismatch, and is not detected).
+     *         How each is found: branches, parser, recorder and the "ternary-spans" limit are FEATURE tests (the engine parses a tiny source of ours, EngineProbe:
+     *         positions on its tree and a ternary whose alternate is its consequent; the recorder's first call), never a version number. The only
+     *         version cutoffs are in the messages: the recorder is blocked on Lucee 7.0.0.294 to 7.0.2.97 (an agent jar without the boot delegation), the AST has no usable positions on 7.0.0.296 to 7.0.1.50 (the compiler's tree is used there),
+     *         the ternary is wrong before 7.1.2.130 (LDEV-5977).
+     *         On Lucee before 7.0.1.100 (no astFromPath, or one whose tree has no usable positions, 7.0.0.296 to 7.0.1.50; the Java analysis parses with the
+     *         engine's compiler): branches, spans, offsets and, with the agent started with =expressions, expressions are true as on 7.1, parser is "compiler"
+     *         and analysis is "java"; limits is empty: the one shape that differs from 7.1 (a return in the try of a try / finally) is left out per statement, see getBranchesNotMeasured()
      */
     struct function capabilities() {
         return {
             "apiVersion": 1,
-            "branches": structKeyExists(getFunctionList(), "astFromPath"),
-            "expressions": isObject(variables.java) && variables.java.countsJumps(),
-            "spans": true,
+            "branches": canParse(),
+            // a decision inside an expression needs the jumps the agent counts (=expressions) and a tree: astFromPath's, or the compiler's on the engines before it
+            "expressions": canParse() && isObject(variables.java) && variables.java.countsJumps(),
+            "spans": canParse(),
             // the counts of the arms of an expression (and, or, ternary, elvis) are plain stores: hits > 0 is exact, the number may be low under concurrency
             "exactCounts": false,
             "lucee": server.lucee.version,
             "astFromPath": structKeyExists(getFunctionList(), "astFromPath"),
+            // where the tree of the analysis comes from: "compiler" (the engine's own compiler: Lucee 5.3 to 7.0.1.50, whose astFromPath, if any, has no usable positions), "astFromPath" (7.0.1.100 and later), "none" (branches is false)
+            "parser": variables.compilerParse ? "compiler" : (canParse() ? "astFromPath" : "none"),
             "analysis": isObject(variables.javaAnalysis) ? "java" : "cfml",
             "version": recorderText("version", "unknown"),
-            "expressionsReason": !isObject(variables.java) ? "no-agent" : recorderText("expressionsReason", "")
+            "expressionsReason": !canParse() ? "engine-without-ast" : (variables.recorderState == "blocked" ? "recorder-blocked" : (!isObject(variables.java) ? "no-agent" : recorderText("expressionsReason", ""))),
+            "recorder": variables.recorderState,
+            "limits": limits()
         };
+    }
+
+    /** What the analysis cannot do on this engine, as fixed words (see capabilities()); empty when nothing. */
+    private array function limits() {
+        var found = [];
+        // the ternary of this engine has no alternate of its own in its AST (LDEV-5977, Lucee 7.0.x before 7.1.2.130): a feature test, no version
+        if (!variables.compilerParse && canParse() && engineProbe().ternaryDuplicated) {
+            found.append("ternary-spans");
+        }
+        return found;
     }
 
     /**
@@ -468,7 +536,7 @@ component {
      * When the page cannot be parsed (or the engine cannot parse), true: nothing proves that it is empty.
      */
     private boolean function hasLoggedStatements(required string path) {
-        if (!structKeyExists(getFunctionList(), "astFromPath")) {
+        if (!canParse()) {
             return true;
         }
         if (isObject(variables.javaAnalysis)) {
@@ -546,7 +614,7 @@ component {
             }
             return result;
         }
-        if (!structKeyExists(getFunctionList(), "astFromPath")) {
+        if (!canParse()) {
             return result;
         }
         if (changedSince(result)) {
@@ -797,7 +865,7 @@ component {
 
     /**
      * The reports (cobertura.xml, summary.txt, index.html) of an offsets.json, the way report() writes them for a run: for
-     * a recording made where the execution log could not be used (see docs/usage.md). With branches the analysis needs Lucee 7.0.0.296+.
+     * a recording made where the execution log could not be used (see docs/usage.md). With branches the analysis needs Lucee 7.0.0.296+, or the Java analysis (statements only) before.
      * The paths of the report are relative to the root given to init(); the sources must be at the "path" of the export.
      */
     struct function reportFromOffsets(required string exportPath, required string outputDir, boolean withBranches = false) {

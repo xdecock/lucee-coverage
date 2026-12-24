@@ -147,4 +147,104 @@ class ExpressionsTest {
         assertEquals(5L, reached(counted, "elvis"));
         assertEquals(2L, reached(counted, "ternary"));
     }
+
+    // line 1: x = c ? (a && b) : (d && e);   the alternate of the ternary starts at 'alternateOffset'
+    private static Map<String, Object> twoAndsInATernary(int alternateOffset) {
+        Map<String, Object> consequent = at(node("BinaryExpression", "operator", "AND", "left", Nodes.id("a", 1, 9, 1), "right", Nodes.id("b", 1, 14, 1)), 1, 9, 9, 1, 15, 15);
+        Map<String, Object> alternate = at(node("BinaryExpression", "operator", "AND", "left", Nodes.id("d", 1, 21, 1), "right", Nodes.id("e", 1, 26, 1)), 1, alternateOffset, alternateOffset, 1, 27, 27);
+        Map<String, Object> ternary = at(node("ConditionalExpression", "test", Nodes.id("c", 1, 4, 1), "consequent", consequent, "alternate", alternate), 1, 4, 4, 1, 28, 28);
+        Map<String, Object> assign = at(node("AssignmentExpression", "operator", "ASSIGN", "left", Nodes.id("x", 1, 0, 1), "right", ternary), 1, 0, 0, 1, 28, 28);
+        return program(at(node("ExpressionStatement", "expression", assign), 1, 0, 0, 1, 29, 29));
+    }
+
+    private static List<Map<String, Object>> jumps(int n) {
+        List<Map<String, Object>> jumps = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            jumps.add(jump(1, 153, 2L, 1L));
+        }
+        return jumps;
+    }
+
+    @Test
+    void aTernaryWhoseAlternateIsItsConsequentLeavesTheStatementOut() {
+        // Lucee before 7.1.2.130 (LDEV-5977): the alternate starts where the consequent does, so its && would be matched with the wrong source
+        Expressions.Expected expected = Expressions.find(twoAndsInATernary(9), null, "x = c ? (a && b) : (d && e);\n");
+        for (int n = 1; n <= 6; n++) {
+            Expressions.Counted counted = Expressions.count(expected, jumps(n));
+            assertTrue(counted.decisions.isEmpty(), n + " jumps: no decision is attributed");
+            assertEquals(1, counted.unmeasured.size(), n + " jumps: the line is reported");
+        }
+    }
+
+    @Test
+    void aTernaryWithItsOwnAlternateIsMeasured() {
+        Expressions.Expected expected = Expressions.find(twoAndsInATernary(20), null, "x = c ? (a && b) : (d && e);\n");
+        boolean measured = false;
+        for (int n = 1; n <= 6; n++) {
+            measured = measured || !Expressions.count(expected, jumps(n)).decisions.isEmpty();
+        }
+        assertTrue(measured, "with the real alternate, the number of jumps that matches gives decisions");
+    }
+
+    @Test
+    void aTernaryWithADuplicatedAlternateAndNoJumpInItsConsequentKeepsItsTest() {
+        // x = c ? 1 : 2 on an engine that duplicates: the test of the ternary is right (and has no spans to be wrong)
+        Map<String, Object> ternary = at(node("ConditionalExpression", "test", Nodes.id("c", 1, 4, 1), "consequent", at(node("NumericLiteral"), 1, 8),
+            "alternate", at(node("NumericLiteral"), 1, 8)), 1, 4, 4, 1, 13, 13);
+        Map<String, Object> assign = at(node("AssignmentExpression", "operator", "ASSIGN", "left", Nodes.id("x", 1, 0, 1), "right", ternary), 1, 0, 0, 1, 13, 13);
+        Map<String, Object> program = program(at(node("ExpressionStatement", "expression", assign), 1, 0, 0, 1, 14, 14));
+        Expressions.Counted counted = Expressions.count(Expressions.find(program, null, "x = c ? 1 : 2;\n"), jumps(1));
+        assertEquals(1, counted.decisions.size());
+        assertEquals("ternary", counted.decisions.get(0).get("kind"));
+        assertTrue(((List<?>) counted.decisions.get(0).get("spans")).isEmpty(), "no span: the alternate is not known");
+    }
+
+    // 1: try {
+    // 2:     if (c) {
+    // 3:         x = a ? b : c;
+    // 4:     }
+    // 5: } catch (any e) {
+    // 6:     y = 1;
+    // 7: }
+    private static Map<String, Object> tryProgram(boolean compiler) {
+        Map<String, Object> ternary = at(node("ConditionalExpression", "test", Nodes.id("a", 3, 30, 1),
+            "consequent", Nodes.id("b", 3, 34, 1), "alternate", Nodes.id("c", 3, 38, 1)), 3, 30, 30, 3, 39, 39);
+        Map<String, Object> assign = at(node("AssignmentExpression", "operator", "ASSIGN", "left", Nodes.id("x", 3, 26, 1), "right", ternary), 3, 26, 26, 3, 39, 39);
+        Map<String, Object> inner = at(node("ExpressionStatement", "expression", assign), 3, 26, 26, 3, 40, 40);
+        // the compiler of Lucee 5.3 to 7.0.0.295 ends an if at the next token after its closing brace (line 5), astFromPath at the brace (line 4)
+        Map<String, Object> branch = at(node("IfStatement", "test", Nodes.id("c", 2, 14, 1), "consequent", Nodes.block(inner)), 2, 10, 10, compiler ? 5 : 4, 1, 50);
+        Map<String, Object> handler = node("CatchClause", "param", node("any", "name", at(node("Identifier", "name", "e"), 5, 19)),
+            "body", Nodes.block(at(node("ExpressionStatement", "expression", node("Identifier", "name", "y")), 6, 60, 60, 6, 66, 66)));
+        Map<String, Object> program = program(at(node("TryStatement", "body", Nodes.block(branch), "handlers", list(handler)), 1, 0, 0, 7, 1, 70));
+        if (compiler) {
+            program.put("compilerTree", true);
+        }
+        return program;
+    }
+
+    /** the lines of the jumps that Lucee adds around a try, in the order the analysis expects them */
+    private static List<Integer> tryJumpLines(Expressions.Expected expected) {
+        List<Integer> lines = new ArrayList<>();
+        for (List<Expressions.Event> events : expected.events.values()) {
+            for (Expressions.Event event : events) {
+                if ("try".equals(event.kind)) {
+                    lines.add(event.line);
+                }
+            }
+        }
+        java.util.Collections.sort(lines);
+        return lines;
+    }
+
+    @Test
+    void theJumpAfterATryBodyThatEndsWithAnIfIsOnTheLineOfTheLastStatementInsideIt() {
+        Expressions.Expected expected = Expressions.find(tryProgram(false), null, "try {\n if (c) {\n  x = a ? b : c;\n }\n} catch (any e) {\n y = 1;\n}\n");
+        assertEquals(list(3, 6, 6), tryJumpLines(expected), "after the body: the line of the statement inside the if; after the handler, two: the line of its last statement");
+    }
+
+    @Test
+    void theJumpAfterATryBodyThatEndsWithAnIfIsOnTheLineTheCompilerEndsTheIfAtOnTheEnginesBefore7() {
+        Expressions.Expected expected = Expressions.find(tryProgram(true), null, "try {\n if (c) {\n  x = a ? b : c;\n }\n} catch (any e) {\n y = 1;\n}\n");
+        assertEquals(list(5, 6, 6), tryJumpLines(expected), "after the body: the line the compiler ends the if at, the next token after its brace");
+    }
 }

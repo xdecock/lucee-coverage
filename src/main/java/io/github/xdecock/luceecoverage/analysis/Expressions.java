@@ -85,6 +85,8 @@ public final class Expressions {
     private final Map<Integer, Range> ranges = new LinkedHashMap<>();
     private final List<int[]> noise = new ArrayList<>(); // {line, count, how many events were recorded before it}
     private final String sourcePath;
+    /** the tree is the one of the compiler of Lucee 5.3 to 7.0.0.295 ({@link LegacyTree}): what it ends a statement at is what its compiled code is numbered with */
+    private boolean compilerTree;
     private final ElseIf elseIf;
     private Spans spans;
     private String sourceText; // when given, the file is not read
@@ -106,6 +108,7 @@ public final class Expressions {
 
     private Expected run(Object ast) {
         ChainLimit.apply(ast);
+        compilerTree = Ast.isTrue(Ast.get(ast, "compilerTree"));
         List<Event> events = new ArrayList<>();
         walk(ast, events, false, false);
         // Statements are known by an id while walking; two with the same lines are one (a function and its statements on one line).
@@ -334,7 +337,22 @@ public final class Expressions {
 
     // ---- the counts of a jump ----
 
+    // a ternary whose alternate is the consequent: the same position (it cannot be for two nodes of a source), see LDEV-5977
+    static boolean duplicatedAlternate(Map<String, Object> ternary) {
+        Object consequent = ternary.get("consequent");
+        Object alternate = ternary.get("alternate");
+        if (!Ast.isStruct(consequent) || !Ast.isStruct(alternate) || !Ast.has(consequent, "start") || !Ast.has(alternate, "start")) {
+            return false;
+        }
+        Object a = Ast.get(consequent, "start");
+        Object b = Ast.get(alternate, "start");
+        return Ast.isStruct(a) && Ast.isStruct(b) && Ast.has(a, "offset") && Ast.has(b, "offset") && Ast.intOf(a, "offset") == Ast.intOf(b, "offset");
+    }
+
     private static Map<String, Object> decide(Event event, Map<String, Object> jump, int line) {
+        if (event.role.equals("poison")) {
+            return null; // a jump that cannot be matched with the source: the statement is left out
+        }
         int opcode = ((Number) jump.get("opcode")).intValue();
         long fall = ((Number) jump.get("fall")).longValue();
         long taken = ((Number) jump.get("taken")).longValue();
@@ -694,6 +712,17 @@ public final class Expressions {
                 break;
             case "ConditionalExpression":
                 test(map.get("test"), events, skip ? "skip" : "ternary", "ternary", "", skip);
+                if (duplicatedAlternate(map)) {
+                    // Lucee before 7.1.2.130 (LDEV-5977) gives the consequent as the alternate too: the real alternate is not in the AST. The
+                    // test of the ternary is right and has no spans; when the consequent holds jumps of its own the statement is left out,
+                    // since a real alternate with as many of them would be matched with the wrong source.
+                    int before = events.size();
+                    walk(map.get("consequent"), events, skip, false);
+                    if (events.size() > before && !skip) {
+                        events.add(event("poison", "ternary", map, ""));
+                    }
+                    return;
+                }
                 if (!skip) {
                     events.get(events.size() - 1).parts = partsOf(Arrays.asList(map.get("consequent"), map.get("alternate")), "first", "second");
                 }
@@ -799,7 +828,8 @@ public final class Expressions {
         while (Ast.typeOf(current).equals("MemberExpression") && !Ast.isTrue(Ast.get(current, "static"))) {
             current = Ast.get(current, "object");
         }
-        return Ast.typeOf(current).equals("Identifier");
+        // LegacyTree: a variable is one node, which says whether something is called in it
+        return Ast.typeOf(current).equals("Identifier") || Ast.isTrue(Ast.get(node, "plain"));
     }
 
     private static boolean isCompare(String op) {
@@ -923,11 +953,16 @@ public final class Expressions {
     }
 
     // The last statement the code of a block ends with: into a block, and into the last branch of an if. null when it is not a plain statement.
-    private static Object deepestLast(Object node) {
+    private Object deepestLast(Object node) {
         String type = Ast.typeOf(node);
         if (type.equals("BlockStatement")) {
             List<Object> body = Ast.listOrEmpty(Ast.get(node, "body"));
             return body.isEmpty() ? null : deepestLast(body.get(body.size() - 1));
+        }
+        if (type.equals("IfStatement") && compilerTree) {
+            // the compiler of the engines parsed by the compiler (before 7.0.1.100) numbers what follows an if with the line its statement ends at (the next token after
+            // its closing brace), not with the one of the last statement inside it
+            return endLineOf(node) > 0 ? node : null;
         }
         if (type.equals("IfStatement")) {
             if (Ast.has(node, "alternate")) {
