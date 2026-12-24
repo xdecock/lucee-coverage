@@ -10,8 +10,8 @@
 #    are parsed by the engine's compiler, see docs/java-analysis.md; a version is never tested here, the engine says it): the decisions are
 #    those of 7.1 except the statements that carry the jumps of a try with a finally, which are not measured (a return in the try of a
 #    try / finally has one more jump there than on 7.1), and the fixtures an engine cannot run (a static access, ::, is parsed by Lucee 6.1 and
-#    later, and to a Java class by 6.2 and later: the decision of such a function says reached=0 there). 5.3, 5.4 and 6.0 give the same
-#    listing: expected-compiler-pre-6.1.txt, 6.1: expected-compiler-6.1.txt, 6.2: expected-compiler-6.2.txt, 7.0: expected-compiler-7.0.txt (the compiled code of
+#    later, and to a Java class by 6.2 and later: the decision of such a function says reached=0 there). Each series has its
+#    listing, 5.3: expected-compiler-5.3.txt, 5.4: expected-compiler-5.4.txt, 6.0: expected-compiler-6.0.txt, 6.1: expected-compiler-6.1.txt, 6.2: expected-compiler-6.2.txt, 7.0: expected-compiler-7.0.txt (the compiled code of
 #    7.0.0.294, 296, 297, 395, 7.0.1.0 and 7.0.1.50 has the same jumps: engines-70x.sh runs it on those builds, given as the image it built); the API answers: expected-api-compiler.txt.
 # SHARED_URL (with a trailing /): a server already running with =expressions and test/branches/expressions as its folder (test/shared/run.sh): the pages are asked of it (one JVM for all of them).
 # UPDATE=1 rewrites the expected files of each kind of engine from the first image of that kind: read the diff before committing it.
@@ -58,7 +58,7 @@ for image in "${images[@]}"; do
   # what the engine says it is decides which listing is the expected one
   read -r suffix apiSuffix kind <<< "$(jq -r '
     if (has("parser") and (.limits | type) == "array") | not then error("the engine does not say its parser and limits")
-    elif .parser == "compiler" then "-compiler-" + (if .series == "5.3" or .series == "5.4" or .series == "6.0" then "pre-6.1" else .series end) + " -compiler compiler"
+    elif .parser == "compiler" then "-compiler-" + .series + " -compiler compiler"
     elif .limits | index("ternary-spans") then "-ternary-spans -ternary-spans ternary-spans"
     else "- - exact" end' "${w}.engine")"
   [ "${suffix}" = "-" ] && suffix="" && apiSuffix=""

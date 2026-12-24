@@ -312,6 +312,104 @@ and line 12 reached=4 right true=3 right false=1
   span 12:25-12:26 hits=4 [a]
 statements not measured: 0
 spans: 4, every one a complete expression
+== src/Elvis.cfc
+elvis line 7 reached=7 left=5 right=2
+  span 7:37-7:63 hits=7 [mb(a ? arguments : {b: c})]
+  span 7:67-7:78 hits=2 [(a ? 1 : 2)]
+ternary line 7 reached=7 then=5 else=2
+  span 7:44-7:53 hits=5 [arguments]
+  span 7:56-7:62 hits=2 [{b: c}]
+ternary line 7 reached=2 then=2 else=0
+  span 7:72-7:73 hits=2 [1]
+  span 7:76-7:77 hits=0 [2]
+elvis line 8 reached=7 left=7 right=0
+  span 8:37-8:47 hits=7 [id(b ?: a)]
+  span 8:51-8:54 hits=0 ["d"]
+elvis line 8 reached=7 left=4 right=3
+  span 8:40-8:41 hits=7 [b]
+  span 8:45-8:46 hits=3 [a]
+elvis line 13 reached=7 left=4 right=3
+  span 13:38-13:51 hits=7 [mb(arguments)]
+  span 13:55-13:58 hits=3 ["d"]
+ternary line 13 reached=7 then=5 else=2
+  span 13:67-13:68 hits=5 [1]
+  span 13:71-13:72 hits=2 [2]
+elvis line 14 reached=7 left=4 right=3
+  span 14:38-14:51 hits=7 [mb(arguments)]
+  span 14:55-14:58 hits=3 ["d"]
+and line 14 reached=7 left true=5 left false=2
+  span 14:63-14:64 hits=7 [a]
+and line 14 reached=5 right true=5 right false=0
+  span 14:68-14:69 hits=5 [a]
+elvis line 14 reached=7 left=4 right=3
+  span 14:74-14:75 hits=7 [b]
+  span 14:79-14:82 hits=3 ["e"]
+elvis line 16 reached=7 left=4 right=3
+  span 16:33-16:46 hits=7 [mb(arguments)]
+  span 16:50-16:55 hits=3 [false]
+elvis line 17 reached=7 left=4 right=3
+  span 17:37-17:50 hits=7 [mb(arguments)]
+  span 17:54-17:75 hits=3 [(id() ?: (a ? 1 : 2))]
+elvis line 17 reached=3 left=0 right=3
+  span 17:55-17:59 hits=3 [id()]
+  span 17:63-17:74 hits=3 [(a ? 1 : 2)]
+ternary line 17 reached=3 then=2 else=1
+  span 17:68-17:69 hits=2 [1]
+  span 17:72-17:73 hits=1 [2]
+statements not measured: 3
+  line 10: 3 jumps expected, 4 found
+  line 11: 5 jumps expected, 6 found
+  line 15: 5 jumps expected, 6 found
+spans: 28, every one a complete expression
+== src/ElvisStatic.cfc
+spans: 0, every one a complete expression
+== src/ElvisStaticUse.cfc
+elvis line 2 reached=3 left=3 right=0
+  span 2:31-2:53 hits=3 [fixture.ElvisStatic::s]
+  span 2:57-2:60 hits=0 ["d"]
+ternary line 2 reached=3 then=2 else=1
+  span 2:69-2:70 hits=2 [1]
+  span 2:73-2:74 hits=1 [2]
+statements not measured: 0
+spans: 4, every one a complete expression
+== src/ElvisThrow.cfc
+elvis line 5 reached=3 left=1 right=2
+  span 5:34-5:39 hits=3 [lv(m)]
+  span 5:43-5:46 hits=2 ["d"]
+elvis line 6 reached=3 left=1 right=2
+  span 6:34-6:39 hits=3 [lv(m)]
+  span 6:43-6:57 hits=2 [(lv(n) ?: "d")]
+elvis line 6 reached=1 left=1 right=0
+  span 6:44-6:49 hits=1 [lv(n)]
+  span 6:53-6:56 hits=0 ["d"]
+elvis line 7 reached=3 left=1 right=2
+  span 7:35-7:40 hits=3 [lv(m)]
+  span 7:44-7:47 hits=2 ["d"]
+elvis line 7 reached=2 left=2 right=0
+  span 7:52-7:57 hits=2 [lv(n)]
+  span 7:61-7:64 hits=0 ["e"]
+elvis line 19 reached=3 left=1 right=2
+  span 19:20-19:25 hits=3 [lv(m)]
+  span 19:29-19:32 hits=2 ["d"]
+elvis line 32 reached=7 left=5 right=2
+  span 32:17-32:18 hits=7 [x]
+  span 32:22-32:25 hits=2 ["d"]
+elvis line 35 reached=3 left=1 right=2
+  span 35:30-35:35 hits=3 [lv(m)]
+  span 35:39-35:44 hits=2 [false]
+statements not measured: 2
+  line 11: 1 jumps expected, 2 found
+  line 40: 1 jumps expected, 2 found
+spans: 16, every one a complete expression
+== src/ElvisThrowStatic.cfc
+spans: 0, every one a complete expression
+== src/ElvisThrowStaticUse.cfc
+elvis line 2 reached=3 left=1 right=2
+  span 2:30-2:61 hits=3 [fixture.ElvisThrowStatic::lv(m)]
+  span 2:65-2:68 hits=2 ["d"]
+statements not measured: 1
+  line 5: 5 jumps expected, 6 found
+spans: 2, every one a complete expression
 == src/Empty.cfc
 spans: 0, every one a complete expression
 == src/Fin.cfc

@@ -704,11 +704,13 @@ final class LegacyTree {
         Map<String, Object> n = node("MemberExpression");
         placeOf(n, variable);
         List<Object> arguments = new ArrayList<>();
+        boolean called = false;
         Object members = Reflect.field(variable, "members");
         if (members instanceof List) {
             for (Object member : (List<?>) members) {
                 Object args = Reflect.field(member, "arguments");
                 if (args != null && args.getClass().isArray()) {
+                    called = true;
                     for (Object arg : (Object[]) args) {
                         Object raw = Reflect.field(arg, "raw");
                         add(arguments, expression(raw != null ? raw : arg));
@@ -724,6 +726,8 @@ final class LegacyTree {
         if (!arguments.isEmpty()) {
             n.put("arguments", arguments);
         }
+        // there is no object chain down to a name, as astFromPath has: whether nothing is called is said here
+        n.put("plain", !called);
         return n;
     }
 

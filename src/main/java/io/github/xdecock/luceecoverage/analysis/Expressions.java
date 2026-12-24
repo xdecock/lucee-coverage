@@ -828,7 +828,8 @@ public final class Expressions {
         while (Ast.typeOf(current).equals("MemberExpression") && !Ast.isTrue(Ast.get(current, "static"))) {
             current = Ast.get(current, "object");
         }
-        return Ast.typeOf(current).equals("Identifier");
+        // LegacyTree: a variable is one node, which says whether something is called in it
+        return Ast.typeOf(current).equals("Identifier") || Ast.isTrue(Ast.get(node, "plain"));
     }
 
     private static boolean isCompare(String op) {
