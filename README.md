@@ -27,7 +27,7 @@ coverage classes) and instruments every page; the bundle takes the server's exec
 | `lucee-coverage.jar` | OSGi bundle: the recorder Lucee calls for every statement, and the line analysis |
 | `lucee-coverage-agent.jar` | The same recorder as a `-javaagent`: no server configuration (see [the agent](docs/agent.md)) |
 | `lucee-config.json` | The Lucee config that turns the recorder on |
-| `bin/install-bundle.sh` | Installs the bundle in a stopped CommandBox server |
+| `bin/install-bundle.sh` | Installs the bundle in a stopped CommandBox server (backs the config up first; `--uninstall` takes the recorder out, puts the previous execution log back and keeps later changes) |
 | `bin/patch-testbox.sh` | Lets TestBox use this instead of FusionReactor (optional) |
 | `bin/offsets-to-report.sh` | Writes the reports from an `offsets.json` recorded elsewhere (see [usage](docs/usage.md#when-the-execution-log-is-not-yours-to-take)) |
 | `cfml/Coverage.cfc` | Starts the recording, measures, writes `cobertura.xml`, `summary.txt`, `index.html` |
