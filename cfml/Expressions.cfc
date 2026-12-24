@@ -56,12 +56,16 @@ component {
         // The jumps of a ?: that Lucee compiles in a method of its own (see steps()) come after all those of the statement, the try's
         // included, one method after the other: the outer ?: of two nested ones first.
         var hoisted = {};
+        // Lucee 5 compiles them where they stand: count() takes the order of the code, unless the jumps are from such a method.
         var byStatement = {};
+        var inline = {};
         for (var event in events) {
             var key = finalKey[event.statement];
             if (!structKeyExists(byStatement, key)) {
                 byStatement[key] = [];
+                inline[key] = [];
             }
+            inline[key].append(event);
             if (structKeyExists(event, "method")) {
                 if (!structKeyExists(hoisted, key)) {
                     hoisted[key] = {};
@@ -84,9 +88,12 @@ component {
             }
             if (!structKeyExists(byStatement, owner[line])) {
                 byStatement[owner[line]] = [];
+                inline[owner[line]] = [];
             }
             for (var n = 1; n <= noise.count; n++) {
-                byStatement[owner[line]].append({"role": "skip", "kind": "try", "label": "", "line": noise.line, "reportLine": noise.line, "statement": owner[line]});
+                var around = {"role": "skip", "kind": "try", "label": "", "line": noise.line, "reportLine": noise.line, "statement": owner[line]};
+                byStatement[owner[line]].append(around);
+                inline[owner[line]].append(around);
             }
         }
         for (var key in hoisted) {
@@ -96,7 +103,12 @@ component {
                 byStatement[key].append(hoisted[key][method], true);
             }
         }
-        return {"events": byStatement, "ranges": ranges};
+        for (var key in byStatement) {
+            if (!structKeyExists(hoisted, key)) {
+                structDelete(inline, key);
+            }
+        }
+        return {"events": byStatement, "inline": inline, "ranges": ranges};
     }
 
     // line -> the innermost statement that holds it: the one that starts last (a statement ends where the next one
@@ -185,6 +197,10 @@ component {
         for (var key in keys) {
             var want = arguments.expected.events[key];
             var got = structKeyExists(actual, key) ? actual[key] : [];
+            // Lucee 6.0 and later names the method of such a ?: el…: without one, the jumps are in the order of the code
+            if (structKeyExists(arguments.expected.inline, key) && !got.some(function(jump) { return left(jump["method"] ?: "", 2) == "el"; })) {
+                want = arguments.expected.inline[key];
+            }
             var decides = false;
             for (var event in want) {
                 decides = decides || event.role != "skip";
