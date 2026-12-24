@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
@@ -82,6 +83,59 @@ class ExecutableLinesTest {
 
             assertEquals(Set.of(30), statements.offsets());
             assertTrue(statements.texts().isEmpty(), call[1] + " " + call[0]);
+        }
+    }
+
+    @Test
+    void anyOtherInstructionBeforeTheWriteMakesItNoText() throws Exception {
+        List<java.util.function.Consumer<MethodVisitor>> between = java.util.Arrays.asList(
+            mv -> mv.visitIincInsn(1, 1),
+            mv -> mv.visitVarInsn(Opcodes.ASTORE, 2),
+            mv -> mv.visitVarInsn(Opcodes.ALOAD, 0),
+            mv -> mv.visitMultiANewArrayInsn("[[I", 1),
+            mv -> mv.visitInvokeDynamicInsn("x", "()V", new org.objectweb.asm.Handle(Opcodes.H_INVOKESTATIC, "a/B", "m",
+                "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;)Ljava/lang/invoke/CallSite;", false)),
+            mv -> {
+                org.objectweb.asm.Label next = new org.objectweb.asm.Label();
+                mv.visitTableSwitchInsn(0, 0, next, next);
+                mv.visitLabel(next);
+            },
+            mv -> {
+                org.objectweb.asm.Label next = new org.objectweb.asm.Label();
+                mv.visitLookupSwitchInsn(next, new int[0], new org.objectweb.asm.Label[0]);
+                mv.visitLabel(next);
+            },
+            mv -> mv.visitLdcInsn("another string"));
+        for (int i = 0; i < between.size(); i++) {
+            for (boolean beforeTheString : new boolean[] {true, false}) {
+                // the class is only read, never linked: the frames and stacks do not matter
+                ClassWriter cw = new ClassWriter(0);
+                cw.visit(Opcodes.V11, Opcodes.ACC_PUBLIC, "pages/Between", null, "java/lang/Object", null);
+                MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "run", "(Llucee/runtime/PageContext;)V", null, null);
+                mv.visitCode();
+                mv.visitVarInsn(Opcodes.ALOAD, 0);
+                mv.visitIntInsn(Opcodes.BIPUSH, 40);
+                mv.visitLdcInsn("id");
+                mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "lucee/runtime/PageContext", "exeLogStart", "(ILjava/lang/String;)V", false);
+                mv.visitVarInsn(Opcodes.ALOAD, 0);
+                if (beforeTheString) {
+                    between.get(i).accept(mv);
+                }
+                mv.visitLdcInsn("\n");
+                if (!beforeTheString) {
+                    between.get(i).accept(mv);
+                }
+                mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "lucee/runtime/PageContext", "write", "(Ljava/lang/String;)V", false);
+                mv.visitInsn(Opcodes.RETURN);
+                mv.visitMaxs(3, 3);
+                mv.visitEnd();
+                cw.visitEnd();
+
+                ExecutableLines.Statements statements = ExecutableLines.statements(new PageClasses.Loader("pages.Between", cw.toByteArray()).define());
+
+                assertEquals(Set.of(40), statements.offsets());
+                assertTrue(statements.texts().isEmpty(), "case " + i + (beforeTheString ? " before" : " after") + " the string");
+            }
         }
     }
 

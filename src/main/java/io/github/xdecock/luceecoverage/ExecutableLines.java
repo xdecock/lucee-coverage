@@ -30,7 +30,8 @@ final class ExecutableLines {
     /**
      * What a page logs: every offset, and for the statements that only write a literal text (the text between two tags, a newline, a
      * space, a line of HTML) that text, by offset. Lucee compiles such a statement as exeLogStart(offset, id), then
-     * {@code invokevirtual PageContext.write(String)} (Lucee 5.3 to 8.0 compile it so), with nothing in between.
+     * the load of the page context, the ldc of the text and {@code invokevirtual PageContext.write(String)} (Lucee 5.3 to 8.0 compile it so), with
+     * nothing else in between.
      */
     static final class Statements {
         private final Set<Integer> offsets;
@@ -75,19 +76,29 @@ final class ExecutableLines {
             public MethodVisitor visitMethod(int access, String name, String desc, String sig, String[] ex) {
                 return new MethodVisitor(Opcodes.ASM9) {
                     private Integer lastInt;
-                    /** The offset of the statement just logged, until something other than a text write follows. */
-                    private Integer pending;
+                    /*
+                     * A text statement is exeLogStart, the load of the page context, the ldc of the text and the write, with no other instruction
+                     * in between: how far the code is in that sequence (0: not in it), and for which offset.
+                     */
+                    private int step;
+                    private int pending;
                     private String pendingText;
+
+                    /** An instruction that is not part of the sequence. */
+                    private void other() {
+                        step = 0;
+                        lastInt = null;
+                    }
 
                     @Override
                     public void visitInsn(int opcode) {
-                        pending = null;
+                        step = 0;
                         lastInt = opcode >= Opcodes.ICONST_M1 && opcode <= Opcodes.ICONST_5 ? opcode - Opcodes.ICONST_0 : null;
                     }
 
                     @Override
                     public void visitIntInsn(int opcode, int operand) {
-                        pending = null;
+                        step = 0;
                         lastInt = opcode == Opcodes.BIPUSH || opcode == Opcodes.SIPUSH ? operand : null;
                     }
 
@@ -96,30 +107,59 @@ final class ExecutableLines {
                         // The id string follows the offset, so a String must not clear it.
                         if (value instanceof Integer) {
                             lastInt = (Integer) value;
-                            pending = null;
-                        } else if (value instanceof String && pending != null) {
+                            step = 0;
+                        } else if (value instanceof String && step == 2) {
                             pendingText = (String) value;
+                            step = 3;
+                        } else {
+                            step = 0;
                         }
                     }
 
                     @Override
+                    public void visitVarInsn(int opcode, int var) {
+                        step = step == 1 && opcode == Opcodes.ALOAD ? 2 : 0;
+                        lastInt = null;
+                    }
+
+                    @Override
                     public void visitFieldInsn(int opcode, String owner, String name, String desc) {
-                        pending = null;
+                        other();
                     }
 
                     @Override
                     public void visitTypeInsn(int opcode, String type) {
-                        pending = null;
+                        other();
                     }
 
                     @Override
                     public void visitJumpInsn(int opcode, org.objectweb.asm.Label label) {
-                        pending = null;
+                        other();
                     }
 
                     @Override
-                    public void visitVarInsn(int opcode, int var) {
-                        lastInt = null;
+                    public void visitIincInsn(int var, int increment) {
+                        other();
+                    }
+
+                    @Override
+                    public void visitInvokeDynamicInsn(String name, String desc, org.objectweb.asm.Handle handle, Object... arguments) {
+                        other();
+                    }
+
+                    @Override
+                    public void visitTableSwitchInsn(int min, int max, org.objectweb.asm.Label dflt, org.objectweb.asm.Label... labels) {
+                        other();
+                    }
+
+                    @Override
+                    public void visitLookupSwitchInsn(org.objectweb.asm.Label dflt, int[] keys, org.objectweb.asm.Label[] labels) {
+                        other();
+                    }
+
+                    @Override
+                    public void visitMultiANewArrayInsn(String desc, int dimensions) {
+                        other();
                     }
 
                     @Override
@@ -127,13 +167,13 @@ final class ExecutableLines {
                         if (lastInt != null && "exeLogStart".equals(name) && "(ILjava/lang/String;)V".equals(desc)) {
                             offsets.add(lastInt);
                             pending = lastInt;
-                            pendingText = null;
+                            step = 1;
                         } else {
-                            if (pending != null && pendingText != null && opcode == Opcodes.INVOKEVIRTUAL && "lucee/runtime/PageContext".equals(owner)
+                            if (step == 3 && opcode == Opcodes.INVOKEVIRTUAL && "lucee/runtime/PageContext".equals(owner)
                                 && "write".equals(name) && "(Ljava/lang/String;)V".equals(desc)) {
                                 texts.put(pending, pendingText);
                             }
-                            pending = null;
+                            step = 0;
                         }
                         lastInt = null;
                     }
