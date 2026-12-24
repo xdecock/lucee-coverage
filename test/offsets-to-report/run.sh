@@ -25,7 +25,7 @@ run() { rm -f "${calls}"; output=$(cd "$1" && PATH="${work}/bin:${PATH}" bash "$
 mounts() { [ -f "${calls}" ] && awk 'p == "-v" { print } { p = $0 }' "${calls}"; }
 # the mounts a run must have, and no other, for the root $1 and the export $2
 expected() {
-  printf '%s\n' "${repo}/bin/../cfml:/cfml:ro" "${repo}/bin/offsets-to-report:/opt/luceecoverage-page:ro" "$2:/in/offsets.json:ro" "${work}/out:/out" "$1:$1:ro"
+  printf '%s\n' "${repo}/bin/../cfml:/cfml:ro" "${repo}/bin/offsets-to-report:/opt/luceecoverage-page:ro" "$2:/in/offsets.json:ro" "$1:$1:ro"
 }
 # export <name> <root> <path>: writes ${work}/<name>.json
 export_of() { printf '{"root":"%s","files":{"f":{"path":"%s","crc32":"0"}}}\n' "$2" "$3" > "${work}/$1.json"; }
@@ -70,6 +70,7 @@ refused "a root that is not there is refused" "is not a folder" "${work}/missing
 echo "== the answer of the page"
 ANSWER=$'ok skipped=0 outside=0 files=2\nTotal coverage: 50.00%' run "${work}/proj" "${work}/normal.json" "${work}/out"
 check "the summary is printed, exit 0" '[ "${rc}" = 0 ] && grep -qx "Total coverage: 50.00%" <<< "${output}" && ! grep -q "^ok " <<< "${output}"'
+check "the reports are copied out, the output folder is neither mounted nor chowned" 'grep -qx cp "${calls}" && grep -qE "^lucee-coverage-offsets-[0-9]+:/out/\.$" "${calls}" && ! grep -qx chown "${calls}" && ! mounts | grep -q ":/out"'
 ANSWER="ok skipped=1 outside=0 files=2" run "${work}/proj" "${work}/normal.json" "${work}/out"
 check "a file left out: exit 2" '[ "${rc}" = 2 ] && grep -q "1 file(s) left out" <<< "${output}"'
 ANSWER="ok skipped=3 outside=3 files=0" run "${work}/proj" "${work}/normal.json" "${work}/out"

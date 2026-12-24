@@ -47,15 +47,16 @@ name="lucee-coverage-offsets-$$"
 image="${IMAGE:-lucee/lucee:7.1@sha256:b8ca8a11182e88606b868e630581cebc104eed90cd65cf79886eff3d9a0b0330}"
 trap 'docker rm -f "${name}" > /dev/null 2>&1 || true' EXIT
 # --user root is needed: the lucee/lucee image's Tomcat and Lucee write under /opt/lucee and /usr/local/tomcat, owned by root (checked: started
-# as the host uid, Tomcat fails to deploy Lucee and every request is a 404). The container only sees the sources read-only, has no network,
-# and what it writes to /out is given back to the host user below.
+# as the host uid, Tomcat fails to deploy Lucee and every request is a 404). The container only sees the sources read-only and has no network.
+# The output folder is not mounted: the reports are written inside the container and copied out with docker cp, so they belong to whoever runs
+# this script and root never writes to (or changes the owner of) anything in that folder.
 # The image's web root is /var/www, where sources often are (--root /var/www/app): the page is mounted elsewhere and Tomcat's one context is pointed at it,
 # so that the root can be mounted at its own place wherever that is under /var/www.
 page=/opt/luceecoverage-page
-start="sed -i 's#docBase=\"/var/www/\"#docBase=\"${page}/\"#' /usr/local/tomcat/conf/server.xml && grep -q 'docBase=\"${page}/\"' /usr/local/tomcat/conf/server.xml && exec catalina.sh run; echo 'no context with docBase /var/www/ in server.xml' >&2; exit 1"
+start="mkdir -p /out && sed -i 's#docBase=\"/var/www/\"#docBase=\"${page}/\"#' /usr/local/tomcat/conf/server.xml && grep -q 'docBase=\"${page}/\"' /usr/local/tomcat/conf/server.xml && exec catalina.sh run; echo 'no context with docBase /var/www/ in server.xml' >&2; exit 1"
 docker run -d --name "${name}" --network none --user root -e "COVERAGE_ROOT=${root}" -e "COVERAGE_BRANCHES=${branches}" \
   -v "${cfml}:/cfml:ro" -v "${here}/offsets-to-report:${page}:ro" \
-  -v "${export_dir}/${export_name}:/in/offsets.json:ro" -v "${out}:/out" -v "${root}:${root}:ro" --entrypoint sh "${image}" -c "${start}" > /dev/null
+  -v "${export_dir}/${export_name}:/in/offsets.json:ro" -v "${root}:${root}:ro" --entrypoint sh "${image}" -c "${start}" > /dev/null
 # in the container, with wget (the lucee/lucee image has no curl). Any answer, an error page included (wget's status 8), says the server is up
 for _ in $(seq 90); do
   up=0; docker exec "${name}" wget -q -O /dev/null -T 5 -t 1 "http://127.0.0.1:8888/" > /dev/null 2>&1 || up=$?
@@ -66,7 +67,7 @@ answer=$(docker exec "${name}" wget -q -O - -T 600 -t 1 --content-on-error "http
 first=${answer%%$'\n'*}
 if [[ "${first}" =~ ^ok\ skipped=([0-9]+)\ outside=([0-9]+)\ files=([0-9]+)$ ]]; then
   skipped=${BASH_REMATCH[1]}; outside=${BASH_REMATCH[2]}; files=${BASH_REMATCH[3]}
-  docker exec "${name}" chown -R "$(id -u):$(id -g)" /out # written by root in the container: give it back
+  docker cp "${name}:/out/." "${out}" > /dev/null # the files are created by the caller, not by the root of the container
   sed 1d <<< "${answer}" | LC_ALL=C tr -d '\000-\010\013-\037\177'
   echo "written to ${out}"
   # a source that is not the recorded one (or not there) is left out of the report: say so, and fail

@@ -16,6 +16,7 @@
 - **The right arm of a `?:` was low when the left side threw.** Lucee 6.0 and later takes the right side of `f() ?: d` when `f()` throws, without the null test the agent counted
   on, so the call was in neither arm (`a.nothing() ?: "d"` had `reached=0` although `d` was returned). The right arm is now counted where the right side starts. Lucee 5.3 and 5.4 throw
   the exception to the page, and count no arm, as before. Fixture `expressions/src/ElvisThrow.cfc`.
+- **`bin/offsets-to-report.sh` changed the owner of everything in the output folder** (`chown -R`, as the root of its container): the reports are now copied out with `docker cp`, and the folder is not mounted.
 - **A `?:` whose left side has branches of its own** (`(a ? b : c) ?: d`, `f(a && b) ?: d`, `(f() ?: b) ?: c`) was not measured: the jumps of the left side were not expected.
   A `?:` after a call, `new`, a literal or an other such `?:` is compiled in a method of its own, so its jumps come after the others of the statement: where a
   statement held more (`try { return f() ?: "d"; } ...`) the two arms could be given the counts of another jump. Fixture `expressions/src/Elvis.cfc`.
