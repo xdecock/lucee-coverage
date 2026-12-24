@@ -35,7 +35,8 @@ final class GeneratedLog {
 
     private static final Object FAILED = new Object();
     /** class loader -> the constructor of its generated class, or {@link #FAILED} */
-    private static final LoaderCache<Object> CONSTRUCTORS = new LoaderCache<>();
+    private static final LoaderCache<Object> CONSTRUCTORS = new LoaderCache<>(
+        known -> known instanceof Constructor ? ((Constructor<?>) known).getDeclaringClass() : null); // FAILED is a constant
     private static final AtomicBoolean REPORTED = new AtomicBoolean();
 
     private static final String HOLDER = Type.getInternalName(Requests.Holder.class);

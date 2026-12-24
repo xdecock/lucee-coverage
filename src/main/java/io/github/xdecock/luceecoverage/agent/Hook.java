@@ -20,8 +20,8 @@ import io.github.xdecock.luceecoverage.StatementLog;
  */
 public final class Hook {
 
-    private static final LoaderCache<Object> FACTORIES = new LoaderCache<>();
-    private static final LoaderCache<Reflection> REFLECTION = new LoaderCache<>();
+    private static final LoaderCache<Object> FACTORIES = new LoaderCache<>(Object::getClass);
+    private static final LoaderCache<Reflection> REFLECTION = new LoaderCache<>(r -> r.executionLog);
     private static final StackWalker PAGE_WALKER = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
 
     private Hook() {

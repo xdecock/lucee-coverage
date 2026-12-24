@@ -14,7 +14,7 @@ class LoaderCacheTest {
 
     @Test
     void aValueIsMadeOncePerLoaderAndKept() {
-        LoaderCache<Object> cache = new LoaderCache<>();
+        LoaderCache<Object> cache = new LoaderCache<>(value -> null); // the test holds the values
         AtomicInteger made = new AtomicInteger();
         ClassLoader a = new URLClassLoader(new URL[0]);
         ClassLoader b = new URLClassLoader(new URL[0]);
