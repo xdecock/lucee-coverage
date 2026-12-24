@@ -3,8 +3,18 @@ header name="Content-Type" value="text/plain";
 function check(ok, what) { writeOutput((ok ? "PASS" : "FAIL") & ": " & what & chr(10)); }
 cov = server.pr.cov;
 java = createObject("java", "io.github.xdecock.luceecoverage.Coverage");
-java.stop();
 work = expandPath("/") & "src/Work.cfc";
+// before stop(), the automatic mode off: what an internalRequest runs on the thread of an explicit request is that request's, statements and jumps alike
+cov.beginRequest("nested");
+internalRequest(template = "/nested.cfm");
+cov.endRequest("nested");
+java.stop();
+n = cov.lines(work, "nested");
+check(n["21"] == 1, "the statements of a nested internalRequest are the explicit request's: line 21 is " & n["21"]);
+t = {};
+for (d in cov.branches(work, "nested")) { if (d.kind == "ternary") t = d; }
+check(!cov.capabilities().expressions || (t.reached == 1 && t.arms[1].hits == 1), "and so are its jumps: " & serializeJSON(t.arms ?: []));
+cov.releaseRequest("nested");
 a = cov.forRequest("ex-A").lines(work);
 b = cov.forRequest("ex-B").lines(work);
 check(a["3"] == 2 && a["8"] == 0 && a["15"] == 5, "explicit request A: alpha twice, gamma(4) then gamma(1): " & serializeJSON(a));

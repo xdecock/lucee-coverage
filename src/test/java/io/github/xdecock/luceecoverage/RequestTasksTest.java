@@ -220,6 +220,44 @@ class RequestTasksTest {
     }
 
     @Test
+    void anotherPageContextOnTheThreadOfAnExplicitRequestIsPartOfIt() {
+        Page page = new Page();
+        Requests.begin("r", page);
+        Requests.Part outer = Requests.current();
+        Box nested = new Nested(); // cfinternalRequest: no parent page context, made on the thread inside the request
+        Box before = new Nested(); // made inside it too, first used after its end
+        Requests.Part inner = Requests.attach(nested);
+        assertEquals(outer.request, inner.request);
+        assertEquals(inner, Requests.current());
+        Requests.released(nested);
+        assertEquals(outer, Requests.current());
+        Requests.end("r");
+        assertEquals(null, Requests.attach(before), "after its end the thread is in no request");
+    }
+
+    @Test
+    void aLogMadeBeforeAnExplicitRequestIsNotTakenIntoIt() {
+        Box older = new Nested();
+        Requests.begin("r", new Page());
+        assertEquals(null, Requests.attach(older));
+        Requests.end("r");
+    }
+
+    /** A log that remembers where it was made and has no parent. */
+    static final class Nested extends Box {
+        private final Requests.Origin origin = Requests.Origin.here();
+
+        Nested() {
+            super(null);
+        }
+
+        @Override
+        public Requests.Origin origin() {
+            return origin;
+        }
+    }
+
+    @Test
     void aReportExpiresThoughNoOtherRequestFinishes() throws Exception {
         System.setProperty("lucee.coverage.requestTtl", "1");
         try {

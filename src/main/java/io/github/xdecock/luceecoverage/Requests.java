@@ -702,6 +702,9 @@ public final class Requests {
             if (r != null && r.state != Recorder.state()) {
                 r = null;
             }
+            if (r == null && !auto && own && !h.isTask()) {
+                r = explicitRequestAround(origin);
+            }
             if (r == null) {
                 if (!auto) {
                     return null;
@@ -739,6 +742,16 @@ public final class Requests {
             return null;
         }
         return pp.request;
+    }
+
+    /**
+     * The explicit request a page context was made in and runs in, on one thread, or null. With the automatic mode off, what cfinternalRequest starts
+     * is part of it: the jumps of its pages already go to the thread's part, so its statements must too. A log made before the request (the page
+     * context a request was ended on, say) is not: it records globally.
+     */
+    private static Request explicitRequestAround(Origin origin) {
+        Part p = current();
+        return p == null || p.request.automatic || origin.part == null || origin.part.request != p.request ? null : p.request;
     }
 
     // ---- explicit requests ---------------------------------------------------------------------------------------------------------
