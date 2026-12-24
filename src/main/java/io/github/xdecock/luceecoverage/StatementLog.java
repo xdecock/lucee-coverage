@@ -237,6 +237,29 @@ public abstract class StatementLog implements Requests.Holder {
     }
 
     /**
+     * Whether two page classes are compilations of one file. Lucee gives a file a new class when it compiles it again, or when two requests compile
+     * it at once, and what still runs the earlier class (a component instance does) is that file all the same. A class name is relative to its
+     * mapping, so two files can share one: they are told apart by the class directory of their loader, which is per mapping (Lucee's
+     * PhysicalClassLoader.getDirectory()). A loader that cannot say leaves the classes different.
+     */
+    private static boolean sameFile(Class<?> one, Class<?> other) {
+        if (!one.getName().equals(other.getName())) {
+            return false;
+        }
+        String directory = classDirectory(one.getClassLoader());
+        return directory != null && directory.equals(classDirectory(other.getClassLoader()));
+    }
+
+    private static String classDirectory(ClassLoader loader) {
+        try {
+            Object directory = loader.getClass().getMethod("getDirectory").invoke(loader);
+            return directory == null ? null : directory.toString();
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            return null;
+        }
+    }
+
+    /**
      * The first hit of a statement (per current template): works out where it is recorded, remembers it, and records it.
      * The class that called exeLogStart is the compiled page of the file holding the statement. It differs from the
      * current template's page when a closure runs on behalf of another file: only then is the statement recorded by
@@ -248,7 +271,7 @@ public abstract class StatementLog implements Requests.Holder {
         boolean known = true;
         if (page != null) {
             Class<?> current = loadedClass(source);
-            if (current != null && current != page) {
+            if (current != null && current != page && !sameFile(page, current)) {
                 if (request != null) {
                     Requests.Cell cell = request.cell(page, position);
                     request.cache(source, id, position, cell);
