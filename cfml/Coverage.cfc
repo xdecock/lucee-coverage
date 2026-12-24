@@ -62,6 +62,16 @@ component {
             }
         }
         variables.probeFound = {};
+        // pageHitsOf() (several page classes of one file) is newer than pageHits(): an older recorder reads one class
+        variables.mergesClasses = false;
+        if (isObject(variables.java)) {
+            for (var method in variables.java.getClass().getMethods()) {
+                if (method.getName() == "pageHitsOf") {
+                    variables.mergesClasses = true;
+                    break;
+                }
+            }
+        }
         variables.scriptShift = scriptOffsetShift();
         variables.hint = getPageContext().getClass(); // a class of the engine: where the Java analysis finds the parser
         variables.javaAnalysis = "";
@@ -766,24 +776,122 @@ component {
     }
 
     /**
-     * One template: loads its page and reads what the recorder has for it.
+     * The mappings of the running request that point at a folder: the application's (this.mappings), the server's, and the component and custom
+     * tag ones. The same folder is often reachable through several (/testbox and the webroot's, say), and Lucee compiles a page once per
+     * mapping it is reached through, so a page that ran through one is a different class from the one of another. A mapping with only an
+     * archive, or whose folder is missing, is left out.
      *
-     * @return struct: file ({file, path, lines, offsets, executable, covered, crc32, instrumented, jumps when counted}) or skipped ({file, reason})
+     * @return array of {mapping (the Lucee mapping), virtual, dir (canonical folder with a trailing slash)}, each folder and virtual path once
      */
-    private struct function measureFile(required string path, required string relative) {
+    private array function mappingFolders() {
+        var pc = getPageContext();
+        var config = pc.getConfig();
+        var found = [];
+        var seen = {};
+        var getters = [
+            [pc.getApplicationContext(), "getMappings"], [config, "getMappings"],
+            [pc.getApplicationContext(), "getComponentMappings"], [config, "getComponentMappings"],
+            [pc.getApplicationContext(), "getCustomTagMappings"], [config, "getCustomTagMappings"]
+        ];
+        for (var getter in getters) {
+            var mappings = [];
+            try {
+                mappings = invoke(getter[1], getter[2], []);
+            } catch (any e) {
+                continue; // an engine without this list, or an application without it
+            }
+            if (isNull(mappings)) continue;
+            for (var mapping in mappings) {
+                try {
+                    if (!mapping.hasPhysical()) continue;
+                    var dir = normalize(createObject("java", "java.io.File").init(mapping.getPhysical().getAbsolutePath()).getCanonicalPath());
+                    var key = mapping.getVirtual() & "|" & dir;
+                    if (structKeyExists(seen, key)) continue;
+                    seen[key] = true;
+                    found.append({"mapping": mapping, "virtual": mapping.getVirtual(), "dir": (right(dir, 1) == "/" ? dir : dir & "/")});
+                } catch (any e) {
+                    // a mapping that cannot say where it is is not a candidate
+                }
+            }
+        }
+        return found;
+    }
+
+    /**
+     * The page classes, other than the one given, that Lucee already holds for a file: one per mapping whose folder contains it and that loaded it.
+     * A page that is not loaded cannot have run, so it is not compiled for nothing.
+     *
+     * @return array of {class, virtual}
+     */
+    private array function otherPageClasses(required string path, required array folders, required any known) {
+        var others = [];
+        var seenClasses = {};
+        seenClasses[arguments.known.getName() & arguments.known.hashCode()] = true;
+        for (var folder in arguments.folders) {
+            if (!arguments.path.startsWith(folder.dir)) continue;
+            try {
+                var candidate = folder.mapping.getPageSource("/" & mid(arguments.path, len(folder.dir) + 1));
+                if (!candidate.isLoad()) continue;
+                var cls = candidate.getPage().getClass();
+                var id = cls.getName() & cls.hashCode();
+                if (structKeyExists(seenClasses, id)) continue;
+                seenClasses[id] = true;
+                others.append({"class": cls, "virtual": folder.virtual});
+            } catch (any e) {
+                // not reachable through this mapping (an archive, a case difference): not a candidate
+            }
+        }
+        return others;
+    }
+
+    /**
+     * One template: loads its page and reads what the recorder has for it. When the file's folder is reachable through other mappings of the
+     * request and the file was loaded through them too, what the recorder has for each of those classes is added (see otherPageClasses()).
+     *
+     * @return struct: file ({file, path, lines, offsets, executable, covered, crc32, instrumented, jumps when counted, mappings when several classes}) or skipped ({file, reason})
+     */
+    private struct function measureFile(required string path, required string relative, array folders = mappingFolders()) {
         var psi = createObject("java", "lucee.runtime.PageSourceImpl");
         var pc = getPageContext();
         var path = arguments.path;
         var relative = arguments.relative;
+        var viaMappings = [];
         try {
             var page = psi.best(pc.getPageSources(variables.mapping & "/" & mid(relative, len(sourceFolder()) + 1))).loadPage(pc, false);
-            var pageHits = recorder().pageHits(page.getClass(), path, variables.scriptShift);
+            var classes = [page.getClass()];
+            var others = otherPageClasses(path, arguments.folders, page.getClass());
+            if (arrayLen(others)) {
+                viaMappings = [variables.mapping];
+                for (var other in others) {
+                    classes.append(other.class);
+                    viaMappings.append(other.virtual);
+                }
+            }
+            if (arrayLen(classes) > 1 && variables.mergesClasses) {
+                var pageHits = recorder().pageHitsOf(classes, path, variables.scriptShift);
+                var javaJumps = mergedJumps(classes);
+            } else {
+                if (arrayLen(classes) > 1) {
+                    // a recorder that reads one class: the class that ran the most, and the entry says it was not all of them
+                    var best = bestClass(classes, path);
+                    classes = [classes[best]];
+                    viaMappings = [viaMappings[best] & " (only one of " & arrayLen(viaMappings) & " classes: this recorder does not add them)"];
+                }
+                var pageHits = recorder().pageHits(classes[1], path, variables.scriptShift);
+                var javaJumps = [];
+                for (var jump in recorder().jumps(classes[1])) {
+                    javaJumps.append(jump);
+                }
+            }
             var javaOffsets = pageHits.getOffsets();
             var javaLines = pageHits.getLines();
-            var javaJumps = recorder().jumps(page.getClass());
-            var notProbedClass = recorder().jumpsNotProbed(page.getClass());
+            // the jumps of a class the agent could not probe are missing: the file is then not measured inside its expressions
+            var notProbedClass = false;
+            for (var read in classes) {
+                notProbedClass = notProbedClass || recorder().jumpsNotProbed(read);
+            }
         } catch (any e) {
-            // e.g. "Method too large": the instrumented page exceeds the JVM's 64 KB method limit.
+            // e.g. "Method too large": the instrumented page exceeds the JVM's 64 KB method limit; or classes of one file that disagree (mergedJumps, pageHitsOf)
             return {"skipped": {"file": relative, "reason": left(e.message, 160)}};
         }
         // A plain struct: bracket access with a number on the Java map would look for a String key.
@@ -799,17 +907,71 @@ component {
             offsets[toString(entry.getKey())] = entry.getValue();
         }
         var entry = {"file": relative, "path": path, "lines": lines, "offsets": offsets, "executable": structCount(lines), "covered": covered, "crc32": pageHits.getCrc32(), "instrumented": pageHits.isInstrumented()};
-        if (javaJumps.size()) {
+        if (arrayLen(viaMappings)) {
+            entry["mappings"] = viaMappings;
+        }
+        if (arrayLen(javaJumps)) {
             // Only when the agent runs with the "expressions" argument (see Expressions.cfc).
-            entry["jumps"] = [];
-            for (var jump in javaJumps) {
-                entry.jumps.append(jump);
-            }
+            entry["jumps"] = javaJumps;
         }
         if (notProbedClass) {
             entry["expressionsNotProbed"] = true;
         }
         return {"file": entry};
+    }
+
+    /** The index of the class with the most statements that ran (the first on a tie): for a recorder that cannot add the classes. */
+    private numeric function bestClass(required array classes, required string path) {
+        var best = 1;
+        var bestHits = -1;
+        for (var i = 1; i <= arrayLen(arguments.classes); i++) {
+            var ran = 0;
+            for (var line in recorder().pageHits(arguments.classes[i], arguments.path, variables.scriptShift).getLines().entrySet()) {
+                if (line.getValue() > 0) ran++;
+            }
+            if (ran > bestHits) {
+                best = i;
+                bestHits = ran;
+            }
+        }
+        return best;
+    }
+
+    /**
+     * The jumps of every class of a file added jump by jump. The classes come from one source, so the lists are the same length and each jump is at
+     * the same line, method and opcode: if they are not, the file is not measured (an exception says so) rather than guessed.
+     * A class with no jump (not transformed) adds nothing.
+     */
+    private array function mergedJumps(required array classes) {
+        var merged = [];
+        for (var cls in arguments.classes) {
+            var jumps = recorder().jumps(cls);
+            if (!jumps.size()) continue;
+            if (!arrayLen(merged)) {
+                for (var jump in jumps) {
+                    merged.append(jump);
+                }
+                continue;
+            }
+            if (jumps.size() != arrayLen(merged)) {
+                throw(type = "lucee.coverage.mappings", message = "the page classes of one file have " & arrayLen(merged) & " and " & jumps.size() & " counted jumps: not compiled from one source");
+            }
+            for (var i = 1; i <= arrayLen(merged); i++) {
+                // bracket access: the maps are Java's, whose keys are case sensitive
+                var jump = jumps[i];
+                if (jump["line"] != merged[i]["line"] || jump["method"] != merged[i]["method"] || jump["opcode"] != merged[i]["opcode"]) {
+                    throw(type = "lucee.coverage.mappings", message = "the jump " & i & " of the page classes of one file is not at the same place (line " & merged[i]["line"] & " and " & jump["line"] & ")");
+                }
+                var sum = {};
+                sum["line"] = merged[i]["line"];
+                sum["method"] = merged[i]["method"];
+                sum["opcode"] = merged[i]["opcode"];
+                sum["fall"] = merged[i]["fall"] + jump["fall"];
+                sum["taken"] = merged[i]["taken"] + jump["taken"];
+                merged[i] = sum;
+            }
+        }
+        return merged;
     }
 
     /**
@@ -824,6 +986,7 @@ component {
         var measured = [];
         var skipped = [];
         var seen = {};
+        var folders = mappingFolders();
 
         for (var file in directoryList(variables.root & variables.source, true, "path", function(path) { return reFindNoCase("\.(cfm|cfml|cfc|cfs)$", path) > 0; })) {
             var path = normalize(createObject("java", "java.io.File").init(file).getCanonicalPath());
@@ -833,7 +996,7 @@ component {
                 continue;
             }
             seen[path] = true;
-            var one = measureFile(path, relative);
+            var one = measureFile(path, relative, folders);
             if (structKeyExists(one, "skipped")) {
                 skipped.append(one.skipped);
                 continue;

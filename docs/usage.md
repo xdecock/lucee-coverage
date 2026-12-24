@@ -61,6 +61,13 @@ testbox = new testbox.system.TestBox(options = { coverage: coverageOptions }, bu
 results = testbox.run(reporter = "junit");
 ```
 
+**One folder, several mappings.** Lucee compiles a page once for each mapping that reaches it (an application mapping, the webroot's mapping `/`, a server mapping), and the agent
+records the statements of a component that others inherit from, or a closure run on behalf of another file, on the page class of the mapping the code ran through. `Coverage.cfc` reads the
+page through `mapping`, and also through every other mapping of the request (the application's, the server's, the component and custom tag ones) whose folder contains the file and
+that already holds a loaded page for it, and adds what the recorder has for each class. So `/testbox/system` and `/app_root/testbox/system` give the same figures. A file read from several
+classes has `mappings` in its entry (the virtual paths, `mapping` first). Classes that do not list the same statements (a file edited between two loads that Lucee kept both of: Lucee 5.3)
+are not guessed at: the file is in `skipped` with that reason. With a recorder older than this change (`pageHitsOf` missing) only the class with the most statements run is read, and `mappings` says so.
+
 TestBox writes the SonarQube file and the code browser. For a Cobertura file, ask `Coverage.cfc` for the same data:
 
 ```cfml

@@ -184,6 +184,65 @@ class CoverageTest {
     }
 
     @Test
+    void theHitsOfEveryClassOfOneFileAreAdded() throws Exception {
+        // one folder reached through two mappings: two classes of one source, each with the hits of the code that ran through it
+        String path = source("m.cfm", SOURCE);
+        Class<?> viaA = PageClasses.page("pages.ViaA", 11, 36);
+        Class<?> viaB = PageClasses.page("pages.ViaB", 11, 36);
+        Coverage.start();
+        Recorder.record(viaA, 11);
+        Recorder.record(viaA, 11);
+        Recorder.record(viaB, 11);
+        Recorder.record(viaB, 36);
+        Recorder.record(Recorder.canonical(path), 36); // recorded by path: counted once, not once per class
+
+        assertEquals(Map.of(11, 2L, 36, 1L), Coverage.pageHits(viaA, path, 0).getOffsets()); // the path-keyed hit is in every read
+        Coverage.PageHits both = Coverage.pageHitsOf(java.util.List.of(viaA, viaB), path, 0);
+
+        assertEquals(Map.of(11, 3L, 36, 2L), both.getOffsets());
+        assertEquals(Map.of(2, 3L, 5, 2L), both.getLines());
+        assertTrue(both.isInstrumented());
+    }
+
+    @Test
+    void oneClassGivesWhatPageHitsGives() throws Exception {
+        String path = source("o.cfm", SOURCE);
+        Class<?> page = PageClasses.page("pages.One", 11, 36);
+        Coverage.start();
+        Recorder.record(page, 36);
+
+        assertEquals(Coverage.pageHits(page, path, 0).getOffsets(), Coverage.pageHitsOf(java.util.List.of(page), path, 0).getOffsets());
+    }
+
+    @Test
+    void aClassThatLogsNothingDoesNotStopTheOthers() throws Exception {
+        String path = source("n.cfm", SOURCE);
+        Class<?> logged = PageClasses.page("pages.Logs", 11, 36);
+        Class<?> plain = PageClasses.page("pages.LogsNothing");
+        Coverage.start();
+        Recorder.record(logged, 11);
+
+        Coverage.PageHits hits = Coverage.pageHitsOf(java.util.List.of(plain, logged), path, 0);
+
+        assertEquals(Map.of(11, 1L, 36, 0L), hits.getOffsets());
+        assertTrue(hits.isInstrumented());
+    }
+
+    @Test
+    void classesThatListOtherStatementsAreNotOneSourceAndNothingIsGuessed() throws Exception {
+        String path = source("d.cfm", SOURCE);
+        Class<?> first = PageClasses.page("pages.First", 11, 36);
+        Class<?> edited = PageClasses.page("pages.Edited", 11, 18, 36);
+        Coverage.start();
+        Recorder.record(first, 11);
+
+        IllegalStateException e = org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                () -> Coverage.pageHitsOf(java.util.List.of(first, edited), path, 0));
+
+        assertTrue(e.getMessage().contains("do not list the same statements"), e.getMessage());
+    }
+
+    @Test
     void aPageWithExecutionLogCallsIsInstrumentedAndOneWithoutIsNot() throws Exception {
         String path = source("i.cfm", SOURCE);
         Coverage.start();

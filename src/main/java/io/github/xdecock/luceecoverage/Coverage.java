@@ -221,11 +221,24 @@ public final class Coverage {
 
     /** The offsets and the lines of a page, for a caller that wants both. */
     public static PageHits pageHits(Class<?> pageClass, String path, int scriptShift) throws Exception {
+        return pageHitsOf(java.util.Collections.singletonList(pageClass), path, scriptShift);
+    }
+
+    /**
+     * The offsets and the lines of one source file that Lucee compiled to several page classes (one per mapping that reaches the folder, a
+     * file run through {@code /app} and read through {@code /lib}): the hits of every class are added, statement by statement. The
+     * hits that were recorded by path, because their class was not known, are added once. A class that logs nothing (compiled before the
+     * agent, say) is left out when another one logs. The classes that log must list the same statements of the file: if they do not,
+     * they are not of one source and nothing is guessed, an {@link IllegalStateException} says so.
+     *
+     * @param pageClasses the compiled pages of the file, at least one
+     */
+    public static PageHits pageHitsOf(java.util.List<Class<?>> pageClasses, String path, int scriptShift) throws Exception {
         byte[] bytes = Files.readAllBytes(Paths.get(path));
         String source = new String(bytes, StandardCharsets.UTF_8);
         java.util.zip.CRC32 crc = new java.util.zip.CRC32();
         crc.update(bytes);
-        Measured page = measure(pageClass, path, source, scriptShift);
+        Measured page = measure(pageClasses, path, source, scriptShift);
         Map<Integer, Long> measured = page.offsets;
         int[] lineStarts = lineStarts(source);
         TreeMap<Integer, Long> lines = new TreeMap<>();
@@ -245,7 +258,7 @@ public final class Coverage {
      * @param scriptShift see {@link #lineHits(Class, String, int)}
      */
     public static Map<Integer, Long> offsetHits(Class<?> pageClass, String path, int scriptShift) throws Exception {
-        return measure(pageClass, path, read(path), scriptShift).offsets;
+        return measure(java.util.Collections.singletonList(pageClass), path, read(path), scriptShift).offsets;
     }
 
     /** The offsets of a page with their hits, and whether the page logs anything at all (see {@link PageHits#isInstrumented()}). */
@@ -259,9 +272,27 @@ public final class Coverage {
         }
     }
 
-    private static Measured measure(Class<?> pageClass, String path, String source, int scriptShift) throws Exception {
+    private static Measured measure(java.util.List<Class<?>> pageClasses, String path, String source, int scriptShift) throws Exception {
         int shift = isScriptComponent(path, source) ? scriptShift : 0;
-        ExecutableLines.Statements statements = ExecutableLines.statements(pageClass);
+        ExecutableLines.Statements statements = null;
+        java.util.List<Class<?>> logging = new java.util.ArrayList<>();
+        for (Class<?> pageClass : pageClasses) {
+            ExecutableLines.Statements one = ExecutableLines.statements(pageClass);
+            if (one.offsets().isEmpty() && pageClasses.size() > 1) {
+                continue; // logs nothing: no hit to add, and not a reason to refuse the others
+            }
+            if (statements == null) {
+                statements = one;
+            } else if (!statements.offsets().equals(one.offsets()) || !statements.texts().equals(one.texts())) {
+                throw new IllegalStateException("the page classes of " + path + " do not list the same statements ("
+                        + statements.offsets().size() + " and " + one.offsets().size() + "): they were not compiled from one source");
+            }
+            logging.add(pageClass);
+        }
+        if (statements == null) {
+            statements = ExecutableLines.statements(pageClasses.get(0));
+            logging.add(pageClasses.get(0));
+        }
         Set<Integer> executable = statements.offsets();
         // A literal text starts where the tag before it ends: its first character is usually a newline, on the line of that tag.
         // Only whitespace: not code, left out. Otherwise (a line of HTML) it is reported where its first visible character is.
@@ -278,7 +309,7 @@ public final class Coverage {
                 visibleAt.put(offset, offset + visible);
             }
         });
-        Map<Integer, Long> recorded = recordedHits(pageClass, path, executable);
+        Map<Integer, Long> recorded = recordedHits(logging, path, executable);
         TreeMap<Integer, Long> offsets = new TreeMap<>();
         for (int offset : executable) {
             if (!blank.contains(offset)) {
@@ -302,11 +333,13 @@ public final class Coverage {
      * of the file that holds the statement, also for a closure run on behalf of another file); the path-keyed map holds the
      * statements whose page class could not be found.
      */
-    private static Map<Integer, Long> recordedHits(Class<?> pageClass, String path, Set<Integer> executable) {
+    private static Map<Integer, Long> recordedHits(java.util.List<Class<?>> pageClasses, String path, Set<Integer> executable) {
         Map<Integer, Long> out = new TreeMap<>();
-        Map<Integer, LongAdder> byPage = Recorder.hitsOf(pageClass);
-        if (byPage != null) {
-            byPage.forEach((offset, hits) -> out.merge(offset, hits.sum(), Long::sum));
+        for (Class<?> pageClass : pageClasses) {
+            Map<Integer, LongAdder> byPage = Recorder.hitsOf(pageClass);
+            if (byPage != null) {
+                byPage.forEach((offset, hits) -> out.merge(offset, hits.sum(), Long::sum));
+            }
         }
         Map<Integer, LongAdder> byPath = Recorder.hitsOf(Recorder.canonical(path));
         if (byPath != null) {
