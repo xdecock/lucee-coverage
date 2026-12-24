@@ -957,7 +957,7 @@ public final class Requests {
     }
 
     /** The first of a part and the ones it replaced that has not ended (one can be ended from under a later one: the cap on open requests), or null. */
-    private static Part unended(Part p) {
+    static Part unended(Part p) {
         while (p != null && p.isEnded()) {
             p = p.prev;
         }

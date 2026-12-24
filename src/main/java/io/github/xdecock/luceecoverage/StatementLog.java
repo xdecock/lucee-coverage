@@ -153,6 +153,11 @@ public abstract class StatementLog implements Requests.Holder {
             attachTried = Requests.autoGeneration();
             request = Requests.attach(this);
         }
+        if (request != null && request.isEnded()) {
+            // ended under this log (from another thread): what it counts now is never folded
+            request = Requests.unended(request.prev);
+            part = request;
+        }
         if (request != null && request.abandoned()) {
             request = null; // this thread started a new capture since: the statement is the new capture's, as its jumps are
         }
