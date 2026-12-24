@@ -191,8 +191,9 @@ public final class Transformer implements ClassFileTransformer {
 
     /**
      * Writes, before each conditional jump of a page class, a call to {@link Probes} with a copy of the jump's operands.
-     * Nothing else changes, so the stack map frames stay valid. A page that gets too big for the JVM's 64 KB method
-     * limit with the calls in it is left as Lucee compiled it.
+     * In the method of a {@code ?:} that catches what its left side throws (see {@link ElvisHandlers}), the right arm is counted where
+     * the right side starts instead of on the null test. Nothing else changes, so the stack map frames stay valid.
+     * A page that gets too big for the JVM's 64 KB method limit with the calls in it is left as Lucee compiled it.
      */
     /**
      * The methods (name and descriptor) with a conditional jump on one of the lines: a function whose lines have no
@@ -240,6 +241,7 @@ public final class Transformer implements ClassFileTransformer {
                 return null; // nothing in this page that can hold a branch of an expression
             }
             Probes.begin(loader, dotted);
+            java.util.Set<String> elvis = ElvisHandlers.find(reader);
             int[] jumps = {0};
             reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
                 @Override
@@ -248,8 +250,39 @@ public final class Transformer implements ClassFileTransformer {
                     if ((access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0 || wanted != null && !wanted.contains(method + desc)) {
                         return mv;
                     }
+                    boolean elvisMethod = elvis.contains(method + desc);
                     return new MethodVisitor(Opcodes.ASM9, mv) {
                         private int line = -1;
+                        // in a method of a ?: (see ElvisHandlers): the handlers, then where the right side starts and the id of its test
+                        private final java.util.Set<org.objectweb.asm.Label> handlers = new java.util.HashSet<>();
+                        private org.objectweb.asm.Label right;
+                        private int rightId;
+                        private boolean atRight;
+
+                        @Override
+                        public void visitTryCatchBlock(org.objectweb.asm.Label start, org.objectweb.asm.Label end, org.objectweb.asm.Label handler, String type) {
+                            if (elvisMethod && ElvisHandlers.CAUGHT.equals(type)) {
+                                handlers.add(handler);
+                            }
+                            super.visitTryCatchBlock(start, end, handler, type);
+                        }
+
+                        @Override
+                        public void visitLabel(org.objectweb.asm.Label label) {
+                            atRight |= label == right;
+                            super.visitLabel(label);
+                        }
+
+                        // after the label and its frame: the first instruction of the handler is a POP
+                        @Override
+                        public void visitInsn(int opcode) {
+                            if (atRight && opcode == Opcodes.POP) {
+                                super.visitLdcInsn(rightId);
+                                super.visitMethodInsn(Opcodes.INVOKESTATIC, PROBES, "elvisRight", "(I)V", false);
+                                atRight = false;
+                            }
+                            super.visitInsn(opcode);
+                        }
 
                         @Override
                         public void visitLineNumber(int l, org.objectweb.asm.Label start) {
@@ -263,7 +296,14 @@ public final class Transformer implements ClassFileTransformer {
                                 : op >= Opcodes.IF_ICMPEQ && op <= Opcodes.IF_ICMPLE ? "i2"
                                 : op == Opcodes.IFNULL || op == Opcodes.IFNONNULL ? "r1"
                                 : op == Opcodes.IF_ACMPEQ || op == Opcodes.IF_ACMPNE ? "r2" : null;
-                            if (kind != null) {
+                            if (op == Opcodes.IFNULL && handlers.contains(label)) {
+                                rightId = Probes.add(loader, dotted, method, line, op);
+                                right = label;
+                                jumps[0]++;
+                                super.visitInsn(Opcodes.DUP);
+                                super.visitLdcInsn(rightId);
+                                super.visitMethodInsn(Opcodes.INVOKESTATIC, PROBES, "elvisLeft", "(Ljava/lang/Object;I)V", false);
+                            } else if (kind != null) {
                                 int id = Probes.add(loader, dotted, method, line, op);
                                 jumps[0]++;
                                 boolean two = kind.equals("i2") || kind.equals("r2");

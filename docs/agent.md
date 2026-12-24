@@ -107,8 +107,12 @@ What it costs and what it does not do:
 - **Memory.** Every jump costs about 100 bytes (not counted in the recorder's budget). They are released when a page is compiled again, and with the class loader that defined them.
 - **64 KB methods.** A page that grows past the JVM limit with the calls in it is left as Lucee compiled it (its expressions are not measured; the statements still are). The lines with an expression decision are then listed in `expressionUnmeasured` with the reason `not-probed`.
 - **`?:`.** The left side may hold branches of its own (`(a ? b : c) ?: d`, `f(a && b) ?: d`, an other `?:`). Lucee drops the `?:` and its right side
-  when the left side is a boolean (`(a && b) ?: c`, a comparison, `!a`): only the operands are branches then. A left side that is not a variable (a call, say)
-  and that **throws** gives the right side without the jump being passed: that evaluation is in neither arm, so the right arm counts the null results only.
+  when the left side is a boolean (`(a && b) ?: c`, a comparison, `!a`): only the operands are branches then.
+- **`?:` and a left side that throws.** Lucee 6.0 and later compiles a left side that is not a variable (a call, say) in a method of its own that catches
+  `java.lang.Exception` and takes the right side, without the null test being passed. The agent counts the right arm where the right side of that method starts,
+  so it has the null results and the exceptions alike. That method is recognised by its name, signature and handler (`agent/ElvisHandlers.java`): a `try` of
+  the page is never counted as an arm. Lucee 5.3 and 5.4 compile no handler and throw the exception to the page: neither arm is counted there, and none was
+  taken. An `Error` is not caught on any engine.
 - **Not measured:** `?.` (a runtime lookup, there is no jump), the
   header of a `for`. An expression in a string attribute (`<cfloop condition="a and b">`; cfscript has no such loop, `while` is compiled) is evaluated by
   Lucee's interpreter, so the page has no jump for its `and`, `or`, `&&`, `||` or `?`: the line is reported as not measured, an `expressionUnmeasured` entry with

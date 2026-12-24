@@ -48,6 +48,23 @@ statements not measured: 0
 ternary line 2 reached=3 then=2 else=1
 elvis line 2 reached=3 left=3 right=0
 statements not measured: 0
+== src/ElvisThrow.cfc
+elvis line 5 reached=7 left=1 right=6
+elvis line 6 reached=7 left=1 right=6
+elvis line 6 reached=6 left=2 right=4
+elvis line 7 reached=7 left=1 right=6
+elvis line 7 reached=7 left=3 right=4
+elvis line 19 reached=7 left=1 right=6
+elvis line 32 reached=7 left=5 right=2
+elvis line 35 reached=7 left=1 right=6
+statements not measured: 2
+  line 11: 1 jumps expected, 2 found
+  line 40: 1 jumps expected, 2 found
+== src/ElvisThrowStatic.cfc
+== src/ElvisThrowStaticUse.cfc
+elvis line 2 reached=7 left=1 right=6
+elvis line 5 reached=2 left=0 right=2
+statements not measured: 0
 == src/Fin.cfc
 ternary line 20 reached=4 then=2 else=2
 ternary line 30 reached=4 then=2 else=2

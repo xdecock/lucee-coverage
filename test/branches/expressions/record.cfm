@@ -50,6 +50,14 @@ try {
     }
 } catch (any ignored) { }
 try { eu = new fixture.ElvisStaticUse(); eu.u1(true); eu.u1(true); eu.u1(false); } catch (any ignored) { }
+// 4 calls that throw, 2 that give null, 1 that gives a value; the second argument (for the second ?:) is null for those that throw
+th = new fixture.ElvisThrow();
+modes = [["throw", "value"], ["throw", "null"], ["throw", "throw"], ["throw", "null"], ["null", "throw"], ["null", "value"], ["value", "value"]];
+for (fn in ["t01", "t02", "t03", "t04", "t05", "t06", "t07", "t08"]) {
+    for (args in modes) { try { invoke(th, fn, {m: args[1], n: args[2]}); } catch (any ignored) { } }
+}
+try { tu = new fixture.ElvisThrowStaticUse(); for (args in modes) { try { tu.u1(args[1]); } catch (any ignored) { } } } catch (any ignored) { }
+try { tu = new fixture.ElvisThrowStaticUse(); tu.u2(true); tu.u2(false); } catch (any ignored) { }
 new fixture.Str().s1();
 savecontent variable="ignored" {
     url.a = 1; url.b = 0; include "/fixture/hard.cfm";

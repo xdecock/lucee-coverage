@@ -306,4 +306,20 @@ public final class Probes {
     public static void r2(Object a, Object b, int id, int op) {
         count(id, op == 165 ? a == b : a != b); // IF_ACMPEQ / IF_ACMPNE
     }
+
+    // A ?: whose left side Lucee compiles in a method of its own (see Transformer.elvisMethods) reaches its right side by the null
+    // test and by the catch of what the left side throws, which passes no test: the right arm is counted where both arrive, and the
+    // test counts only the left one.
+
+    /** Before the null test of such a ?:, with a copy of the value of the left side. */
+    public static void elvisLeft(Object value, int id) {
+        if (value != null) {
+            count(id, false);
+        }
+    }
+
+    /** Where the right side of such a ?: starts. */
+    public static void elvisRight(int id) {
+        count(id, true);
+    }
 }
