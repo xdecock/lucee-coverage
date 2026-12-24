@@ -15,6 +15,9 @@ component {
      * @exclude    folders under root to leave out, with a trailing slash (vendored code, for one)
      * @level      "line" (the default) reports line coverage; "full" adds branch coverage (the decisions whose arms ran), which
      *             parses every source at report time and needs Lucee 7.0.0.296 or later. Recording is the same at both levels.
+     * @analysis   who analyses the sources for the branches: "auto" (the default) uses the Java analysis (BranchAnalysis, in the bundle and the
+     *             agent) when the engine can parse a source from Java, and the CFML components (Decisions, Expressions, ...) otherwise;
+     *             "cfml" always the components (the reference); "java" the Java analysis, or an error. Same answers either way: see docs/java-analysis.md.
      */
     function init(
         required string root,
@@ -22,8 +25,12 @@ component {
         string source = "src",
         array include = [],
         array exclude = [],
-        string level = "line"
+        string level = "line",
+        string analysis = "auto"
     ) {
+        if (!listFindNoCase("auto,java,cfml", arguments.analysis)) {
+            throw(type = "lucee.coverage.analysis", message = 'analysis must be "auto", "java" or "cfml", not "' & arguments.analysis & '"');
+        }
         if (!listFindNoCase("line,full", arguments.level)) {
             throw(type = "lucee.coverage.level", message = 'level must be "line" or "full", not "' & arguments.level & '"');
         }
@@ -44,6 +51,21 @@ component {
             variables.java = "";
         }
         variables.scriptShift = scriptOffsetShift();
+        variables.hint = getPageContext().getClass(); // a class of the engine: where the Java analysis finds the parser
+        variables.javaAnalysis = "";
+        if (lcase(arguments.analysis) != "cfml") {
+            try {
+                var candidate = createObject("java", "io.github.xdecock.luceecoverage.BranchAnalysis");
+                if (candidate.available(variables.hint)) {
+                    variables.javaAnalysis = candidate;
+                }
+            } catch (any e) {
+                // an old bundle or agent, or an engine that cannot parse: the CFML analysis
+            }
+            if (lcase(arguments.analysis) == "java" && !isObject(variables.javaAnalysis)) {
+                throw(type = "lucee.coverage.analysis", message = "The Java analysis is not available: it needs the bundle or the agent of this version and Lucee 7.0.0.296 or later");
+            }
+        }
         variables.analysed = {};
         variables.analysedCapture = -1;
         return this;
@@ -104,6 +126,19 @@ component {
         var inside = new Expressions(); // its own: the state of a parse lives in the instance, and this runs in a thread
         var wantsExpressions = recorder().countsJumps();
         for (var file in measure().files) {
+            if (isObject(variables.javaAnalysis)) {
+                // The Java analysis keeps what the source says (not the parse): see BranchAnalysis.prepare()
+                try {
+                    var javaStamp = sourceStamp(file.path);
+                    var prepared = variables.javaAnalysis.prepare(variables.hint, file.path, file.offsets, wantsExpressions);
+                    if (isNull(prepared.error())) {
+                        arguments.into[file.path] = {"statements": structKeyList(file.offsets), "stamp": javaStamp, "java": prepared};
+                    }
+                } catch (any e) {
+                    // analyzeBranches() runs into the same error and reports it
+                }
+                continue;
+            }
             try {
                 // The stamp is read before the parse: a file edited during it is parsed again later rather than trusted.
                 var stamp = sourceStamp(file.path);
@@ -175,7 +210,8 @@ component {
             unmeasured["reason"] = unmeasured.reason ?: "not-probed";
         }
         if (structKeyExists(arguments.file, "expressionError")) {
-            listed.append({"line": 1, "expected": 0, "actual": 0, "reason": "not-probed"});
+            // before what is listed already (the string expressions, with the Java analysis)
+            listed.prepend({"line": 1, "expected": 0, "actual": 0, "reason": "not-probed"});
             arguments.file.expressionUnmeasured = listed;
         }
     }
@@ -219,6 +255,47 @@ component {
             }
             var found = structKeyExists(variables, "prepared") ? variables.prepared[file.path] ?: "" : "";
             var current = isStruct(found) && found.stamp == sourceStamp(file.path);
+            // A class the agent could not probe is analysed with no jump at all: the statements with a decision inside an expression are then
+            // the ones that do not match, which is the list of what is missing.
+            var notProbed = file.expressionsNotProbed ?: false;
+            var withJumps = notProbed || structKeyExists(file, "jumps");
+            var jumpList = withJumps && !notProbed ? file.jumps : [];
+            if (isObject(variables.javaAnalysis)) {
+                var one = {};
+                try {
+                    if (current && structKeyExists(found, "java") && found.statements == structKeyList(file.offsets)) {
+                        one = nativeValue(variables.javaAnalysis.analyse(variables.hint, file.path, file.offsets, jumpList, withJumps, jumpsCounted, found.java));
+                    } else {
+                        one = nativeValue(variables.javaAnalysis.analyse(variables.hint, file.path, file.offsets, jumpList, withJumps, jumpsCounted));
+                    }
+                } catch (any e) {
+                    unanalysed.append({"file": file.file, "reason": left(e.message, 160)});
+                    continue;
+                }
+                if (structKeyExists(one, "error")) {
+                    unanalysed.append({"file": file.file, "reason": one.error});
+                    continue;
+                }
+                for (var key in ["expressionUnmeasured", "expressionLinesNotMeasured", "expressionError"]) {
+                    if (structKeyExists(one, key)) {
+                        file[key] = one[key];
+                    }
+                }
+                if (notProbed) {
+                    markNotProbed(file);
+                }
+                file.branches = one.branches;
+                file.branchCovered = one.branchCovered;
+                file.branchTotal = one.branchTotal;
+                for (var candidate in one.lineCandidates) {
+                    if (!structKeyExists(file.lines, candidate.line)) {
+                        file.lines[toString(candidate.line)] = candidate.hits;
+                        file.executable++;
+                        if (candidate.hits > 0) file.covered++;
+                    }
+                }
+                continue;
+            }
             try {
                 var parsed = current && found.statements == structKeyList(file.offsets) ? found.decisions : finder.find(file.path, file.offsets);
                 var decisions = counter.count(parsed, file.offsets);
@@ -226,21 +303,18 @@ component {
                 unanalysed.append({"file": file.file, "reason": left(e.message, 160)});
                 continue;
             }
-            // A class the agent could not probe is analysed with no jump at all: the statements with a decision inside an expression are then
-            // the ones that do not match, which is the list of what is missing.
-            var notProbed = file.expressionsNotProbed ?: false;
-            if (notProbed || structKeyExists(file, "jumps")) {
+            if (withJumps) {
                 // Its own try: a source the expression analysis does not understand keeps the branches of its statements.
                 try {
                     var expected = current && structKeyExists(found, "expressions") ? found.expressions : expressions.find(file.path);
-                    var inside = expressions.count(expected, notProbed ? [] : file.jumps);
+                    var inside = expressions.count(expected, jumpList);
                     decisions.append(inside.decisions, true);
                     file.expressionLinesNotMeasured = arrayLen(inside.unmeasured);
                     file.expressionUnmeasured = inside.unmeasured;
                 } catch (any e) {
                     // every line that has a jump is a line whose expression branches are not measured
                     var jumpLines = {};
-                    for (var jump in notProbed ? [] : file.jumps) {
+                    for (var jump in jumpList) {
                         jumpLines[toString(jump["line"])] = true;
                     }
                     file.expressionLinesNotMeasured = structCount(jumpLines);
@@ -298,8 +372,8 @@ component {
      *         spans (the decisions carry the parts of the source they tell about),
      *         exactCounts (false: the counts of expression arms may be low when threads share a jump; hits > 0 is exact),
      *         and, informational and additive (apiVersion stays 1): lucee (the engine's version string), astFromPath (the engine has the
-     *         astFromPath function, which is what "branches" tests) and analysis ("cfml": the implementation this instance
-     *         uses),
+     *         astFromPath function, which is what "branches" tests) and analysis ("java" or "cfml": the implementation this instance
+     *         uses, "auto" resolved when it was created),
      *         version (the build version of lucee-coverage, "unknown" with a recorder that predates it) and expressionsReason ("" when
      *         expressions is true; else "agent-not-started-with-expressions", "bundle-mode" or "no-agent": why it is false)
      */
@@ -313,7 +387,7 @@ component {
             "exactCounts": false,
             "lucee": server.lucee.version,
             "astFromPath": structKeyExists(getFunctionList(), "astFromPath"),
-            "analysis": "cfml",
+            "analysis": isObject(variables.javaAnalysis) ? "java" : "cfml",
             "version": recorderText("version", "unknown"),
             "expressionsReason": !isObject(variables.java) ? "no-agent" : recorderText("expressionsReason", "")
         };
@@ -396,6 +470,9 @@ component {
     private boolean function hasLoggedStatements(required string path) {
         if (!structKeyExists(getFunctionList(), "astFromPath")) {
             return true;
+        }
+        if (isObject(variables.javaAnalysis)) {
+            return variables.javaAnalysis.hasLoggedStatements(variables.hint, arguments.path);
         }
         try {
             var ast = astFromPath(arguments.path);
@@ -504,6 +581,25 @@ component {
             return a.line - b.line;
         });
         return result;
+    }
+
+    /** What the Java analysis answers (maps, lists, numbers) as CFML structs and arrays, so that the callers see what the CFML analysis gives. */
+    private any function nativeValue(required any value) {
+        if (isArray(arguments.value)) {
+            var list = [];
+            for (var item in arguments.value) {
+                list.append(nativeValue(item));
+            }
+            return list;
+        }
+        if (isStruct(arguments.value)) {
+            var copy = {};
+            for (var key in arguments.value) {
+                copy[key] = nativeValue(arguments.value[key]);
+            }
+            return copy;
+        }
+        return arguments.value;
     }
 
     /**

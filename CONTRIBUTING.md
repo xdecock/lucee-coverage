@@ -40,7 +40,8 @@ only the first scenario (for engines that cannot compile TestBox with the log on
 The recorder under load (closures, a file compiled again, a budget of recorded statements) has its own check: `test/recorder/run.sh [image]` (docker, `jq` and the jar from `gradle dist`, Lucee 5.3 or later; `test/lib/config.sh`, which the suites that run the bundle share, prepares the log the way the image reads it: the repo config merged over the image's own `.CFConfig.json` on Lucee 6 and later, so the extensions that define cfdocument, cfmail and cfzip stay, and an `<execution-log>` element inserted in a copy of `lucee-server.xml` on Lucee 5, which ignores `.CFConfig.json`).
 
 The decision finder and branch figures have their own check: `test/branches/run.sh` (docker and the jar from `gradle dist`; `UPDATE=1` rewrites the expected files,
-read the diff) on Lucee 7.1, and `test/branches/engines.sh` (docker and `jq`) records the fixtures on every engine and joins them with a 7.1 parse.
+read the diff) on Lucee 7.1 (and 7.0 and 8.0: `test/branches/run.sh lucee/lucee:7.0`, `lucee/lucee:8.0`; `test/branches/expressions.sh` runs the fixtures of the expressions on 5.3 to 8.0 with a listing for each kind of engine, see its header), and `test/branches/engines.sh` (docker and `jq`) records the fixtures on every engine and joins them with a 7.1 parse.
+`test/branches/equivalence/run.sh [image] [testbox-dir]` checks that the Java analysis gives the answers of the CFML one (see its header).
 `test/branches/chain.sh [image]` checks the limit on a condition chain (`expression-too-long`: chains at the limit, one over and far over are generated, their neighbours stay measured, Java and CFML give the same), `MODE=expressions` (default), `agent` or `bundle`.
 
 When you change the fixtures, a line number in a check is a line of a fixture file.

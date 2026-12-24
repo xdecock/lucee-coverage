@@ -18,14 +18,14 @@ methods as Lucee loads its classes (`premain`, no retransformation):
 
 | Class | Method | Becomes |
 |---|---|---|
-| every concrete class of `lucee.runtime.config` that declares it (`ConfigImpl`, `ConfigWebImpl`, `SingleContextConfigWeb`) | `getExecutionLogEnabled()` | `return true` |
+| every concrete class of `lucee.runtime.config` that declares it (up to Lucee 7.x `ConfigImpl`, `ConfigWebImpl`, `SingleContextConfigWeb`; on Lucee 8 `ConfigImpl` no longer exists and they are `ConfigWebImpl` and `ConfigServerImpl`) | `getExecutionLogEnabled()` | `return true` |
 | the same | `getExecutionLogFactory()` | a factory built by the agent |
 | `lucee.runtime.engine.ExecutionLogFactory` | `getInstance(PageContext)` | the agent's recorder |
 | `lucee.transformer.cfml.tag.CFMLTransformer`, in the methods that take a `PageSource` | the call of `getExecutionLogEnabled()` | that answer combined with the include/exclude filter (see [below](#only-instrument-your-own-code)) |
 
 The recorder is a `java.lang.reflect.Proxy` of Lucee's own `ExecutionLog` interface, created from the class loader that
 loaded Lucee, so the agent has no compile-time dependency on Lucee and no generated class to define. The recorded state
-and `Coverage` (the class CFML calls) are the same code as the bundle's (`Recorder`, `Coverage`, `ExecutableLines`).
+and `Coverage` (the class CFML calls) are the same code as the bundle's (`Recorder`, `Coverage`, `ExecutableLines`), and so is `BranchAnalysis`, the Java branch analysis ([java-analysis.md](java-analysis.md)): it finds Lucee's parser (`AstUtil`) by reflection in the class loader of the page, since the agent links no Lucee type.
 
 Details that cost a debugging session each:
 
@@ -155,7 +155,7 @@ The results of the last local run are in the CI matrix of this repository.
 - **It rewrites Lucee's own classes.** A Lucee version that renames or restructures those methods makes the agent
   do nothing (the transformer matches by name and descriptor) rather than fail, and a change to the transformer's methods turns
   the include/exclude filter off without a message; the integration matrix is what tells
-  you. Only Lucee 5.3 to 7.1 are tested.
+  you. Lucee 5.3 to 7.1 are tested by the integration matrix, and 8.0 (8.0.0.310) by the branch suites.
 - **It overrides a configured execution log**, including the debugging one, for the whole JVM.
 - **JVM flag, not a server setting.** Whoever starts the JVM must pass it (a Docker `JAVA_TOOL_OPTIONS`, CommandBox's
   `jvmArgs`, Tomcat's `CATALINA_OPTS`). The agent prints nothing when it works; a missing or non-loading jar fails the
