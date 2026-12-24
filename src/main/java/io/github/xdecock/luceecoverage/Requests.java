@@ -1040,6 +1040,7 @@ public final class Requests {
                 }
                 p.forgotten += freed;
                 p.sitesStale = true;
+                p.epoch++; // and the logs theirs (written under the request's lock, as in end())
             } finally {
                 FOLD.writeLock().unlock();
             }

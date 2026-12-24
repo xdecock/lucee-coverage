@@ -116,7 +116,9 @@ class RequestTasksTest {
         Object template = new Object();
         running.cache(template, "1", 7, running.cell(PATH, 7));
         outlivingTask("done");
+        int epoch = running.epoch();
         Recorder.state().forget(PATH, java.util.Collections.emptyList());
+        assertEquals(false, epoch == running.epoch(), "a log drops what it remembered for the part");
         assertEquals(null, running.site(template, "1", 7), "the remembered counter is gone too");
         Requests.released(task);
         assertEquals(true, Requests.view("r").byPath(PATH).isEmpty());
