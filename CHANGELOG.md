@@ -6,6 +6,8 @@
 
 ### Fixed
 - **A closure inside an expression over the 200-operator limit lost its `if`, `switch`, loop and `catch` decisions**, with nothing to say so: only the analysis of the expression itself leaves such an expression out now.
+- **A decision after a `try` on the same line took one of the jumps of the `try`**, and gave wrong figures: those are now matched where the
+  `try` stands in the code.
 - **Jumps recorded on Lucee 5 kept their order**: the `?:` whose left side is not a variable is compiled in place there, not in a method of its
   own as from 6.0 on, so an export of 5.3 is matched in the order of the code.
 - **The right arm of a `?:` was low when the left side threw.** Lucee 6.0 and later takes the right side of `f() ?: d` when `f()` throws, without the null test the agent counted

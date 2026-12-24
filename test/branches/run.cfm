@@ -42,6 +42,15 @@ if ((url.mode ?: "") == "unit") {
         arms.sort("text");
         writeOutput("?: in an if test, jumps of " & recorded.name & ": " & arrayToList(arms, ", ") & chr(10));
     }
+    // Everything on one line: the three jumps Lucee adds for the try come before the one of the ?: written after it.
+    fileWrite(source, "component {" & chr(10) & "function f(a) { var x = 0; try { x = g(a); } catch (any e) { x = 1; } var y = x ?: 2; return y; }" & chr(10) & "}");
+    recorded = [];
+    for (jump in [[153, 0, 4], [198, 0, 0], [198, 4, 3], [198, 5, 2]]) {
+        recorded.append({"method": "udfCall", "line": 2, "opcode": jump[1], "fall": jump[2], "taken": jump[3]});
+    }
+    for (d in finder.count(finder.find(source), recorded).decisions) {
+        if (d.kind == "elvis") { writeOutput("?: after a try on one line: left " & d.arms[1].hits & ", right " & d.arms[2].hits & chr(10)); }
+    }
     fileDelete(source);
     // every file unanalysed: no branch to count, so the same "0" in cobertura.xml and in summary.txt
     out = getTempDirectory() & "branches-" & createUUID();

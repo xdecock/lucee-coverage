@@ -59,7 +59,32 @@ component {
         // Lucee 5 compiles them where they stand: count() takes the order of the code, unless the jumps are from such a method.
         var byStatement = {};
         var inline = {};
-        for (var event in events) {
+        // The jumps Lucee adds around a try are at lines: the statement that has the line gets them (the same rule that gives it
+        // the jumps of the page, so that both agree whatever the lines of a statement are), where the try is in the order of the
+        // code: after the events recorded before them, before those of what follows on the same line.
+        var owner = ownersOf(ranges);
+        var next = 1;
+        for (var index = 1; index <= arrayLen(events) + 1; index++) {
+            while (next <= arrayLen(variables.noise) && variables.noise[next].after < index) {
+                var noise = variables.noise[next++];
+                var line = toString(noise.line);
+                if (!structKeyExists(owner, line)) {
+                    continue;
+                }
+                if (!structKeyExists(byStatement, owner[line])) {
+                    byStatement[owner[line]] = [];
+                    inline[owner[line]] = [];
+                }
+                for (var n = 1; n <= noise.count; n++) {
+                    var around = {"role": "skip", "kind": "try", "label": "", "line": noise.line, "reportLine": noise.line, "statement": owner[line]};
+                    byStatement[owner[line]].append(around);
+                    inline[owner[line]].append(around);
+                }
+            }
+            if (index > arrayLen(events)) {
+                break;
+            }
+            var event = events[index];
             var key = finalKey[event.statement];
             if (!structKeyExists(byStatement, key)) {
                 byStatement[key] = [];
@@ -76,24 +101,6 @@ component {
                 hoisted[key][event.method].append(event);
             } else {
                 byStatement[key].append(event);
-            }
-        }
-        // The jumps Lucee adds around a try are at lines, in code order: the statement that has the line gets them after its own
-        // (the same rule that gives it the jumps of the page, so that both agree whatever the lines of a statement are).
-        var owner = ownersOf(ranges);
-        for (var noise in variables.noise) {
-            var line = toString(noise.line);
-            if (!structKeyExists(owner, line)) {
-                continue;
-            }
-            if (!structKeyExists(byStatement, owner[line])) {
-                byStatement[owner[line]] = [];
-                inline[owner[line]] = [];
-            }
-            for (var n = 1; n <= noise.count; n++) {
-                var around = {"role": "skip", "kind": "try", "label": "", "line": noise.line, "reportLine": noise.line, "statement": owner[line]};
-                byStatement[owner[line]].append(around);
-                inline[owner[line]].append(around);
             }
         }
         for (var key in hoisted) {
@@ -661,17 +668,17 @@ component {
         try {
             walk(arguments.node.body, arguments.events, arguments.skip);
             if (isStruct(lastOfBody)) {
-                addNoise(endLineOf(lastOfBody), 1);
+                addNoise(endLineOf(lastOfBody), 1, arguments.events);
             }
             for (var index = 1; index <= arrayLen(handlers); index++) {
                 var handler = handlers[index];
                 if (isTyped(handler)) {
-                    addNoise(catchLine(handler), 1);
+                    addNoise(catchLine(handler), 1, arguments.events);
                 }
                 walk(handler.body, arguments.events, arguments.skip);
             }
             if (isStruct(lastHandler)) {
-                addNoise(endLineOf(lastHandler), reachable ? 2 : 1);
+                addNoise(endLineOf(lastHandler), reachable ? 2 : 1, arguments.events);
             }
         } finally {
             variables.tryDepth = variables.tryDepth - 1; // not "--": Lucee 5.3 fails on a decrement of a variables key in a finally ("variable [variables] doesn't exist")
@@ -679,9 +686,9 @@ component {
     }
 
     // jumps that Lucee adds, at a line of the source
-    private void function addNoise(required numeric line, required numeric count) {
+    private void function addNoise(required numeric line, required numeric count, required array events) {
         if (arguments.line > 0 && arguments.count > 0) {
-            variables.noise.append({"line": arguments.line, "count": arguments.count});
+            variables.noise.append({"line": arguments.line, "count": arguments.count, "after": arrayLen(arguments.events)});
         }
     }
 
