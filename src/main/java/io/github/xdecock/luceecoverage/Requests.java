@@ -291,6 +291,8 @@ public final class Requests {
         private volatile boolean ended;
         /** Set when counters were dropped under this part (see {@link #forget}): the writer then forgets the ones it remembered. */
         private volatile boolean sitesStale;
+        /** Bumped when the part ends (possibly from another thread): the counters a log remembered for it are not to be used any more. */
+        private volatile int epoch;
         private final boolean sink;
 
         /** The thread of this part started a new capture while bound to it: see {@link #reset}. Written and read by that thread only. */
@@ -317,6 +319,16 @@ public final class Requests {
                 this.position = position;
                 this.cell = cell;
             }
+        }
+
+        /** See {@code epoch}: read by the log of this part before it uses a counter it remembered. */
+        public int epoch() {
+            return epoch;
+        }
+
+        /** Whether the cell is the one that counts what has no room: a log never remembers it. */
+        boolean isOverflow(Cell cell) {
+            return cell == overflow;
         }
 
         /** Call before every event: binds the part to the thread that writes (the jump probes find their part through it). */
@@ -551,6 +563,7 @@ public final class Requests {
                 }
                 sites = new HashMap<>();
                 droppedSites = new HashMap<>();
+                epoch++; // before ended: the single writer of this field (end is under the request's lock)
                 ended = true;
             }
             unbind();

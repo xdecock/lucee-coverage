@@ -19,6 +19,11 @@ uploads that report as the `unit-test-coverage` artifact. The pages are generate
 under `src/test/java/lucee`. `LineRecorder` (it implements Lucee's real `ExecutionLog`) and `Agent` (`premain` needs a live JVM) are covered by the
 integration tests below instead.
 
+The agent's execution log is a class generated at run time (`GeneratedLog`), with a `java.lang.reflect.Proxy` as the fallback (see [docs/agent.md](docs/agent.md#how-a-statement-event-is-recorded)); both end in `StatementLog.hit`, which also holds the per-log cache, so a change to how a statement is recorded
+goes there and nowhere else (`LineRecorder`, the bundle's log, extends it). `HookLogTest` and `HookRequestsTest` run twice, over the generated class and over the Proxy (`HookLogProxyTest`, `HookRequestsProxyTest`). To compare the two, or to run an integration suite over the Proxy,
+start the agent with `-Dlucee.coverage.generatedLog=false` (or `LUCEE_COVERAGE_GENERATED_LOG=false`): that is the only reason for the property. `StatementLogTest` has one test for each reason the cache is dropped and the stress test (hits racing resets, forgets and requests); a new reason
+to drop it (a new way a counter can become stale) needs its test there.
+
 ## Test
 
 `test/integration.sh <unzipped release>` needs `box`, `jq` and `curl`, and downloads Lucee and TestBox. It is the same

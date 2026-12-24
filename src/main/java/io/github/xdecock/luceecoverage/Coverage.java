@@ -646,7 +646,13 @@ public final class Coverage {
     }
 
     private static int[] lineStarts(String source) {
-        int[] starts = new int[source.length() + 1];
+        int lines = 1;
+        for (int i = 0; i < source.length(); i++) {
+            if (source.charAt(i) == '\n') {
+                lines++;
+            }
+        }
+        int[] starts = new int[lines]; // one entry a line, not one a character
         int n = 0;
         starts[n++] = 0;
         for (int i = 0; i < source.length(); i++) {
@@ -654,6 +660,6 @@ public final class Coverage {
                 starts[n++] = i + 1;
             }
         }
-        return Arrays.copyOf(starts, n);
+        return starts;
     }
 }

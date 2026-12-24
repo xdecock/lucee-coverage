@@ -128,11 +128,21 @@ class HookLogTest {
         ((ExecutionLog) log).start(1, "a");
     }
 
+    /** Whether the log under test is the generated class (the default) or the Proxy ({@link HookLogProxyTest}). */
+    boolean expectGenerated() {
+        return true;
+    }
+
     @Test
-    void theLogIsAProxyOfLuceesInterface() {
+    void theLogIsAGeneratedClassOrTheProxyOfLuceesInterfaceAndAlwaysAHolder() {
         Object log = Hook.log(new PageContext(null), loader);
 
+        assertEquals(!expectGenerated(), java.lang.reflect.Proxy.isProxyClass(log.getClass()));
+        assertTrue(log instanceof ExecutionLog || java.lang.reflect.Proxy.isProxyClass(log.getClass()));
         assertTrue(log instanceof ExecutionLog);
+        PageContext pc = new PageContext(null);
+        pc.setExecutionLog((ExecutionLog) Hook.log(pc, loader));
+        assertNotNull(io.github.xdecock.luceecoverage.Requests.holderOf(pc), "Requests.holderOf finds the request of the log");
         assertEquals("lucee-coverage agent execution log", log.toString());
         assertEquals(log.hashCode(), System.identityHashCode(log));
         assertTrue(log.equals(log));
