@@ -18,16 +18,16 @@ name="${NAME_PREFIX:-pr-per-request}-$$"
 trap 'docker rm -f "${name}" > /dev/null 2>&1 || true; rm -f "${config}"' EXIT
 port=$(shuf -i 20000-29999 -n 1)
 if [ -n "${shared}" ]; then
-  expected=35
+  expected=37
 elif [ "${mode}" = bundle ]; then
   jar="${LIBS_DIR:-${repo}/build/libs}/lucee-coverage.jar"
   [ -f "${jar}" ] || { echo "ERROR: ${jar} not found: run gradle dist" >&2; exit 1; }
   bundle_args "${image}" "${jar}" "${config}"; extra=("${BUNDLE_ARGS[@]}")
-  expected=35
+  expected=37
 else
   agent="${LIBS_DIR:-${repo}/build/libs}/lucee-coverage-agent.jar"
   [ -f "${agent}" ] || { echo "ERROR: ${agent} not found: run gradle dist" >&2; exit 1; }
-  args=""; expected=35
+  args=""; expected=37
   [ "${mode}" = expressions ] && args="=expressions"
   extra=(-e "LUCEE_JAVA_OPTS=-Xmx512m -javaagent:/agent/lucee-coverage-agent.jar${args}" -v "$(dirname "${agent}"):/agent:ro")
 fi
