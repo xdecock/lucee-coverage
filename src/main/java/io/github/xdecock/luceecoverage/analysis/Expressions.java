@@ -85,6 +85,8 @@ public final class Expressions {
     private final Map<Integer, Range> ranges = new LinkedHashMap<>();
     private final List<int[]> noise = new ArrayList<>(); // {line, count, how many events were recorded before it}
     private final String sourcePath;
+    /** the tree is the one of the compiler of Lucee 5.3 to 7.0.0.295 ({@link LegacyTree}): what it ends a statement at is what its compiled code is numbered with */
+    private boolean compilerTree;
     private final ElseIf elseIf;
     private Spans spans;
     private String sourceText; // when given, the file is not read
@@ -106,6 +108,7 @@ public final class Expressions {
 
     private Expected run(Object ast) {
         ChainLimit.apply(ast);
+        compilerTree = Ast.isTrue(Ast.get(ast, "compilerTree"));
         List<Event> events = new ArrayList<>();
         walk(ast, events, false, false);
         // Statements are known by an id while walking; two with the same lines are one (a function and its statements on one line).
@@ -923,11 +926,16 @@ public final class Expressions {
     }
 
     // The last statement the code of a block ends with: into a block, and into the last branch of an if. null when it is not a plain statement.
-    private static Object deepestLast(Object node) {
+    private Object deepestLast(Object node) {
         String type = Ast.typeOf(node);
         if (type.equals("BlockStatement")) {
             List<Object> body = Ast.listOrEmpty(Ast.get(node, "body"));
             return body.isEmpty() ? null : deepestLast(body.get(body.size() - 1));
+        }
+        if (type.equals("IfStatement") && compilerTree) {
+            // the compiler of the engines before 7.0.0.296 numbers what follows an if with the line its statement ends at (the next token after
+            // its closing brace), not with the one of the last statement inside it
+            return endLineOf(node) > 0 ? node : null;
         }
         if (type.equals("IfStatement")) {
             if (Ast.has(node, "alternate")) {

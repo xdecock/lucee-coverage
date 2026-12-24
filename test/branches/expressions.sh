@@ -20,7 +20,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "${here}/../.." && pwd)
 agent="${repo}/build/libs/lucee-coverage-agent.jar"
 [ -f "${agent}" ] || { echo "ERROR: ${agent} not found: run gradle dist" >&2; exit 1; }
-images=("$@"); [ ${#images[@]} -gt 0 ] || images=(lucee/lucee:7.1 lucee/lucee:8.0)
+images=("$@"); [ ${#images[@]} -gt 0 ] || images=(lucee/lucee:5.3 lucee/lucee:5.4 lucee/lucee:6.0 lucee/lucee:6.1 lucee/lucee:6.2 lucee/lucee:7.0 lucee/lucee:7.1 lucee/lucee:8.0)
 names=(); trap 'for n in "${names[@]}"; do docker rm -f "$n" > /dev/null 2>&1; done' EXIT
 work=$(mktemp -d); trap 'for n in "${names[@]}"; do docker rm -f "$n" > /dev/null 2>&1; done; rm -rf "${work}"' EXIT
 failed=0; declare -A updated
@@ -70,20 +70,16 @@ for image in "${images[@]}"; do
     printf '%s\n' "${actual}" > "${expectedListing}"; printf '%s\n' "${api}" > "${expectedApi}"
     echo "expressions: ${expectedListing#${here}/} and ${expectedApi#${here}/} rewritten from ${image}"
   fi
-  first=0
   if [ "${api}" != "${apiAfter}" ]; then
     echo "FAIL: ${image}: the API answers differently after measure() and analyzeBranches()"; diff <(printf '%s\n' "${api}") <(printf '%s\n' "${apiAfter}") | head -20; failed=1
   fi
-  if [ "${UPDATE:-}" = 1 ] && [ "${image}" = "${images[0]}" ]; then printf '%s\n' "${api}" > "${expectedApi}"; fi
-  if ! diff <(printf '%s\n' "${api}") "${expectedApi}" > /tmp/expressions-api-diff.$$; then
-    echo "FAIL: ${image}: the API answers are not ${expectedApi#${here}/expressions/}"; head -40 /tmp/expressions-api-diff.$$; failed=1
+  if ! diff <(printf '%s\n' "${api}") "${expectedApi}" > "${work}/api.diff"; then
+    echo "FAIL: ${image}: the API answers are not ${expectedApi#${here}/expressions/}"; head -40 "${work}/api.diff"; failed=1
   fi
-  rm -f /tmp/expressions-api-diff.$$
-  if diff <(printf '%s\n' "${actual}") "${expectedListing}" > /tmp/expressions-diff.$$; then
-    echo "${image}: the branches inside expressions are the expected ones${suffix:+ (limit ternary-spans: ${expectedListing#${here}/expressions/})}"
+  if diff <(printf '%s\n' "${actual}") "${expectedListing}" > "${work}/run.diff"; then
+    echo "${image}: the branches inside expressions are the expected ones (${expectedListing#${here}/expressions/})"
   else
-    echo "FAIL: ${image}"; head -40 /tmp/expressions-diff.$$; failed=1
+    echo "FAIL: ${image}: not ${expectedListing#${here}/expressions/} (< actual, > expected)"; head -40 "${work}/run.diff"; failed=1
   fi
-  rm -f /tmp/expressions-diff.$$
 done
 exit "${failed}"

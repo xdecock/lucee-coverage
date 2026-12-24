@@ -123,7 +123,15 @@ What it costs and what it does not do:
   ternary, `&&`, `||` or `?:` in a try body or a catch is measured (`test/branches/expressions/src/Try.cfc`, `Rest.cfc`). A
   `finally` is not: its body is compiled once per way out of the `try` (and more with a `return`, so the counts of the copies do not
   add up to the executions), so a decision inside a `finally` has several jumps and is left out (`Fin.cfc` pins this). The tag
-  `<cftry>` was not checked either: a statement that carries the jumps of a try does not match and is left out.
+  `<cftry>` was not checked either: a statement that carries the jumps of a try does not match and is left out. On Lucee 5.3 to 7.0.0.295
+  (the sources parsed by the engine's compiler) the jumps of a try are the same, except where they are: the compiler ends an `if` at the
+  next token after its closing brace, so when the last statement of a body or of the last `catch` is an `if`, the jump after the body is
+  on that line (the `catch` line, or the closing brace of the try), not on the last statement inside the `if` as on 7.1
+  (`Expressions` knows it from the `compilerTree` mark of the tree; `Rest.cfc` and `Try.cfc` pin it). A body that ends with a loop, a `switch` or a
+  `try` is not matched there either (as on 7.1). The one shape that 7.1 measures and these engines do not is a `return` in the `try` of a
+  `try` / `finally`: the engine adds a jump of the `finally` there, so a decision in that `return` has one jump more than the model expects and is
+  left out (`jump-count-mismatch`; `Fin.cfc` line 30: the figure of every other decision is unchanged). No `limits` word: it is one shape, found out by
+  its jump count, not systematic.
 - **Tag loops.** `<cfloop array=...>`, `collection=` and `list=` add jumps before and after their body, which are known
   (`loops.cfm`). The numeric loop (`from=` / `to=`), `condition=` and `query=` add more, and are not modelled: a decision on the
   line of such a tag is left out.
@@ -134,8 +142,15 @@ What it costs and what it does not do:
 - **`null`.** A `null` literal is a jump with full null support and a variable without: a statement matches in either case.
 - **Engines.** The agent counts the jumps on Lucee 5.3 to 8.0, and `test/branches/expressions-engines.sh` has a 7.1 analyse what each
   engine exported (`offsets.json` carries the `jumps` of a file when the agent counted them). On 7.1 and 8.0 the listing is exactly the expected
-  one. On 5.3 to 7.0 the compiled code has jumps the model does not know in some shapes (a `try` has one more, and 7.0's AST has no alternate for a ternary, see `limits`): 105 of the 128 decisions of the fixtures are measured, and the others are left out, never given another figure.
-  The analysis itself needs the parser of Lucee 7.0.0.296+. The agent itself cannot load its classes from a page on Lucee 7.0.0.395 to 7.0.2.97 (`recorder` is `blocked`): use 7.0.2.98+ or the bundle.
+  one. **On Lucee 5.3 to 7.0.0.295 (no `astFromPath`) the analysis runs in the engine** from the tree of its own compiler (`LegacyTree`, see
+  [java-analysis](java-analysis.md#engines-without-astfrompath)): the decisions of `and`, `or`, the ternary and `?:`, with their counts and spans, are those of 7.1
+  (fixtures: 346 of 347 on 6.2, 345 on 6.1, 343 on 5.3, 5.4 and 6.0, none with another figure; the others are listed as not measured or, for a function
+  the engine cannot run, `reached=0`), TestBox 2.4.8's `system/`: 1,322 of 1,354 on 6.1 and 6.2, 1,203 on 5.3, 5.4 and 6.0 (119 of the difference is
+  `TestBox.cfc`, which those engines cannot load with the log on; no other figure). `capabilities()` there has `expressions` and `spans` true when the agent runs with
+  `=expressions`. The AST of Lucee 7.0 (`astFromPath`) has the wrong alternate for a nested ternary: its figures are listed in `expected-ternary-spans.txt`.
+  The statements left out are the shapes the model does not know, the `finally` ones in particular.
+  Cost of the probes on these engines, roughly (a loop of 3 million iterations with five conditional jumps each, best of 8 runs, two rounds, in Docker; the figures move by a factor of two from one run to the next): the agent without `=expressions` 1.1 to 1.9 s on 5.3, 6.2 and 7.1, with `=expressions` 1.6 to 3.6 s, so about 1 to 2.5 times, the same on 5.3 and 6.2 as on 7.1: the probes cost the same on the old engines. On the real specs it is not measurable at this precision.
+  The analysis needs the parser of Lucee 7.0.0.296+ or the compiler of an engine before 7.0.0.296. The agent itself cannot load its classes from a page on Lucee 7.0.0.395 to 7.0.2.97 (`recorder` is `blocked`): use 7.0.2.98+ or the bundle.
 - **Bundle mode** does not count them: it needs the agent.
 
 ## What was verified

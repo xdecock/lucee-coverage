@@ -147,4 +147,53 @@ class ExpressionsTest {
         assertEquals(5L, reached(counted, "elvis"));
         assertEquals(2L, reached(counted, "ternary"));
     }
+
+    // 1: try {
+    // 2:     if (c) {
+    // 3:         x = a ? b : c;
+    // 4:     }
+    // 5: } catch (any e) {
+    // 6:     y = 1;
+    // 7: }
+    private static Map<String, Object> tryProgram(boolean compiler) {
+        Map<String, Object> ternary = at(node("ConditionalExpression", "test", Nodes.id("a", 3, 30, 1),
+            "consequent", Nodes.id("b", 3, 34, 1), "alternate", Nodes.id("c", 3, 38, 1)), 3, 30, 30, 3, 39, 39);
+        Map<String, Object> assign = at(node("AssignmentExpression", "operator", "ASSIGN", "left", Nodes.id("x", 3, 26, 1), "right", ternary), 3, 26, 26, 3, 39, 39);
+        Map<String, Object> inner = at(node("ExpressionStatement", "expression", assign), 3, 26, 26, 3, 40, 40);
+        // the compiler of Lucee 5.3 to 7.0.0.295 ends an if at the next token after its closing brace (line 5), astFromPath at the brace (line 4)
+        Map<String, Object> branch = at(node("IfStatement", "test", Nodes.id("c", 2, 14, 1), "consequent", Nodes.block(inner)), 2, 10, 10, compiler ? 5 : 4, 1, 50);
+        Map<String, Object> handler = node("CatchClause", "param", node("any", "name", at(node("Identifier", "name", "e"), 5, 19)),
+            "body", Nodes.block(at(node("ExpressionStatement", "expression", node("Identifier", "name", "y")), 6, 60, 60, 6, 66, 66)));
+        Map<String, Object> program = program(at(node("TryStatement", "body", Nodes.block(branch), "handlers", list(handler)), 1, 0, 0, 7, 1, 70));
+        if (compiler) {
+            program.put("compilerTree", true);
+        }
+        return program;
+    }
+
+    /** the lines of the jumps that Lucee adds around a try, in the order the analysis expects them */
+    private static List<Integer> tryJumpLines(Expressions.Expected expected) {
+        List<Integer> lines = new ArrayList<>();
+        for (List<Expressions.Event> events : expected.events.values()) {
+            for (Expressions.Event event : events) {
+                if ("try".equals(event.kind)) {
+                    lines.add(event.line);
+                }
+            }
+        }
+        java.util.Collections.sort(lines);
+        return lines;
+    }
+
+    @Test
+    void theJumpAfterATryBodyThatEndsWithAnIfIsOnTheLineOfTheLastStatementInsideIt() {
+        Expressions.Expected expected = Expressions.find(tryProgram(false), null, "try {\n if (c) {\n  x = a ? b : c;\n }\n} catch (any e) {\n y = 1;\n}\n");
+        assertEquals(list(3, 6, 6), tryJumpLines(expected), "after the body: the line of the statement inside the if; after the handler, two: the line of its last statement");
+    }
+
+    @Test
+    void theJumpAfterATryBodyThatEndsWithAnIfIsOnTheLineTheCompilerEndsTheIfAtOnTheEnginesBefore7() {
+        Expressions.Expected expected = Expressions.find(tryProgram(true), null, "try {\n if (c) {\n  x = a ? b : c;\n }\n} catch (any e) {\n y = 1;\n}\n");
+        assertEquals(list(5, 6, 6), tryJumpLines(expected), "after the body: the line the compiler ends the if at, the next token after its brace");
+    }
 }

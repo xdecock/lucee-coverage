@@ -127,7 +127,7 @@ class BranchAnalysisTest {
     @Test
     void anEngineThatCannotParseGivesAReasonNotAnException() {
         // neither astFromPath nor the compiler of the engines before it can be reached from String: the file is not analysed, and says why
-        assertFalse(BranchAnalysis.statementsOnly(String.class));
+        assertFalse(BranchAnalysis.compilerParse(String.class));
         BranchAnalysis.Prepared prepared = BranchAnalysis.prepare(String.class, "/no/such/File.cfc", new HashMap<String, Object>(), true);
         assertTrue(prepared.error() != null && !prepared.error().isEmpty());
         assertTrue(BranchAnalysis.hasLoggedStatements(String.class, "/no/such/File.cfc"), "nothing proves that the page is empty");

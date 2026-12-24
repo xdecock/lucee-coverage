@@ -195,7 +195,7 @@ What this gives, and what it does not:
 
 ## Branch coverage
 
-Supported Lucee: 7.1 and 8.0 (8.0.0.310 verified, same results as 7.1): statements and expressions. 7.0 is partial (see below). On **Lucee 5.3 to 7.0.0.295** (no `astFromPath`) the decisions of the **statements** are analysed too, with the engine's own compiler (5.3.12.1, 5.4.8.2, 6.0.4.10, 6.1.2.47, 6.2.9.4 with the agent, 7.0.0.294 and 5.3 in bundle mode, verified: the same decisions and counts as 7.1 on the fixtures, see [java-analysis.md](java-analysis.md#engines-without-astfrompath)); the branches inside expressions (`&&`, `||`, `?:`, ternary) need Lucee 7.0.0.296 or later: there `expressions` is false with `expressionsReason` `engine-without-ast`.
+Supported Lucee: 7.1 and 8.0 (8.0.0.310 verified, same results as 7.1): statements and expressions. 7.0 is partial (see below). On **Lucee 5.3 to 7.0.0.295** (no `astFromPath`) the sources are parsed with the engine's own compiler: the decisions of the **statements** (5.3.12.1, 5.4.8.2, 6.0.4.10, 6.1.2.47, 6.2.9.4 with the agent, 7.0.0.294 and 5.3 in bundle mode, verified: the same decisions and counts as 7.1 on the fixtures) and, with the agent started with `=expressions`, the branches inside expressions (`&&`, `||`, `?:`, ternary) with their spans, as on 7.1 (5.3 to 6.2 verified: 99 % of the decisions of the fixtures and 89 to 98 % of TestBox's, with the figures of 7.1, the others reported not measured; the agent cannot run on 7.0.0.294 to 7.0.2.97), see [java-analysis.md](java-analysis.md#engines-without-astfrompath). In bundle mode (no jump probes) there are no expressions on any engine.
 
 Coverage has two levels, chosen when you create `Coverage`: `level = "line"` (the default) and `level = "full"`, which adds the
 branch figures. Recording is the same at both, so the level only decides what `report()` does at the end:
@@ -217,7 +217,7 @@ passes `withBranches` itself.
 
 `report(outputDir, withOffsets = false, withBranches = true)` adds branch figures: for every decision (`if`/`else if`/`else`,
 `switch`, loops, `catch`, script and tag forms) how many of its arms ran. It parses the sources, so it needs **Lucee
-7.0.0.296 or later** (`astFromPath()`) or, for the statements only, the Java analysis of the bundle or the agent on Lucee 5.3 and later; where neither can parse it throws before the recording is stopped, so nothing is lost.
+7.0.0.296 or later** (`astFromPath()`) or the Java analysis of the bundle or the agent on Lucee 5.3 and later (the engine's compiler); where neither can parse it throws before the recording is stopped, so nothing is lost.
 `offsets.json` is the data to analyse elsewhere (`Coverage.cfc`'s analysis on a Lucee 7.1+; there is no ready-made
 script for it yet, `test/branches/join.cfm` is the example).
 

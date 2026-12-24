@@ -178,14 +178,15 @@ component {
             var close = variables.src.indexOf("*/", arguments.p + 2);
             return close < 0 || close + 2 > arguments.end ? arguments.end : close + 2;
         }
-        if (mid(variables.src, arguments.p + 1, 5) == "<!---") {
+        // the delimiters of a CFML comment are written in two parts: the parser of Lucee before 7 takes them in a script for a comment
+        if (startsAt("<!" & "---", arguments.p, arguments.end)) {
             var depth = 1;
             var at = arguments.p + 5;
-            while (depth > 0 && at < variables.n) {
-                if (mid(variables.src, at + 1, 5) == "<!---") {
+            while (depth > 0 && at < arguments.end) {
+                if (startsAt("<!" & "---", at, arguments.end)) {
                     depth++;
                     at += 5;
-                } else if (mid(variables.src, at + 1, 4) == "--->") {
+                } else if (startsAt("--" & "->", at, arguments.end)) {
                     depth--;
                     at += 4;
                 } else {

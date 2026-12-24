@@ -60,8 +60,6 @@ function capabilities(required string caps, required string probe) {
     // the same on every engine that can run the agent, with astFromPath or the compiler of the engine (the agent has no "expressions" argument here)
     var want = deserializeJSON('{"apiVersion": 1, "branches": true, "expressions": false, "spans": true, "analysis": "java",
  "expressionsReason": "agent-not-started-with-expressions"}');
-    // without astFromPath: the decisions of the statements only
-    if (!c.astFromPath) { want["spans"] = deserializeJSON("false"); want["expressionsReason"] = "engine-without-ast"; }
     var bad = {};
     for (var k in want) pair(bad, k, structKeyExists(c, k) ? c[k] : nullValue(), want[k]);
     return "lucee " & c.lucee & " astFromPath=" & yesNo(c.astFromPath) & " expressionsReason=" & c.expressionsReason & wrong(bad);

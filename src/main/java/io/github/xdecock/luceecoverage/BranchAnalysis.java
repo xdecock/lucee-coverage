@@ -21,8 +21,8 @@ import io.github.xdecock.luceecoverage.analysis.StringExpressions;
 /**
  * The branch analysis of a source file, in Java (Lucee 7.0.0.296 and later, which parses a source into an AST): the decisions of its
  * statements, the branches inside its expressions matched with the jumps the agent counts, and what could not be measured. On the engines
- * before (Lucee 5.3 to 7.0.0.295, no astFromPath) the sources are parsed with the engine's compiler ({@link LegacyParser}) and only the
- * decisions of the statements are analysed ({@link #statementsOnly}). It is a
+ * before (Lucee 5.3 to 7.0.0.295, no astFromPath) the sources are parsed with the engine's compiler ({@link LegacyParser}, {@link #compilerParse}):
+ * the same analysis, from a tree built from the compiler's. It is a
  * port of cfml/Decisions.cfc, Branches.cfc, Expressions.cfc, Spans.cfc and StringExpressions.cfc, which stay the reference: the answers
  * have the same content as the ones Coverage.cfc builds from them (see docs/java-analysis.md).
  *
@@ -60,7 +60,7 @@ public final class BranchAnalysis {
 
     /**
      * Whether this engine can parse a source from Java: Lucee 7.0.0.296 or later through AstUtil.astFromPath, earlier engines (5.3 and later)
-     * through their compiler, for the statements only (see {@link #statementsOnly}). The caller falls back to the CFML analysis when not.
+     * through their compiler (see {@link #compilerParse}). The caller falls back to the CFML analysis when not.
      *
      * @param hint a class of the engine (a page class, or the page context's)
      */
@@ -69,10 +69,10 @@ public final class BranchAnalysis {
     }
 
     /**
-     * Whether the parse of this engine is the one of its compiler, not astFromPath (Lucee before 7.0.0.296): only the decisions of the
-     * statements are analysed, the expressions are not (no jumps are counted, no spans, no string expressions).
+     * Whether the parse of this engine is the one of its compiler, not astFromPath (Lucee before 7.0.0.296). The analysis is the same; the
+     * tree is built from the compiler's ({@link LegacyTree}).
      */
-    public static boolean statementsOnly(Class<?> hint) {
+    public static boolean compilerParse(Class<?> hint) {
         return astMethod(hint) == null && LegacyParser.available(hint);
     }
 
@@ -129,7 +129,6 @@ public final class BranchAnalysis {
      * @param offsets the statement offsets Lucee logs for the file (the keys are used)
      */
     public static Prepared prepare(Class<?> hint, String path, Map<?, ?> offsets, boolean expressions) {
-        expressions = expressions && !statementsOnly(hint);
         Object ast;
         try {
             ast = parse(hint, path);
@@ -204,10 +203,6 @@ public final class BranchAnalysis {
      *         file has them, {@code expressionUnmeasured}, {@code expressionLinesNotMeasured}, {@code expressionError}
      */
     public static Map<String, Object> analyse(Class<?> hint, String path, Map<?, ?> offsets, List<?> jumps, boolean withJumps, boolean countsJumps, Prepared cached) {
-        if (statementsOnly(hint)) {
-            withJumps = false; // the statements of the file only: no jump is looked at
-            countsJumps = false;
-        }
         boolean expressions = countsJumps || withJumps;
         Prepared prepared = cached != null && (!expressions || cached.withExpressions) ? cached : prepare(hint, path, offsets, expressions);
         return count(prepared, offsets, withJumps ? normalise(jumps) : null, countsJumps);

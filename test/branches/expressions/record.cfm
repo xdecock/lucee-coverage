@@ -76,7 +76,8 @@ for (fixture in ["Chain", "ChainCrlf", "StaticAccess", "Comments", "CommentsCrlf
     object = new "fixture.#fixture#"();
     for (fn in getMetaData(object).functions) {
         if (fn.name == "foo") continue;
-        for (flag in [true, false]) invoke(object, fn.name, {a: flag});
+        // a function the engine cannot run (a static access to a Java class: Lucee 5.3 has none) is not counted: its decisions say reached=0 there
+        for (flag in [true, false]) try { invoke(object, fn.name, {a: flag}); } catch (any ignored) { }
     }
 }
 savecontent variable="ignored" {

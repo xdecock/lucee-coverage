@@ -105,10 +105,10 @@ public final class Fakes {
     }
 
     /** an expression the tree does not name: it has a position and nothing else */
-    public static final class OpBool implements Expression {
+    public static final class OpOther implements Expression {
         private final Position start;
 
-        public OpBool(Position start) {
+        public OpOther(Position start) {
             this.start = start;
         }
 
@@ -120,6 +120,118 @@ public final class Fakes {
         @Override
         public Position getEnd() {
             return start;
+        }
+    }
+
+    /** an operand with a start and an end: a literal or a variable */
+    public static class Operand implements Expression {
+        private final Position start;
+        private final Position end;
+
+        public Operand(Position start, int width) {
+            this.start = start;
+            this.end = new Position(start.line, start.column + width, start.pos + width);
+        }
+
+        @Override
+        public Position getStart() {
+            return start;
+        }
+
+        @Override
+        public Position getEnd() {
+            return end;
+        }
+    }
+
+    public static final class LitBooleanImpl extends Operand {
+        private final boolean b;
+
+        public LitBooleanImpl(boolean b, Position start) {
+            super(start, 4);
+            this.b = b;
+        }
+    }
+
+    public static final class LitNumberImpl extends Operand {
+        public LitNumberImpl(Position start) {
+            super(start, 1);
+        }
+    }
+
+    public static final class Null extends Operand {
+        public Null(Position start) {
+            super(start, 4);
+        }
+    }
+
+    /** a & b, a | b ...: the operation is 0 AND, 1 OR, 2 XOR, 3 EQV, 4 IMP */
+    public static final class OpBool extends Operand {
+        private final int operation;
+        private final Object left;
+        private final Object right;
+
+        public OpBool(int operation, Object left, Object right, Position start) {
+            super(start, 10);
+            this.operation = operation;
+            this.left = left;
+            this.right = right;
+        }
+    }
+
+    public static final class OpDecision extends Operand {
+        private final int op;
+        private final Object left;
+        private final Object right;
+
+        public OpDecision(int op, Object left, Object right, Position start) {
+            super(start, 6);
+            this.op = op;
+            this.left = left;
+            this.right = right;
+        }
+    }
+
+    public static final class OpElvis extends Operand {
+        private final Object left;
+        private final Object right;
+
+        public OpElvis(Object left, Object right, Position start) {
+            super(start, 6);
+            this.left = left;
+            this.right = right;
+        }
+    }
+
+    /** the ternary, with the engine's spelling */
+    public static final class OpContional extends Operand {
+        private final Object cont;
+        private final Object left;
+        private final Object right;
+
+        public OpContional(Object cont, Object left, Object right, Position start) {
+            super(start, 12);
+            this.cont = cont;
+            this.left = left;
+            this.right = right;
+        }
+    }
+
+    public static final class OpNegate extends Operand {
+        private final Object expr;
+
+        public OpNegate(Object expr, Position start) {
+            super(start, 4);
+            this.expr = expr;
+        }
+    }
+
+    public static final class CastBoolean extends Operand {
+        private final Object expr;
+
+        public CastBoolean(Object expr, Position start) {
+            super(start, 4);
+            this.expr = expr;
         }
     }
 
@@ -203,7 +315,7 @@ public final class Fakes {
 
         public Switch(Position start, Body defaultCase, Case... cases) {
             super(start);
-            this.expr = new OpBool(start);
+            this.expr = new OpOther(start);
             this.defaultCase = defaultCase;
             this.cases.addAll(Arrays.asList(cases));
         }

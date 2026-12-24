@@ -64,8 +64,8 @@ component {
                 throw(type = "lucee.coverage.analysis", message = "The Java analysis is not available: it needs the bundle or the agent of this version (and Lucee 5.3 or later)");
             }
         }
-        // Lucee before 7.0.0.296 has no astFromPath: the Java analysis parses with the engine's compiler, for the statements only
-        variables.statementsOnly = isObject(variables.javaAnalysis) && !structKeyExists(getFunctionList(), "astFromPath") && variables.javaAnalysis.statementsOnly(variables.hint);
+        // Lucee before 7.0.0.296 has no astFromPath: the Java analysis parses with the engine's compiler (the same analysis, from the tree of the compiler)
+        variables.compilerParse = isObject(variables.javaAnalysis) && !structKeyExists(getFunctionList(), "astFromPath") && variables.javaAnalysis.compilerParse(variables.hint);
         if (variables.level == "full") {
             requireParser(); // at the start, not after a whole run has been recorded
         }
@@ -219,9 +219,9 @@ component {
         }
     }
 
-    /** Whether the engine's sources can be parsed: with astFromPath (Lucee 7.0.0.296+), or by the Java analysis from the engine's compiler (statements only). */
+    /** Whether the engine's sources can be parsed: with astFromPath (Lucee 7.0.0.296+), or by the Java analysis from the engine's compiler (Lucee 5.3 to 7.0.0.295). */
     private boolean function canParse() {
-        return structKeyExists(getFunctionList(), "astFromPath") || variables.statementsOnly;
+        return structKeyExists(getFunctionList(), "astFromPath") || variables.compilerParse;
     }
 
     // The string expressions (cfloop condition="a and b") have no jump to count: they are listed as not measured, with their reason.
@@ -385,23 +385,23 @@ component {
      *         uses, "auto" resolved when it was created),
      *         version (the build version of lucee-coverage, "unknown" with a recorder that predates it) and expressionsReason ("" when
      *         expressions is true; else "agent-not-started-with-expressions", "bundle-mode", "no-agent" or "engine-without-ast": why it is false).
-     *         On Lucee before 7.0.0.296 (no astFromPath; the Java analysis parses with the engine's compiler): branches is true for the decisions of the
-     *         statements only, expressions and spans are false, expressionsReason is "engine-without-ast", astFromPath is false and analysis is "java"
+     *         On Lucee before 7.0.0.296 (no astFromPath; the Java analysis parses with the engine's compiler): branches, spans and, with the agent
+     *         started with =expressions, expressions are true as on 7.1; astFromPath is false and analysis is "java"
      */
     struct function capabilities() {
         return {
             "apiVersion": 1,
             "branches": canParse(),
-            // a decision inside an expression needs the AST of astFromPath: the engines without it have the decisions of the statements only
-            "expressions": !variables.statementsOnly && canParse() && isObject(variables.java) && variables.java.countsJumps(),
-            "spans": !variables.statementsOnly && canParse(),
+            // a decision inside an expression needs the jumps the agent counts (=expressions) and a tree: astFromPath's, or the compiler's on the engines before it
+            "expressions": canParse() && isObject(variables.java) && variables.java.countsJumps(),
+            "spans": canParse(),
             // the counts of the arms of an expression (and, or, ternary, elvis) are plain stores: hits > 0 is exact, the number may be low under concurrency
             "exactCounts": false,
             "lucee": server.lucee.version,
             "astFromPath": structKeyExists(getFunctionList(), "astFromPath"),
             "analysis": isObject(variables.javaAnalysis) ? "java" : "cfml",
             "version": recorderText("version", "unknown"),
-            "expressionsReason": variables.statementsOnly ? "engine-without-ast" : (!isObject(variables.java) ? "no-agent" : recorderText("expressionsReason", ""))
+            "expressionsReason": !canParse() ? "engine-without-ast" : (!isObject(variables.java) ? "no-agent" : recorderText("expressionsReason", ""))
         };
     }
 

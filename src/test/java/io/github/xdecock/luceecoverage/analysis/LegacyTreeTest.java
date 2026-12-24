@@ -19,7 +19,7 @@ import lucee.transformer.bytecode.Body;
 import lucee.transformer.bytecode.Fakes;
 import lucee.transformer.bytecode.Fakes.BodyImpl;
 import lucee.transformer.bytecode.Fakes.Condition;
-import lucee.transformer.bytecode.Fakes.OpBool;
+import lucee.transformer.bytecode.Fakes.OpOther;
 import lucee.transformer.bytecode.Fakes.Pair;
 import lucee.transformer.bytecode.Fakes.Return;
 import lucee.transformer.bytecode.Statement;
@@ -64,8 +64,8 @@ class LegacyTreeTest {
     void anIfWithAnElseIfAndAnElseIsAChainOfIfStatements() {
         Fakes.Page page = new Fakes.Page(false,
             new Condition(at(3, 100), body(new Return(at(7, 260))),
-                new Pair(new OpBool(at(3, 104)), body(new Return(at(4, 120)))),
-                new Pair(new OpBool(at(5, 190)), body(new Return(at(6, 210))))));
+                new Pair(new OpOther(at(3, 104)), body(new Return(at(4, 120)))),
+                new Pair(new OpOther(at(5, 190)), body(new Return(at(6, 210))))));
         List<Decisions.Decision> found = decisions(page, 400, 100, 120, 210, 260);
         assertEquals(2, found.size());
         assertEquals("if", found.get(0).kind);
@@ -85,7 +85,7 @@ class LegacyTreeTest {
         Fakes.Page page = new Fakes.Page(true,
             new Fakes.TagScript(at(1, 0), at(1, 131), body(
                 new Fakes.TagComponent(at(1, 10), body(
-                    new Condition(at(3, 110), null, new Pair(new OpBool(at(3, 114)), body(new Return(at(4, 130))))))))));
+                    new Condition(at(3, 110), null, new Pair(new OpOther(at(3, 114)), body(new Return(at(4, 130))))))))));
         Object tree = LegacyTree.convert(page, 100);
         assertEquals("CFMLTag", node(tree, "body", 0, "type"));
         assertEquals("component", node(tree, "body", 0, "name"));
@@ -99,7 +99,7 @@ class LegacyTreeTest {
         // it ends inside the source: it is not the wrapper
         Fakes.Page page = new Fakes.Page(true,
             new Fakes.TagScript(at(1, 0), at(1, 90), body(
-                new Condition(at(2, 30), null, new Pair(new OpBool(at(2, 34)), body(new Return(at(3, 50))))))));
+                new Condition(at(2, 30), null, new Pair(new OpOther(at(2, 34)), body(new Return(at(3, 50))))))));
         Object tree = LegacyTree.convert(page, 100);
         assertEquals("script", node(tree, "body", 0, "name"));
         assertEquals(Integer.valueOf(30), Decisions.find(tree, logged(50)).get(0).offset);
@@ -130,7 +130,7 @@ class LegacyTreeTest {
         Fakes.Page page = new Fakes.Page(false,
             Fakes.tag(at(2, 10), "loop", body(new Return(at(3, 50))), "condition", new Fakes.LitStringImpl("a and b", at(2, 20))),
             new Fakes.TagThread(at(6, 200), body(
-                new Condition(at(7, 220), null, new Pair(new OpBool(at(7, 224)), body(new Return(at(8, 240))))))));
+                new Condition(at(7, 220), null, new Pair(new OpOther(at(7, 224)), body(new Return(at(8, 240))))))));
         Object tree = LegacyTree.convert(page, 400);
         assertEquals("StringLiteral", node(tree, "body", 0, "attributes", 0, "value", "type"));
         List<Decisions.Decision> found = Decisions.find(tree, logged(50, 240));
@@ -143,14 +143,79 @@ class LegacyTreeTest {
     @Test
     void aDoWhileHasNoStartAndItsArmIsFoundInItsBody() {
         Fakes.Page page = new Fakes.Page(false,
-            new Condition(at(1, 0), null, new Pair(new OpBool(at(1, 4)), body(
-                new Fakes.DoWhile(new OpBool(at(5, 90)), body(new Fakes.ExpressionAsStatement(at(3, 40), new OpBool(at(3, 40)))))))));
+            new Condition(at(1, 0), null, new Pair(new OpOther(at(1, 4)), body(
+                new Fakes.DoWhile(new OpOther(at(5, 90)), body(new Fakes.ExpressionAsStatement(at(3, 40), new OpOther(at(3, 40)))))))));
         List<Decisions.Decision> found = decisions(page, 400, 40);
         assertEquals(2, found.size());
         assertEquals("loop", found.get(1).kind);
         assertEquals(3, found.get(1).line); // the line of the first statement of the body
         assertNull(found.get(1).offset);
         assertEquals(Arrays.asList("then@40", "else@null"), labels(found.get(0)));
+    }
+
+    private static Object expressionOf(Object expression) {
+        Fakes.Page page = new Fakes.Page(false, new Fakes.ExpressionAsStatement(at(1, 0), expression));
+        return node(LegacyTree.convert(page, 400), "body", 0);
+    }
+
+    @Test
+    void theOperatorsAreGivenWithTheirOperandsAndPositions() {
+        Fakes.Operand a = new Fakes.Operand(at(1, 10), 1);
+        Fakes.LitBooleanImpl yes = new Fakes.LitBooleanImpl(true, at(1, 20));
+        Object and = expressionOf(new Fakes.OpBool(0, new Fakes.OpDecision(5, a, new Fakes.LitNumberImpl(at(1, 14)), at(1, 10)), yes, at(1, 10)));
+        assertEquals("BinaryExpression", node(and, "type"));
+        assertEquals("AND", node(and, "operator"));
+        assertEquals(10, node(and, "start", "offset"));
+        assertEquals("EQ", node(and, "left", "operator"));
+        assertEquals("NumberLiteral", node(and, "left", "right", "type"));
+        assertEquals(true, node(and, "right", "value"));
+        assertEquals("OR", node(expressionOf(new Fakes.OpBool(1, yes, yes, at(1, 2))), "operator"));
+        assertEquals("XOR", node(expressionOf(new Fakes.OpBool(2, yes, yes, at(1, 2))), "operator"));
+        assertEquals("ELVIS", node(expressionOf(new Fakes.OpElvis(a, yes, at(1, 2))), "operator"));
+        Object ternary = expressionOf(new Fakes.OpContional(a, yes, new Fakes.Null(at(1, 30)), at(1, 4)));
+        assertEquals("ConditionalExpression", node(ternary, "type"));
+        assertEquals("BooleanLiteral", node(ternary, "consequent", "type"));
+        assertEquals("NullLiteral", node(ternary, "alternate", "type"));
+        Object not = expressionOf(new Fakes.CastBoolean(new Fakes.OpNegate(a, at(1, 5)), at(1, 5)));
+        assertEquals("CastExpression", node(not, "type"));
+        assertEquals("NOT", node(not, "argument", "operator"));
+    }
+
+    @Test
+    void aLogicalOperationOfAnotherNumberIsNotGuessedAt() {
+        assertThrows(IllegalStateException.class, () -> expressionOf(new Fakes.OpBool(9, new OpOther(at(1, 1)), new OpOther(at(1, 5)), at(1, 1))));
+    }
+
+    @Test
+    void aLoopConditionThatWasParsedHasTheLineOfItsTagAndSaysWhetherItHoldsABranch() {
+        Fakes.Operand a = new Fakes.Operand(at(1, 10), 1);
+        Fakes.Page page = new Fakes.Page(false,
+            Fakes.tag(at(2, 10), "loop", body(), "condition", new Fakes.OpBool(0, a, a, at(9, 1))),
+            Fakes.tag(at(4, 10), "loop", body(), "condition", new Fakes.OpDecision(1, a, a, at(9, 1))));
+        Object tree = LegacyTree.convert(page, 400);
+        assertEquals(2, node(tree, "body", 0, "attributes", 0, "value", "start", "line"));
+        assertEquals(true, node(tree, "body", 0, "attributes", 0, "value", "hasBranch"));
+        assertEquals(false, node(tree, "body", 1, "attributes", 0, "value", "hasBranch"));
+        assertEquals(Arrays.asList(2), StringExpressions.lines(tree));
+    }
+
+    @Test
+    void anExpressionOverTheChainLimitBecomesOneNodeAtItsPlace() throws Exception {
+        Object a = new Fakes.Operand(at(1, 1), 1);
+        Object at = a;
+        for (int i = 0; i < ChainLimit.MAX_CHAIN_OPERATORS; i++) {
+            at = new Fakes.OpBool(0, at, a, at(1, 2));
+        }
+        assertEquals("AND", node(expressionOf(at), "operator"));
+        assertEquals("ChainTooLong", node(expressionOf(new Fakes.OpBool(0, at, a, at(1, 2))), "type"));
+
+        Object huge = a;
+        for (int i = 0; i < 100_000; i++) {
+            huge = new Fakes.OpBool(1, a, huge, at(3, 7)); // to the right: nothing of it may be walked by recursion
+        }
+        Object found = expressionOf(huge);
+        assertEquals("ChainTooLong", node(found, "type"));
+        assertEquals(1, node(found, "start", "line")); // from the first position in it
     }
 
     /** a statement of a class the engine has and this code does not know, or a field it does not have: nothing is guessed at */

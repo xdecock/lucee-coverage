@@ -16,8 +16,11 @@ import java.util.Set;
  * The tree of {@code astFromPath} (the shape {@link Decisions} reads), built from the parse tree of Lucee 5.3 to 7.0.0.295 (a {@code Page} of
  * statements, the classes of {@code lucee.transformer.bytecode} or {@code lucee.transformer}), by reflection: the types are known by their
  * simple names and the children by the names of their fields. Only what the statement decisions need is mapped: the statements, the
- * tags with their bodies and attributes, the functions, and the expressions as far as they can hold a statement (a closure) or a position.
- * Expressions are not given their operators, so nothing can be asked of this tree about the branches inside an expression.
+ * tags with their bodies and attributes, the functions, and the expressions: the ones that are decisions or that wrap one ({@code and},
+ * {@code or}, {@code xor}, {@code eqv}, {@code imp}, a comparison, {@code not}, a ternary, an elvis, a cast, a null or a literal) with the
+ * positions and the operands {@link Expressions} reads, and the rest as far as it can hold a statement (a closure) or a position. A
+ * construct that is not mapped is a generic node: the analysis of the expressions matches a statement with the jumps of its compiled code,
+ * so a decision that is hidden in one is a statement that is left out, never a figure.
  *
  * <p>A tree of a shape this class does not know is not guessed at: the conversion fails with an exception, the caller reports the file as
  * not analysed.
@@ -62,6 +65,7 @@ final class LegacyTree {
         List<?> statements = statementsOf(page);
         shift = wrapperShift(statements, sourceLength);
         Map<String, Object> root = node("Program");
+        root.put("compilerTree", true); // not the tree of astFromPath: where a statement ends is where the compiler numbers its code
         List<Object> body = new ArrayList<>();
         for (Object statement : statements) {
             add(body, statement(statement));
@@ -405,9 +409,7 @@ final class LegacyTree {
             Object value = Reflect.call(attribute, "getValue");
             if (name.equals("loop") && attributeName.equalsIgnoreCase("condition")) {
                 // 5.x parses the string of a cfloop condition into an expression whose positions are relative to the string; 7.x keeps the string
-                Map<String, Object> text = node("StringLiteral");
-                placeOf(text, value);
-                a.put("value", text);
+                a.put("value", conditionText(tag, value));
             } else {
                 a.put("value", expression(value));
             }
@@ -421,7 +423,48 @@ final class LegacyTree {
         return n;
     }
 
-    // ---- expressions: what can hold a statement (a closure in an argument) or a position
+    /**
+     * The condition string of a cfloop. 5.x parses it into an expression whose positions are relative to the string, so there is no text and
+     * no usable line: the node has the line of the tag and {@code hasBranch} says whether what was parsed holds a logical operator or a
+     * ternary ({@link StringExpressions} lists such a condition as a string expression). A condition that is still a string is kept as it is.
+     */
+    private Map<String, Object> conditionText(Object tag, Object value) {
+        Map<String, Object> text = node("StringLiteral");
+        if (Reflect.className(value).equals("LitStringImpl")) {
+            placeOf(text, value);
+            text.put("value", Reflect.field(value, "str"));
+        } else {
+            placeOf(text, tag);
+            text.put("value", "");
+            text.put("hasBranch", holdsBranch(expression(value)));
+        }
+        return text;
+    }
+
+    private static boolean holdsBranch(Object node) {
+        if (node instanceof List) {
+            for (Object item : (List<?>) node) {
+                if (holdsBranch(item)) {
+                    return true;
+                }
+            }
+        } else if (node instanceof Map) {
+            Map<?, ?> map = (Map<?, ?>) node;
+            Object type = map.get("type");
+            Object op = map.get("operator");
+            if ("ConditionalExpression".equals(type) || ("BinaryExpression".equals(type) && ("AND".equals(op) || "OR".equals(op) || "ELVIS".equals(op)))) {
+                return true;
+            }
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                if (!"start".equals(entry.getKey()) && !"end".equals(entry.getKey()) && holdsBranch(entry.getValue())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // ---- expressions: the decisions, what wraps them, what can hold a statement (a closure in an argument) or a position
 
     private Object expression(Object e) {
         if (e == null) {
@@ -460,10 +503,200 @@ final class LegacyTree {
             default:
                 break;
         }
+        if (isLogical(name) && depthOf(e) > ChainLimit.MAX_CHAIN_OPERATORS) {
+            return tooLong(e); // converting it would recurse through all of it
+        }
+        Object operator = operator(name, e);
+        if (operator != null) {
+            return operator;
+        }
         if (Reflect.isA(e, STATEMENT)) {
             return statement(e);
         }
         return generic(e, "Unmapped" + name);
+    }
+
+    // the operations of lucee.transformer.bytecode.op (the same classes and fields from 5.3 to 7.0.0.295), by their OpBool.operation
+    private static final String[] BOOLEAN_OPERATORS = {"AND", "OR", "XOR", "EQV", "IMP"};
+
+    /** A comparison, by the number of its OpDecision: only that it is one matters to the analysis (a comparison has a jump of its own). */
+    private static String comparison(int op) {
+        switch (op) {
+            case 1: return "LT";
+            case 2: return "LTE";
+            case 3: return "GTE";
+            case 4: return "GT";
+            case 5: return "EQ";
+            case 6: return "NEQ";
+            case 1000: return "CT";
+            case 1001: return "NCT";
+            case 1002: return "EEQ";
+            case 1003: return "NEEQ";
+            default: return "COMPARE";
+        }
+    }
+
+    // ---- an expression over ChainLimit: told from the engine's objects, without recursion ----
+
+    private static boolean isLogical(String name) {
+        return name.equals("OpBool") || name.equals("OpElvis") || name.equals("OpContional");
+    }
+
+    private static List<Object> operands(Object e) {
+        String name = Reflect.className(e);
+        String[] fields;
+        if (name.equals("OpBool") || name.equals("OpElvis") || name.equals("OpDecision")) {
+            fields = new String[] {"left", "right"};
+        } else if (name.equals("OpContional")) {
+            fields = new String[] {"cont", "left", "right"};
+        } else if (name.equals("Assign")) {
+            fields = new String[] {"value"};
+        } else if (name.equals("OpNegate") || name.startsWith("Cast")) {
+            fields = new String[] {"expr"};
+        } else {
+            return Collections.emptyList();
+        }
+        List<Object> found = new ArrayList<>(3);
+        for (String field : fields) {
+            Object operand = Reflect.field(e, field);
+            if (operand != null) {
+                found.add(operand);
+            }
+        }
+        return found;
+    }
+
+    /** The logical operators on the deepest path from an expression down, as {@link ChainLimit} counts them. */
+    private int depthOf(Object expression) {
+        Deque<Object> todo = new ArrayDeque<>();
+        todo.push(expression);
+        while (!todo.isEmpty()) {
+            Object e = todo.peek();
+            boolean ready = true;
+            int deepest = 0;
+            for (Object operand : operands(e)) {
+                Integer depth = depths.get(operand);
+                if (depth == null) {
+                    todo.push(operand);
+                    ready = false;
+                } else {
+                    deepest = Math.max(deepest, depth);
+                }
+            }
+            if (ready) {
+                todo.pop();
+                depths.put(e, deepest + (isLogical(Reflect.className(e)) ? 1 : 0));
+            }
+        }
+        return depths.get(expression);
+    }
+
+    private Map<String, Object> tooLong(Object expression) {
+        Object start = null;
+        Object end = null;
+        Deque<Object> todo = new ArrayDeque<>();
+        todo.push(expression);
+        while (!todo.isEmpty()) {
+            Object e = todo.pop();
+            if (Reflect.has(e, "getStart") && Reflect.has(e, "getEnd")) {
+                Object from = Reflect.call(e, "getStart");
+                if (from != null && (start == null || integer(Reflect.field(from, "pos")) < integer(Reflect.field(start, "pos")))) {
+                    start = from;
+                }
+                Object to = Reflect.call(e, "getEnd");
+                if (to != null && (end == null || integer(Reflect.field(to, "pos")) > integer(Reflect.field(end, "pos")))) {
+                    end = to;
+                }
+            }
+            for (Object operand : operands(e)) {
+                todo.push(operand);
+            }
+        }
+        Map<String, Object> n = node(ChainLimit.TYPE);
+        place(n, start, end);
+        return n;
+    }
+
+    private Map<String, Object> binary(Object e, String operator, Object left, Object right) {
+        Map<String, Object> n = node("BinaryExpression");
+        placeOf(n, e);
+        n.put("operator", operator);
+        n.put("left", expression(left));
+        n.put("right", expression(right));
+        return n;
+    }
+
+    /** The expressions the analysis of the branches reads; null for any other. */
+    private Map<String, Object> operator(String name, Object e) {
+        Map<String, Object> n;
+        switch (name) {
+            case "OpBool":
+                int operation = integer(Reflect.field(e, "operation"));
+                if (operation < 0 || operation >= BOOLEAN_OPERATORS.length) {
+                    throw new IllegalStateException("an unknown logical operation: " + operation);
+                }
+                return binary(e, BOOLEAN_OPERATORS[operation], Reflect.field(e, "left"), Reflect.field(e, "right"));
+            case "OpDecision":
+                return binary(e, comparison(integer(Reflect.field(e, "op"))), Reflect.field(e, "left"), Reflect.field(e, "right"));
+            case "OpElvis":
+                return binary(e, "ELVIS", Reflect.field(e, "left"), Reflect.field(e, "right"));
+            case "OpContional": // (sic) the engine's name
+                n = node("ConditionalExpression");
+                placeOf(n, e);
+                n.put("test", expression(Reflect.field(e, "cont")));
+                n.put("consequent", expression(Reflect.field(e, "left")));
+                n.put("alternate", expression(Reflect.field(e, "right")));
+                return n;
+            case "OpNegate":
+                n = node("UnaryExpression");
+                placeOf(n, e);
+                n.put("operator", "NOT");
+                n.put("argument", expression(Reflect.field(e, "expr")));
+                return n;
+            case "CastBoolean":
+            case "CastDouble":
+            case "CastString":
+            case "CastInt":
+            case "CastFloat":
+            case "CastNumber":
+            case "CastOther":
+                n = node("CastExpression");
+                placeOf(n, e);
+                n.put("argument", expression(Reflect.field(e, "expr")));
+                return n;
+            case "LitDoubleImpl":
+            case "LitIntegerImpl":
+            case "LitLongImpl":
+            case "LitFloatImpl":
+            case "LitNumberImpl":
+                n = node("NumberLiteral");
+                placeOf(n, e);
+                return n;
+            case "LitBooleanImpl":
+                n = node("BooleanLiteral");
+                placeOf(n, e);
+                n.put("value", Reflect.field(e, "b"));
+                return n;
+            case "Null":
+            case "NullConstant":
+                n = node("NullLiteral");
+                placeOf(n, e);
+                return n;
+            case "Assign":
+                n = node("AssignmentExpression");
+                placeOf(n, e);
+                n.put("operator", "ASSIGN");
+                n.put("left", expression(Reflect.field(e, "variable")));
+                n.put("right", expression(Reflect.field(e, "value")));
+                return n;
+            case "Identifier":
+                n = node("Identifier");
+                placeOf(n, e);
+                n.put("name", Reflect.field(e, "str"));
+                return n;
+            default:
+                return null;
+        }
     }
 
     /** A variable with its members: the arguments of its calls are what can hold more (a closure). */
