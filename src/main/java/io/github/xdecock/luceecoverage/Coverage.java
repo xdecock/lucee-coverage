@@ -17,8 +17,19 @@ public final class Coverage {
     private Coverage() {
     }
 
+    private static final java.util.concurrent.atomic.AtomicLong CAPTURES = new java.util.concurrent.atomic.AtomicLong();
+
+    /**
+     * Which capture this is: it changes each time {@link #start()} clears what was recorded, so a caller that keeps something derived
+     * from a capture (an analysis of its files) can tell that it belongs to an earlier one.
+     */
+    public static long captureId() {
+        return CAPTURES.get();
+    }
+
     /** Clears what was recorded and starts recording. */
     public static void start() {
+        CAPTURES.incrementAndGet();
         Recorder.reset();
         try {
             io.github.xdecock.luceecoverage.agent.Probes.reset();
@@ -55,6 +66,33 @@ public final class Coverage {
             return io.github.xdecock.luceecoverage.agent.Probes.enabled();
         } catch (NoClassDefFoundError e) {
             return false; // the bundle mode has no agent
+        }
+    }
+
+    /** The build version of lucee-coverage (the version the release or the local build was given), "unknown" when the jar carries none. */
+    public static String version() {
+        try (java.io.InputStream in = Coverage.class.getResourceAsStream("/lucee-coverage-version.properties")) {
+            if (in != null) {
+                java.util.Properties p = new java.util.Properties();
+                p.load(in);
+                String v = p.getProperty("version");
+                if (v != null && !v.trim().isEmpty() && !v.contains("${")) return v.trim();
+            }
+        } catch (java.io.IOException e) {
+            // unknown
+        }
+        return "unknown";
+    }
+
+    /**
+     * Why {@link #countsJumps()} is false, as a fixed word: "" when it is true, "agent-not-started-with-expressions" for the agent without
+     * its {@code expressions} argument, "bundle-mode" for the bundle (it has no agent classes, so no jump probes).
+     */
+    public static String expressionsReason() {
+        try {
+            return io.github.xdecock.luceecoverage.agent.Probes.enabled() ? "" : "agent-not-started-with-expressions";
+        } catch (NoClassDefFoundError e) {
+            return "bundle-mode";
         }
     }
 
@@ -130,11 +168,24 @@ public final class Coverage {
         private final Map<Integer, Long> offsets;
         private final Map<Integer, Long> lines;
         private final String crc32;
+        private final boolean instrumented;
 
-        PageHits(Map<Integer, Long> offsets, Map<Integer, Long> lines, String crc32) {
+        PageHits(Map<Integer, Long> offsets, Map<Integer, Long> lines, String crc32, boolean instrumented) {
             this.offsets = offsets;
             this.lines = lines;
             this.crc32 = crc32;
+            this.instrumented = instrumented;
+        }
+
+        /**
+         * Whether the page was compiled with the execution log on: its bytecode calls {@code exeLogStart}. A page compiled before the
+         * agent, or loaded from Lucee's class cache, has no such call, so it has no executable line: that is not a file with nothing to
+         * cover, and the caller must not read it as 0 of 0. But a page with no statement that Lucee logs reads the same way (an interface,
+         * an empty component, a component with empty functions or pseudo-constructor statements only): {@code false} does not say which,
+         * the source has to be parsed (Coverage.cfc does, and reports not-instrumented only for a page that has statements).
+         */
+        public boolean isInstrumented() {
+            return instrumented;
         }
 
         /** CRC-32 (8 hex digits) of the source bytes these figures were read with: what offsets.json says the figures belong to. */
@@ -159,11 +210,12 @@ public final class Coverage {
         String source = new String(bytes, StandardCharsets.UTF_8);
         java.util.zip.CRC32 crc = new java.util.zip.CRC32();
         crc.update(bytes);
-        Map<Integer, Long> measured = measure(pageClass, path, source, scriptShift);
+        Measured page = measure(pageClass, path, source, scriptShift);
+        Map<Integer, Long> measured = page.offsets;
         int[] lineStarts = lineStarts(source);
         TreeMap<Integer, Long> lines = new TreeMap<>();
         measured.forEach((offset, hits) -> lines.merge(lineOf(lineStarts, offset), hits, Long::sum));
-        return new PageHits(measured, lines, String.format("%08x", crc.getValue()));
+        return new PageHits(measured, lines, String.format("%08x", crc.getValue()), page.instrumented);
     }
 
     /**
@@ -178,10 +230,21 @@ public final class Coverage {
      * @param scriptShift see {@link #lineHits(Class, String, int)}
      */
     public static Map<Integer, Long> offsetHits(Class<?> pageClass, String path, int scriptShift) throws Exception {
-        return measure(pageClass, path, read(path), scriptShift);
+        return measure(pageClass, path, read(path), scriptShift).offsets;
     }
 
-    private static Map<Integer, Long> measure(Class<?> pageClass, String path, String source, int scriptShift) throws Exception {
+    /** The offsets of a page with their hits, and whether the page logs anything at all (see {@link PageHits#isInstrumented()}). */
+    private static final class Measured {
+        final Map<Integer, Long> offsets;
+        final boolean instrumented;
+
+        Measured(Map<Integer, Long> offsets, boolean instrumented) {
+            this.offsets = offsets;
+            this.instrumented = instrumented;
+        }
+    }
+
+    private static Measured measure(Class<?> pageClass, String path, String source, int scriptShift) throws Exception {
         int shift = isScriptComponent(path, source) ? scriptShift : 0;
         ExecutableLines.Statements statements = ExecutableLines.statements(pageClass);
         Set<Integer> executable = statements.offsets();
@@ -212,7 +275,7 @@ public final class Coverage {
                 offsets.merge(visibleAt.getOrDefault(offset, offset) - shift, hits, Long::sum);
             }
         });
-        return offsets;
+        return new Measured(offsets, !executable.isEmpty());
     }
 
     private static String read(String path) throws Exception {

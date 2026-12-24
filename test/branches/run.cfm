@@ -8,6 +8,7 @@ coverage.begin();
 c = new fixture.Calc();  c.sign(5); c.sign(5); c.sign(-3);
 m = new fixture.Mix();   m.run("a", 2); m.run("b", 3); m.run("a", 1);
 e = new fixture.Edge();  e.run(1); e.run(7);
+ei = new fixture.ElseIf(); for (n in [1, 2, 3, 4, 5, 6, 7, 8, 9]) { ei.run(n); } ei.run(2); ei.run(3); ei.plain(2); ei.plain(5);
 d = new fixture.DoWhile(); d.count(1); d.count(3); d.maybe(false);
 savecontent variable="ignored" {
     url.n = 1; include "/fixture/tags.cfm";
@@ -72,6 +73,90 @@ if ((url.mode ?: "") == "unit") {
     } catch (any e) {
         writeOutput("level nope: " & e.type & ": " & e.message & chr(10));
     }
+    abort;
+}
+if ((url.mode ?: "") == "offsets") {
+    // The reports rebuilt from offsets.json alone (see docs/usage.md) must be those of the run: same listing as mode report.
+    out = getTempDirectory() & "branches-" & createUUID();
+    from = out & "-from";
+    coverage.write(measured.files, measured.skipped, out, false, true);
+    coverage.reportFromOffsets(out & "/offsets.json", from, true);
+    for (name in ["cobertura.xml", "summary.txt", "index.html"]) {
+        text = fileRead(from & "/" & name);
+        text = reReplace(text, 'timestamp="[0-9]+"', 'timestamp="T"');
+        text = reReplace(text, "<source>[^<]*</source>", "<source>ROOT</source>");
+        writeOutput("=== " & name & chr(10) & reReplace(text, "(</tr>)", "\1" & chr(10), "all") & chr(10));
+    }
+    directoryDelete(out, true);
+    directoryDelete(from, true);
+    abort;
+}
+if ((url.mode ?: "") == "outside") {
+    // An export whose paths leave the root (a file elsewhere, a ".." out of it, a sibling folder that starts with the root's name): none is read,
+    // and the reason does not tell what the file holds.
+    out = getTempDirectory() & "branches-" & createUUID();
+    coverage.write(measured.files, measured.skipped, out, false, true);
+    data = deserializeJSON(fileRead(out & "/offsets.json"));
+    elsewhere = getTempDirectory() & "outside-" & createUUID() & ".txt";
+    fileWrite(elsewhere, "secret" & chr(10));
+    data.files["src/Calc.cfc"].path = elsewhere;
+    data.files["src/Mix.cfc"].path = root & "src/../../" & getFileFromPath(elsewhere);
+    data.files["src/Edge.cfc"].path = reReplace(root, "/$", "") & "2/src/Edge.cfc";
+    data.files["src/Calc.cfc"].crc32 = "00000000";
+    fileWrite(out & "/outside.json", serializeJSON(data));
+    result = coverage.reportFromOffsets(out & "/outside.json", out & "-from", false);
+    writeOutput("skipped: " & serializeJSON(result.skipped) & chr(10));
+    writeOutput("files: " & result.files & chr(10));
+    writeOutput("leaked: " & (findNoCase("secret", serializeJSON(result.skipped)) > 0 || findNoCase("00000000", serializeJSON(result.skipped)) > 0 || findNoCase("CRC", serializeJSON(result.skipped)) > 0) & chr(10));
+    fileDelete(elsewhere);
+    // What java.io.File puts under a root and CFML reads elsewhere: a relative path (from the folder of the template, not of the JVM) and a
+    // resource with a scheme. The root here is the working folder of the JVM, so both would pass a check of their canonical form alone.
+    cwd = createObject("java", "java.io.File").init(".").getCanonicalPath();
+    wide = new luceecoverage.Coverage(root = cwd, mapping = "/fixture", source = "src");
+    scheme = "ram://outside-" & createUUID() & ".cfm";
+    fileWrite(scheme, "x = 1;" & chr(10));
+    fileWrite(out & "/relative.json", serializeJSON({"version": 1, "files": {"relative": {"path": "run.cfm", "offsets": {"0": 1}}, "scheme": {"path": scheme, "offsets": {"0": 1}}}}));
+    read = wide.readExport(out & "/relative.json");
+    writeOutput("relative and scheme: " & serializeJSON(read.skipped.map(function(s) { return s.file & ": " & s.reason; })) & chr(10));
+    writeOutput("read: " & arrayLen(read.files) & chr(10));
+    fileDelete(scheme);
+    // the file system root as the root of the project: the same files and the same figures, under paths from "/"
+    folder = replace(createObject("java", "java.io.File").init(root & "src").getCanonicalPath(), "\", "/", "all");
+    whole = new luceecoverage.Coverage(root = "/", mapping = "/fixture", source = mid(folder, 2, len(folder)));
+    wholeFiles = whole.measure().files;
+    writeOutput("root /: files " & (arrayLen(wholeFiles) == arrayLen(measured.files) && arrayLen(wholeFiles) > 0) & chr(10));
+    calc = folder & "/Calc.cfc";
+    writeOutput("root /: lines " & (serializeJSON(whole.lines(calc)) == serializeJSON(coverage.lines(calc))) & chr(10));
+    writeOutput("root /: branches " & (arrayLen(whole.branches(calc)) > 0 && arrayLen(whole.branches(calc)) == arrayLen(coverage.branches(calc))) & ", not measured " & arrayLen(whole.getBranchesNotMeasured(calc)) & chr(10));
+    whole.write(wholeFiles, [], out, false, true);
+    writeOutput("root /: cobertura source " & reMatch("<source>[^<]*</source>", fileRead(out & "/cobertura.xml"))[1] & ", export root " & deserializeJSON(fileRead(out & "/offsets.json")).root & chr(10));
+    writeOutput("root /: rebuilt files " & (arrayLen(whole.filesFromOffsets(out & "/offsets.json")) == arrayLen(wholeFiles)) & chr(10));
+    // no source folder (source = ""): the templates are under the root itself. The same files, under paths from there, and the same figures.
+    flat = new luceecoverage.Coverage(root = root & "src", mapping = "/fixture", source = "");
+    flatFiles = flat.measure().files;
+    names = arrayToList(measured.files.map(function(f) { return reReplace(f.file, "^src/", ""); }).sort("text"));
+    writeOutput("no source folder: files " & (compare(arrayToList(flatFiles.map(function(f) { return f.file; }).sort("text")), names) == 0) & chr(10));
+    writeOutput("no source folder: lines " & (serializeJSON(flat.lines(calc)) == serializeJSON(coverage.lines(calc))) & chr(10));
+    writeOutput("no source folder: branches " & (arrayLen(flat.branches(calc)) > 0 && arrayLen(flat.branches(calc)) == arrayLen(coverage.branches(calc))) & ", not measured " & arrayLen(flat.getBranchesNotMeasured(calc)) & chr(10));
+    directoryDelete(out, true);
+    directoryDelete(out & "-from", true);
+    abort;
+}
+if ((url.mode ?: "") == "changed") {
+    // An export whose source is not the one on disk: that file is left out, with the reason, and the others are reported.
+    out = getTempDirectory() & "branches-" & createUUID();
+    coverage.write(measured.files, measured.skipped, out, false, true);
+    data = deserializeJSON(fileRead(out & "/offsets.json"));
+    writeOutput("hashes: " & arrayToList(structKeyArray(data.files).sort("text").map(function(f) { return f & "=" & len(data.files[f].crc32); })) & chr(10));
+    data.files["src/Calc.cfc"].crc32 = "00000000";
+    fileWrite(out & "/changed.json", serializeJSON(data));
+    result = coverage.reportFromOffsets(out & "/changed.json", out & "-from", false);
+    writeOutput("skipped: " & serializeJSON(result.skipped).replace(root, "ROOT/") & chr(10));
+    writeOutput("files: " & result.files & chr(10));
+    text = fileRead(out & "-from/summary.txt");
+    writeOutput(text);
+    directoryDelete(out, true);
+    directoryDelete(out & "-from", true);
     abort;
 }
 if (listFindNoCase("report,plain,prepared", url.mode ?: "")) {

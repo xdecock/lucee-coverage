@@ -27,6 +27,7 @@ component {
     array function find(required string path, required struct offsets, any ast) {
         variables.logged = arguments.offsets;
         variables.decisions = [];
+        variables.elseIf = new ElseIf(arguments.path);
         variables.chains = new ChainLimit();
         var tree = isNull(arguments.ast) ? astFromPath(arguments.path) : arguments.ast;
         walk(tree);
@@ -224,7 +225,12 @@ component {
     /** Appends a decision and returns its index. A decision with a parent is an else if: it has no offset of its own. */
     private numeric function add(required string kind, required struct node, required array arms, numeric parent = 0) {
         var position = has(arguments.node, "start") ? arguments.node.start : arguments.node.test.start;
-        var decision = {"kind": arguments.kind, "line": position.line, "parent": arguments.parent, "arms": arguments.arms};
+        var line = position.line;
+        if (!has(arguments.node, "start")) {
+            // an else if is on the line of its if, which is not the one of its test when the condition starts on the next line
+            line = variables.elseIf.line(position.offset, line);
+        }
+        var decision = {"kind": arguments.kind, "line": line, "parent": arguments.parent, "arms": arguments.arms};
         if (arguments.parent == 0) {
             decision["offset"] = position.offset;
         }

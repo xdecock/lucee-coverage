@@ -12,7 +12,18 @@ export LUCEE_COVERAGE_HOME="${dist}"
 cd "${here}/fixtures"
 
 # TestBox is installed (and patched) before the first start so that both scenarios share one server.
-box install testbox@"${TESTBOX_VERSION:-7.2.2}" --force > "${out}/testbox-install.log" 2>&1
+testbox_version="${TESTBOX_VERSION:-7.2.2}"
+box install testbox@"${testbox_version}" --force > "${out}/testbox-install.log" 2>&1
+# What ForgeBox served is checked, not trusted: `box install` also pulls TestBox's own dependencies (cbstreams, cbMockData, globber) by version range, so the zip alone cannot pin it.
+# The pin is the SHA-256 of test/lib/tree-hash.sh over the installed testbox/ folder (names and contents, symlinks and their targets). A mismatch fails the run: look at what changed,
+# then update the hash on purpose. Another TestBox version needs its own hash in TESTBOX_TREE_SHA256 (the error below prints it).
+# This detects a change of what is measured with; it does not sandbox the install: `box install` has already run, with the packages' own install scripts, when it is checked.
+. "${here}/lib/tree-hash.sh"
+case "${testbox_version}" in 7.2.2) testbox_pin="d4c9cb39be764c6829fc5c31e9d8dafcefc5012be67b0b692e0e2ae14be0ce28";; *) testbox_pin="";; esac
+testbox_pin="${TESTBOX_TREE_SHA256:-${testbox_pin}}"
+[ -n "${testbox_pin}" ] || { echo "ERROR: no SHA-256 pinned for TestBox ${testbox_version}: set TESTBOX_TREE_SHA256 (this is what it would be: $(tree_sha256 testbox))" >&2; exit 1; }
+testbox_got=$(tree_sha256 testbox)
+[ "${testbox_got}" = "${testbox_pin}" ] || { echo "ERROR: the installed TestBox ${testbox_version} hashes to ${testbox_got}, pinned ${testbox_pin}: not used" >&2; exit 1; }
 bash "${dist}/bin/patch-testbox.sh" testbox
 
 server=(name=lucee-coverage-test cfengine="${LUCEE_ENGINE:-lucee@6.2.3}" openbrowser=false trayEnable=false port=8123)

@@ -1,0 +1,6 @@
+hashes: src/Calc.cfc=8,src/DoWhile.cfc=8,src/Edge.cfc=8,src/ElseIf.cfc=8,src/Mix.cfc=8,src/edge.cfm=8,src/imported.cfm=8,src/lib/case.cfm=8,src/tags.cfm=8
+skipped: [{"file":"src/Calc.cfc","reason":"the source is not the one that was recorded (CRC-32 78ef1b5e, the export has 00000000)"}]
+files: 8
+Total coverage: 75.90%
+63 of 83 executable lines in 8 files
+SKIPPED src/Calc.cfc: the source is not the one that was recorded (CRC-32 78ef1b5e, the export has 00000000)

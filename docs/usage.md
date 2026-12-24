@@ -141,13 +141,61 @@ of the source).
  "files": {"src/Calc.cfc": {"path": "/path/to/project/src/Calc.cfc", "offsets": {"65": 1, "92": 1, "142": 0, "171": 0}}}}
 ```
 
+- Each file has a `crc32` of the source it was recorded from (a quick checksum, only there to tell that a file changed). The reports
+  built from an export (see below) leave out a file whose source no longer has that checksum, and say so.
 - Offsets count characters of the source file, in source order, and are those of the file itself: the script-component
   shift of Lucee 5 and 6.0/6.1 is already removed, so the same file gives the same offsets on every engine.
 - A statement that never ran is listed with `0`; a template no one ran is listed with every offset at `0`.
 - Files that came from TestBox's coverage query (`filesFromQuery`) have no offsets and are not in the file.
+- When the agent runs with `expressions`, a file also has `jumps`: the conditional jumps of its compiled page in code order (`line`, `opcode`, `fall`, `taken`), for the branches inside expressions.
 - It is off by default: the other reports do not change.
 
+### When the execution log is not yours to take
+
+Lucee has one execution log per instance, and this tool is one (the bundle sets it in the configuration, the agent replaces
+the factory the configuration returns, see [the agent](agent.md#how-it-works)). On a server where another tool needs the same hook
+(a debugger, an APM agent: check whether yours does), or that you cannot restart with a flag, record somewhere else and
+bring the data back. The offsets are what make that possible: they count characters of the source file, with the script-component
+shift of Lucee 5 and 6.0/6.1 already removed, so the same file gives the same offsets on every engine (`test/branches/engines.sh` records the
+fixtures on Lucee 5.3 to 8.0 and the analysis of the eight exports is identical).
+
+1. **Record on a throwaway Lucee** that runs the same sources: a container with the project mounted at the path the report should
+   show (the `path` of a file in `offsets.json` is where it is read again), with the bundle or the agent, and the tests or the
+   smoke run of the CI job. Any engine of the matrix will do, whatever the server you care about runs.
+2. **Write the offsets**: `report(outputDir, withOffsets = true)`. With the agent started with `expressions`, the file also carries
+   the `jumps` of the expressions (`test/branches/expressions-engines.sh` is the example, on the eight engines).
+3. **Write the reports where the parser is** (Lucee 7.0.0.296+, with the same sources at the `path` of the export):
+
+   ```sh
+   bin/offsets-to-report.sh offsets.json coverage/            # cobertura.xml, summary.txt, index.html (with branches)
+   bin/offsets-to-report.sh offsets.json coverage/ --no-branches
+   bin/offsets-to-report.sh offsets.json coverage/ --root /path/to/project   # when not run from the project folder
+   ```
+
+   The export is data from elsewhere, so it does not choose what is mounted: you do. `--root <dir>` is the folder of the sources (default: the current
+   directory); give the `root` of the export, to which the paths of the report are relative. That folder, and no other, is mounted. A source of the export
+   that is not under it (after symlinks) is left out and listed as `SKIPPED`. `/`, your home folder and the folders that hold it are refused, and so are
+   names with a control character or a `:`.
+
+   It starts a throwaway Lucee 7.1 in Docker (pinned by digest; `IMAGE=` for another one, laid out as the `lucee/lucee` images are) with no network, mounts that folder read-only at the same place,
+   and calls `Coverage.reportFromOffsets(exportPath, outputDir, withBranches)`, which you can call yourself on any Lucee: it needs no
+   recorder, only the export and the sources. A source whose canonical path is not under the `root` of the `Coverage` instance (a path elsewhere, `..` out of it, a link out) is not read and is listed in `skipped` ("outside the root"). The figures are those `report()` writes for a run (the test `test/branches/run.sh` checks that
+   they are identical), and the paths in the report are relative to the `root` of the export.
+
+What this gives, and what it does not:
+
+- The figures are those of **the run you recorded**, not of the traffic of the server that has the other tool. It is a way to measure
+  your tests, not production.
+- The sources must be byte for byte the ones of the recording (same checkout, same line endings and encoding), or the offsets
+  point at other statements. The export has a CRC-32 of each source: a file that does not match (or is not there) is left out of the
+  report, listed as `SKIPPED` in `summary.txt`, and `offsets-to-report.sh` exits with 2 after writing the rest. An export made before
+  this check has no checksum and is taken as it is.
+- With an engine before 7.1, the jumps of expressions are only partly usable: a statement that Lucee compiled with jumps this tool does not
+  know is left out (see [the agent](agent.md#branches-inside-expressions)), never counted wrongly.
+
 ## Branch coverage
+
+Supported Lucee: 7.1 and 8.0 (8.0.0.310 verified, same results as 7.1); 7.0 is partial (see below), and before 7.0.0.296 only line coverage exists.
 
 Coverage has two levels, chosen when you create `Coverage`: `level = "line"` (the default) and `level = "full"`, which adds the
 branch figures. Recording is the same at both, so the level only decides what `report()` does at the end:
@@ -156,7 +204,9 @@ branch figures. Recording is the same at both, so the level only decides what `r
 coverage = new luceecoverage.Coverage(root = root, mapping = "/root", source = "src", level = "full");
 ```
 
-`full` parses every source (about 40 ms per file on Lucee 7.1, several times the cost of the line report). `begin()` starts a
+`full` analyses every source, which costs several times the line report. The parse itself is cheap (`lucee.runtime.util.AstUtil.astFromPath`, about 0.6 ms
+a file in a spike); the time is the CFML walk of the AST that finds the decisions (`Expressions.find()` alone took about 16 ms a file over 163 TestBox
+files). `begin()` starts a
 thread that loads the pages and parses them while the tests run, and `report()` (or `analyzeBranches()`) waits for it and only counts the
 arms of each decision, which is quick: on TestBox's `system/` folder (90 files) the analysis after a 10 second run took 27 to 65 ms instead of
 3.8 s. A file the thread did not reach, or whose statements changed, is parsed at report time. Without time between `begin()` and
@@ -192,6 +242,56 @@ coverage.write(result.files, result.skipped, outputDir, true, false, unanalysed)
 - Without `withBranches` nothing changes: the reports are what they were.
 - Only decisions are counted, not the parts of an expression (`a && b`, `a ? b : c`): see the
   [design](branch-coverage-design.md#limits).
+
+## Asking for one file
+
+A tool that reads the analysis file by file (TestBox's coverage provider, a code browser) does not need `measure()` and `analyzeBranches()` over the
+whole folder. After the capture (`stop()`), `Coverage` answers for one file, loading the page itself (no page class, no script offset shift), and
+keeps each answer until the next `start()` (`Coverage.captureId()` changes), whether or not `report()` or `measure()` ran before. `path` is the canonical
+absolute path of a source under the root and source folder given to `init()`.
+
+| call | answer |
+|---|---|
+| `capabilities()` | `{apiVersion: 1, branches, expressions, spans, exactCounts, lucee, astFromPath, analysis, version, expressionsReason}`. `branches`: the engine can parse sources (`astFromPath`, Lucee 7.0.0.296+; known before a capture). `expressions`: the agent counts the jumps (`Coverage.countsJumps()`), so `and`, `or`, `ternary` and `elvis` decisions exist; a fact of the running JVM, not to be cached across runs. `spans`: the decisions carry spans. `exactCounts`: `false` while the jump counters are plain stores (the counts of expression arms may be low under concurrency, `hits > 0` is exact; a report can say "counts may be low"). `lucee`, `astFromPath`, `analysis`, `version` and `expressionsReason` are informational and optional: `version` is the build version of lucee-coverage, `expressionsReason` is `""` when `expressions` is true and otherwise `agent-not-started-with-expressions` (the agent runs without `=expressions`), `bundle-mode` (the bundle has no jump probes) or `no-agent`; and the engine's version string, whether the engine has `astFromPath` (what `branches` tests), and the implementation this instance runs (`"cfml"`). Before 7.0.0.296 only line coverage exists. |
+| `lines(path)` | struct, line number (as a string) -> hits: exactly the executable lines, 0 when never run. A line with a decision but no statement of its own is a key too. Empty for a page that was not instrumented. Throws `lucee.coverage.page` when the page cannot be loaded. |
+| `branches(path)` | array of decisions, sorted by line then by where the first span starts (decisions of statements and of expressions interleaved). `[]`, never an error, when the file cannot be analysed, when the engine cannot parse, and when the source is not the one that was recorded (its CRC-32 differs: checked at each call). A file that never ran gives its decisions with 0 hits. |
+| `getBranchesNotMeasured(path)` | array of `{line, reason}`: what the analysis left out, so that an absent decision is not read as "no branch". |
+
+A decision is `{kind, line, reached, arms: [{label, hits, measurable}], spans: [{from: {line, column}, to: {line, column}, hits}]}` (it also carries
+`covered`, `total` and `arms[].exact`, which a consumer may ignore):
+
+- `kind`: `if`, `switch`, `loop`, `catch`, `and`, `or`, `ternary`, `elvis`. One `&&` is two decisions (`left true`/`left false`, then `right true`/`right false`, each
+  with its own `reached`); `a && b && c` is nested. `reached` is how often the decision was evaluated, `-1` when that cannot be known (a do-while loop: Lucee logs no
+  offset for it; an `else if` whose parent is unknown). The `line` of a do-while is the line of the first statement of its body.
+- The counts of `and`, `or`, `ternary` and `elvis` arms are plain stores in shared arrays: `hits > 0` is exact, the number may be low when threads went through the same jump
+  at the same moment. The counts of statement decisions are exact.
+- **Spans** are the parts of the source a decision tells about: for `and`/`or` the operand tested (`hits` = `reached`); for a `ternary` the then result and the else result;
+  for an `elvis` the left side (`hits` = `reached`) and the right side. Statement decisions have none. Lines and columns are 1-based; a column counts **UTF-16 units** (an emoji is 2, a tab is 1),
+  the end is exclusive, a CRLF file has the same columns as the LF one (the carriage return is the last character of its line, and no span ends after it), and a
+  byte order mark is not counted (the parser does not). A span covers the whole part and is trimmed; the brackets that enclose a part are its own (`a || ( b )` has `( b )` as its right operand, a comment between the bracket and the part does not change that unless it holds a quote or a bracket); one that cannot be closed (unbalanced, ambiguous, the parser gave no position)
+  is left out, never shortened, so a decision can have fewer spans than parts: a `null` literal, or `"#a#" & b`, has none. The spans of one decision never overlap. On Lucee 7.0 the AST gives a
+  ternary the same node for its two results, so a ternary has no spans there (the other kinds do).
+
+`getBranchesNotMeasured(path)` reasons, a fixed list:
+
+| reason | when |
+|---|---|
+| `jump-count-mismatch` | the compiled code of the line has jumps the model does not know (a ternary or `&&` in a `finally`, a construct that was not checked): the line is withheld, no count can be wrong |
+| `string-expression` | the `and`/`or` is in a string that Lucee evaluates at run time (`<cfloop condition="a and b">`): there is no jump |
+| `expression-too-long` | with `=expressions`: an expression of the statement nests more than 200 logical operators (`and`, `or`, `xor`, `eqv`, `imp`, `?:`, ternaries), see [long condition chains](#long-condition-chains): the decisions inside the expressions of that statement are withheld. New word of the fixed list (additive, `apiVersion` stays 1) |
+| `analysis-failed` | the source could not be parsed or walked: every executable line (or every line with a jump) is listed |
+| `not-instrumented` | the page has statements Lucee logs, but was compiled without the execution log (before the agent, or loaded from Lucee's class cache): `line` is 1 and stands for the file. A page with nothing executable (an interface, an empty component, a component whose functions are all empty, one with only pseudo-constructor assignments such as `this.name = "x";`, the empty component MockBox generates for a stub) has no entry: `lines()` is `{}`, `branches()` is `[]`, it is 0 of 0. `PageHits.isInstrumented()` is false for both; the analysis parses the source, only for such a page, to tell them apart (a statement in the body of a function, closure or `cffunction`; in a template, any content but whitespace). The statements of a component outside its functions are never logged by Lucee, so they do not count |
+| `compile-error` | the page could not be loaded, or the path is not a source of the project: `line` is 1 and stands for the file |
+
+#### Long condition chains
+
+The analysis walks an expression, and a chain that is long enough overflows the stack of the thread. An expression is measured up to **200 logical operators on one path through it** (`ChainLimit.MAX_CHAIN_OPERATORS`, the same in `cfml/ChainLimit.cfc`): a flat `a && b && ...` of 201 operands is, one of 202 is not. `and`, `or`, `xor`, `eqv`, `imp`, `?:` and ternaries count, whether the chain goes to the left or, with brackets, to the right; comparisons, `not`, casts, assignments and the other operators are passed through; a call starts again at 0.
+
+Over the limit, the statement is listed as `expression-too-long` and has no decision inside its expressions. Its lines are measured like any other, an `if` or a loop keeps its own decision, and the other statements are not affected. Decisions written inside a function that is itself part of such an expression are not listed.
+
+The limit is far above what is written by hand and below what gives way first, Lucee's own compiler, which overflowed (Lucee 7.1) at about 2000 operands on the default 1 MB stack, 840 on 512 KB and 300 on 256 KB; the analysis in Java at about 2600, 1150 and 500. Note that a method the agent's counters would make larger than the JVM allows is not instrumented at all (the agent says so on the console): a component whose functions Lucee compiles into one method, with several chains of hundreds of operands, can reach that.
+
+A file changed since the capture gives `[]` for both `branches()` and `getBranchesNotMeasured()`: nothing the analysis says is valid for it.
 
 ## Large runs: the budget of recorded statements
 
