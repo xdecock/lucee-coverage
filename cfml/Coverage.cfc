@@ -235,7 +235,7 @@ component {
                     // the file keeps the figures of the jumps
                 }
             }
-            file.branches = decisions;
+            file.branches = sortDecisions(decisions);
             file.branchCovered = 0;
             file.branchTotal = 0;
             for (var decision in decisions) {
@@ -254,6 +254,28 @@ component {
             }
         }
         return unanalysed;
+    }
+
+    /**
+     * The decisions of a file in source order: by line, then where their first span starts (a decision with no span, a statement's,
+     * is before the expressions of its line), then as they were found. A decision of an expression has no other position.
+     */
+    private array function sortDecisions(required array decisions) {
+        var keyed = [];
+        for (var i = 1; i <= arrayLen(arguments.decisions); i++) {
+            var spans = arguments.decisions[i].spans ?: [];
+            keyed.append({"decision": arguments.decisions[i], "line": arguments.decisions[i].line, "at": arrayLen(spans) ? spans[1].from.line * 100000 + spans[1].from.column : 0, "index": i});
+        }
+        keyed.sort(function(a, b) {
+            if (a.line != b.line) return a.line - b.line;
+            if (a.at != b.at) return a.at - b.at;
+            return a.index - b.index;
+        });
+        var sorted = [];
+        for (var entry in keyed) {
+            sorted.append(entry.decision);
+        }
+        return sorted;
     }
 
     /**

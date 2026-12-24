@@ -13,3 +13,10 @@
 <cfloop from="1" to="#url.n#" index="i">
     <cfset c = i>
 </cfloop>
+<cfif url.n eq 0>
+    <cfset a = 1>
+<cfelseif
+    url.n eq 1
+>
+    <cfset a = 2>
+</cfif>

@@ -1,0 +1,4 @@
+# the CRLF fixture must keep its line ends: its spans are checked on them
+test/branches/expressions/src/Crlf.cfc -text
+test/branches/expressions/src/ChainCrlf.cfc -text
+test/branches/expressions/src/CommentsCrlf.cfc -text

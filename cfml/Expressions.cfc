@@ -23,13 +23,17 @@ component {
     variables.tryDepth = 0;
     variables.hoisted = 0;
     variables.noise = [];
+    variables.spans = "";
+    variables.extents = createObject("java", "java.util.IdentityHashMap").init();
+    variables.sourcePath = "";
 
     /**
      * The state of a parse lives in this component: use one instance per thread (the preparation thread of Coverage has its own).
      *
      * @ast the parse of the file when the caller has it already (shared with Decisions.find()); parsed here when not given
      * @return struct: events (struct "first:last line of a statement" -> array of the jumps expected in it, in code order:
-     *         {role, kind, label, line, reportLine}; role is "skip" for a jump that is not a decision of the source)
+     *         {role, kind, label, line, reportLine, parts}; role is "skip" for a jump that is not a decision of the source,
+     *         parts for a decision: the ranges of source it tells about, see spanOf())
      *         and ranges (array of {first, last}: the lines of every statement)
      */
     struct function find(required string path, any ast) {
@@ -41,6 +45,10 @@ component {
         variables.hoisted = 0;
         variables.noise = [];
         variables.ranges = {};
+        variables.spans = "";
+        variables.extents = createObject("java", "java.util.IdentityHashMap").init();
+        variables.sourcePath = arguments.path;
+        variables.elseIf = new ElseIf(arguments.path);
         variables.chains = new ChainLimit();
         var tree = isNull(arguments.ast) ? astFromPath(arguments.path) : arguments.ast;
         variables.chains.apply(tree);
@@ -304,7 +312,16 @@ component {
             arm["exact"] = true;
             covered += arm.hits > 0 ? 1 : 0;
         }
-        return {"kind": arguments.event.kind, "line": arguments.line, "reached": fall + taken, "arms": arms, "covered": covered, "total": 2};
+        // The parts of the source this decision tells about, with how often each was evaluated: an operand of && / ||, the two
+        // results of a ternary, both sides of ?: . A part that could not be closed is not there (see Spans.cfc).
+        var hits = {"reached": fall + taken, "first": first.hits, "second": second.hits};
+        var spans = [];
+        for (var part in arguments.event.parts ?: []) {
+            if (!structIsEmpty(part.span)) {
+                spans.append({"from": part.span.from, "to": part.span.to, "hits": hits[part.hits]});
+            }
+        }
+        return {"kind": arguments.event.kind, "line": arguments.line, "reached": fall + taken, "arms": arms, "covered": covered, "total": 2, "spans": spans};
     }
 
     // ---- compiling the AST in the head ----
@@ -330,6 +347,50 @@ component {
             "role": arguments.role, "kind": arguments.kind, "line": line, "label": arguments.label,
             "reportLine": variables.statementLine > 0 ? variables.statementLine : line, "statement": variables.statementKey
         };
+    }
+
+    // ---- where a decision is in the source ----
+
+    // The parts of the source a decision tells about: [{hits: which count of the decision it is evaluated as, span}]. Only for a
+    // jump that is a decision (role is not "skip"): the walk of a node and the text are not paid for the others.
+    private array function partsOf(required array nodes, required array hits) {
+        var parts = [];
+        for (var i = 1; i <= arrayLen(arguments.nodes); i++) {
+            parts.append({"hits": arguments.hits[i], "span": spanOf(arguments.nodes[i])});
+        }
+        // a ternary's two parts, or the two sides of ?: , that overlap are not told apart: neither is given
+        if (arrayLen(parts) == 2 && !structIsEmpty(parts[1].span) && !structIsEmpty(parts[2].span) && before(parts[2].span.from, parts[1].span.to)) {
+            parts[1].span = {};
+            parts[2].span = {};
+        }
+        return parts;
+    }
+
+    private boolean function before(required struct a, required struct b) {
+        return a.line < b.line || (a.line == b.line && a.column < b.column);
+    }
+
+    // Where a node is in the source: {from: {line, column}, to: {line, column}}, completed and trimmed from the text; empty
+    // when nothing in it has a position or the range cannot be closed. The parser's own range can be short (a dotted name is
+    // reported as its first word, a ternary starts at its consequent), so the range is the widest of the node and of everything under it.
+    private struct function spanOf(any node) {
+        var bounds = {"low": -1, "high": -1};
+        extent(arguments.node, bounds);
+        if (bounds.low < 0 || bounds.high <= bounds.low) {
+            return {};
+        }
+        if (!isObject(variables.spans)) {
+            // The parser's offsets do not count a byte order mark (its columns do not either), so the text is read without it.
+            var source = charsetEncode(fileReadBinary(variables.sourcePath), "utf-8");
+            variables.spans = new Spans(len(source) && asc(left(source, 1)) == 65279 ? mid(source, 2, len(source)) : source);
+        }
+        return variables.spans.close(bounds.low, bounds.high);
+    }
+
+    private void function extent(any node, required struct bounds) {
+        if (!isNull(arguments.node)) {
+            variables.chains.extent(arguments.node, arguments.bounds, variables.extents);
+        }
     }
 
     // The children of a node in the order the code runs them: lists keep theirs, the others are put in source order. "listed"
@@ -380,7 +441,8 @@ component {
     }
 
     // Starts a statement when the node is one (see walk()); returns what leave() needs.
-    private struct function enter(any node, required boolean listed) {
+    // line: the line the statement is reported on, when it is not the one of its position (an else if); 0 for that one
+    private struct function enter(any node, required boolean listed, numeric line = 0) {
         var state = {"outer": variables.statementLine, "outerKey": variables.statementKey, "statement": false};
         var type = typeOf(arguments.node);
         // The text between the tags of a template is a statement that outputs a string literal: no jump is in it, and its
@@ -397,13 +459,21 @@ component {
             // starts, and the end of a call stops at its callee.
             variables.statementCount++;
             variables.statementKey = "s" & variables.statementCount;
-            variables.statementLine = lineOf(bounds);
+            variables.statementLine = arguments.line > 0 ? arguments.line : lineOf(bounds);
             variables.ranges[variables.statementKey] = {"first": variables.statementLine, "last": variables.statementLine};
         }
         if (!text) {
             widen(arguments.node);
         }
         return state;
+    }
+
+    // the line of the if of an else if (the test starts on the next line when the condition is on its own line)
+    private numeric function elseIfLine(required any test) {
+        if (!has(arguments.test, "start") || !has(arguments.test.start, "offset")) {
+            return 0;
+        }
+        return variables.elseIf.line(arguments.test.start.offset, arguments.test.start.line);
     }
 
     private void function leave(required struct state) {
@@ -464,7 +534,7 @@ component {
                         // not in the lines of the statement it is nested in.
                         // The same for a do-while, which has no position at all: its test is on its own line, not on the one of the function.
                         var chained = (type == "IfStatement" || type == "DoWhileStatement") && !has(arguments.node, "start");
-                        var state = chained ? enter(arguments.node.test, true) : {};
+                        var state = chained ? enter(arguments.node.test, true, type == "IfStatement" ? elseIfLine(arguments.node.test) : 0) : {};
                         testNow(arguments.node.test, arguments.events, arguments.skip || inFor);
                         if (chained) {
                             leave(state);
@@ -573,6 +643,9 @@ component {
         if (type == "BinaryExpression" && op == "ELVIS") {
             var elvis = event(arguments.skip ? "skip" : "elvis", "elvis", arguments.node);
             // The left side is computed, then tested for null, then the right side is.
+            if (!arguments.skip) {
+                elvis["parts"] = partsOf([arguments.node.left, arguments.node.right], ["reached", "second"]);
+            }
             found = [{"walk": arguments.node.left, "skip": arguments.skip}, {"add": elvis}, {"walk": arguments.node.right, "skip": arguments.skip}];
             // A variable is compiled where it stands; anything else (a call, a ternary, an other ?:, new, a literal, a static access) in
             // a method of its own, whose jumps are listed after those of the statement.
@@ -591,7 +664,10 @@ component {
             return found;
         }
         if (type == "ConditionalExpression") {
-            test(found, arguments.node.test, arguments.skip ? "skip" : "ternary", "ternary", "", arguments.skip);
+            var ternary = test(found, arguments.node.test, arguments.skip ? "skip" : "ternary", "ternary", "", arguments.skip);
+            if (!arguments.skip) {
+                ternary["parts"] = partsOf([arguments.node.consequent, arguments.node.alternate], ["first", "second"]);
+            }
             found.append({"walk": arguments.node.consequent, "skip": arguments.skip});
             found.append({"walk": arguments.node.alternate, "skip": arguments.skip});
             return found;
@@ -789,6 +865,10 @@ component {
     private struct function test(required array steps, any node, required string role, required string kind, required string label, required boolean skip) {
         arguments.steps.append({"walk": arguments.node, "skip": arguments.skip});
         var decision = event(arguments.role, arguments.kind, isStruct(arguments.node) ? arguments.node : {}, arguments.label);
+        // the operand of AND / OR is what the decision tells about (the parts of a ternary are set by its caller)
+        if (arguments.role == "operand") {
+            decision["parts"] = partsOf([arguments.node], ["reached"]);
+        }
         arguments.steps.append({"add": decision});
         return decision;
     }

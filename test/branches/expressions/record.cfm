@@ -33,6 +33,8 @@ for (fn in ["r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", 
 dw = new fixture.DoWhile(); dw.d1(true); dw.d1(false); dw.w1(true); dw.w1(false);
 m = new fixture.Multi();
 m.m1(true, 1, 2); m.m1(false, 1, 2); m.m2(true, false); m.m2(true, true);
+m.m3(1, 0); m.m3(2, 1); m.m3(2, 0); m.m3(3, 0);
+m.m4(1, 0); m.m4(2, 2); m.m4(2, 3); m.m5(1, 0); m.m5(2, 2); m.m5(2, 3);
 sp = new fixture.Spread();
 for (args in [[1, 1], [2, 1], [3, 0], [3, 1], [0, 2]]) {
     sp.s1(args[1], args[2]); sp.s2(args[1], args[2]); sp.s3(args[1], args[2]); sp.s4(args[1], args[2]); sp.s5(args[1], args[2]);
@@ -59,10 +61,34 @@ for (fn in ["t01", "t02", "t03", "t04", "t05", "t06", "t07", "t08"]) {
 try { tu = new fixture.ElvisThrowStaticUse(); for (args in modes) { try { tu.u1(args[1]); } catch (any ignored) { } } } catch (any ignored) { }
 try { tu = new fixture.ElvisThrowStaticUse(); tu.u2(true); tu.u2(false); } catch (any ignored) { }
 new fixture.Str().s1();
+// The shapes whose spans are checked: member access, calls, literals, tabs, multi-byte text, CRLF, a byte order mark.
+shape = {name: true, k: true, y: true, items: [true], a: {k: true}, f: function(x = 0, y = 0) { return x; }, g: function(x = 0) { return x; }};
+for (fixture in ["Odd", "Crlf", "Astral", "Bom"]) {
+    object = new "fixture.#fixture#"();
+    for (fn in getMetaData(object).functions) {
+        if (fn.name == "f") continue;
+        for (flag in [true, false, shape]) {
+            try { invoke(object, fn.name, {a: flag, s: shape, b: flag}); } catch (any ignored) { }
+        }
+    }
+}
+for (fixture in ["Chain", "ChainCrlf", "StaticAccess", "Comments", "CommentsCrlf", "OneLine"]) {
+    object = new "fixture.#fixture#"();
+    for (fn in getMetaData(object).functions) {
+        if (fn.name == "foo") continue;
+        for (flag in [true, false]) invoke(object, fn.name, {a: flag});
+    }
+}
 savecontent variable="ignored" {
     url.a = 1; url.b = 0; include "/fixture/hard.cfm";
     url.a = 0; url.b = 1; include "/fixture/hard.cfm";
     include "/fixture/loops.cfm";
     include "/fixture/str.cfm";
+    url.a = 1; include "/fixture/tags.cfm";
+    url.a = 0; include "/fixture/tags.cfm";
+    url.a = 1; url.e = 1; include "/fixture/chain.cfm"; structDelete(url, "e");
+    url.a = 0; include "/fixture/chain.cfm";
+    url.a = 1; include "/fixture/comments.cfm";
+    url.a = 0; include "/fixture/comments.cfm";
 }
 </cfscript>
