@@ -51,7 +51,7 @@ diff <(echo "${report}") "${here}/expected-report${sfx}.txt" || { echo "FAIL: th
 diff <(echo "${plain}") "${here}/expected-plain${sfx}.txt" || { echo "FAIL: the reports without branches differ from test/branches/expected-plain.txt (< actual, > expected)"; failed=1; }
 diff <(echo "${nsc}") "${here}/expected${sfx}.txt" || { echo "FAIL: with full null support the decisions differ from expected.txt (< actual, > expected)"; failed=1; }
 diff <(echo "${nscReport}") "${here}/expected-report${sfx}.txt" || { echo "FAIL: with full null support the reports differ from expected-report.txt (< actual, > expected)"; failed=1; }
-diff <(echo "${prepared}" | head -n 1) <(echo "prepared files: 7 of 7") || { echo "FAIL: the thread started by begin() did not parse every file"; failed=1; }
+diff <(echo "${prepared}" | head -n 1) <(echo "prepared files: 8 of 8") || { echo "FAIL: the thread started by begin() did not parse every file"; failed=1; }
 diff <(echo "${prepared}" | tail -n +2) "${here}/expected-report.txt" || { echo "FAIL: with the sources parsed in the background the reports differ from expected-report.txt (< actual, > expected)"; failed=1; }
 diff <(echo "${unit}") "${here}/expected-unit.txt" || { echo "FAIL: the edge cases differ from test/branches/expected-unit.txt (< actual, > expected)"; failed=1; }
 [ "${failed}" = 0 ] && echo "branches: the decisions and the reports are the expected ones"

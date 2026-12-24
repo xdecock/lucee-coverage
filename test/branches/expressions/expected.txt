@@ -1,0 +1,176 @@
+== src/DoWhile.cfc
+and line 7 reached=4 left true=3 left false=1
+and line 7 reached=3 right true=2 right false=1
+and line 12 reached=5 left true=4 left false=1
+and line 12 reached=4 right true=3 right false=1
+statements not measured: 0
+== src/Fin.cfc
+ternary line 20 reached=4 then=2 else=2
+ternary line 30 reached=4 then=2 else=2
+ternary line 39 reached=2 then=1 else=1
+statements not measured: 3
+  line 8: 1 jumps expected, 2 found
+  line 15: 1 jumps expected, 2 found
+  line 51: 1 jumps expected, 4 found
+== src/Hard.cfc
+ternary line 5 reached=4 then=2 else=2
+ternary line 6 reached=4 then=2 else=2
+ternary line 6 reached=2 then=1 else=1
+and line 7 reached=4 left true=2 left false=2
+and line 7 reached=2 right true=1 right false=1
+or line 8 reached=4 left true=2 left false=2
+and line 8 reached=2 left true=1 left false=1
+and line 8 reached=1 right true=1 right false=0
+or line 8 reached=2 right true=1 right false=1
+ternary line 9 reached=4 then=2 else=2
+ternary line 10 reached=4 then=2 else=2
+and line 12 reached=5 left true=2 left false=3
+and line 12 reached=2 right true=1 right false=1
+elvis line 13 reached=4 left=4 right=0
+elvis line 13 reached=0 left=0 right=0
+ternary line 14 reached=4 then=2 else=2
+and line 14 reached=4 left true=2 left false=2
+and line 14 reached=2 right true=1 right false=1
+ternary line 14 reached=4 then=1 else=3
+ternary line 15 reached=4 then=2 else=2
+ternary line 15 reached=4 then=2 else=2
+ternary line 16 reached=4 then=2 else=2
+ternary line 16 reached=4 then=2 else=2
+and line 22 reached=4 left true=2 left false=2
+or line 22 reached=2 left true=1 left false=1
+or line 22 reached=1 right true=0 right false=1
+and line 22 reached=2 right true=1 right false=1
+ternary line 23 reached=1 then=0 else=1
+ternary line 24 reached=4 then=2 else=2
+ternary line 24 reached=2 then=1 else=1
+statements not measured: 0
+== src/Lit.cfc
+ternary line 2 reached=2 then=0 else=2
+elvis line 4 reached=2 left=2 right=0
+ternary line 5 reached=2 then=1 else=1
+ternary line 6 reached=2 then=1 else=1
+ternary line 7 reached=2 then=1 else=1
+ternary line 8 reached=2 then=0 else=2
+ternary line 9 reached=2 then=1 else=1
+ternary line 10 reached=2 then=1 else=1
+ternary line 11 reached=2 then=1 else=1
+and line 11 reached=2 left true=1 left false=1
+and line 11 reached=1 right true=1 right false=0
+ternary line 12 reached=2 then=1 else=1
+ternary line 13 reached=2 then=1 else=1
+ternary line 14 reached=2 then=2 else=0
+elvis line 15 reached=1 left=1 right=0
+elvis line 16 reached=1 left=1 right=0
+elvis line 17 reached=1 left=1 right=0
+elvis line 18 reached=1 left=1 right=0
+elvis line 19 reached=1 left=1 right=0
+statements not measured: 0
+== src/Multi.cfc
+ternary line 3 reached=2 then=1 else=1
+and line 9 reached=2 left true=2 left false=0
+and line 9 reached=2 right true=1 right false=1
+or line 9 reached=2 left true=2 left false=0
+or line 9 reached=0 right true=0 right false=0
+and line 14 reached=2 left true=1 left false=1
+and line 14 reached=1 right true=1 right false=0
+statements not measured: 0
+== src/Rest.cfc
+or line 8 reached=1 left true=0 left false=1
+or line 8 reached=1 right true=1 right false=0
+or line 20 reached=4 left true=0 left false=4
+or line 20 reached=4 right true=4 right false=0
+or line 31 reached=1 left true=1 left false=0
+or line 31 reached=0 right true=0 right false=0
+ternary line 31 reached=1 then=1 else=0
+ternary line 47 reached=2 then=1 else=1
+or line 55 reached=2 left true=2 left false=0
+or line 55 reached=0 right true=0 right false=0
+ternary line 55 reached=2 then=2 else=0
+ternary line 63 reached=2 then=2 else=0
+ternary line 67 reached=4 then=4 else=0
+ternary line 68 reached=4 then=4 else=0
+or line 75 reached=2 left true=0 left false=2
+or line 75 reached=2 right true=2 right false=0
+or line 89 reached=2 left true=0 left false=2
+or line 89 reached=2 right true=2 right false=0
+or line 103 reached=2 left true=0 left false=2
+or line 103 reached=2 right true=2 right false=0
+or line 127 reached=2 left true=1 left false=1
+or line 127 reached=1 right true=0 right false=1
+or line 139 reached=2 left true=1 left false=1
+or line 139 reached=1 right true=0 right false=1
+or line 151 reached=2 left true=0 left false=2
+or line 151 reached=2 right true=2 right false=0
+or line 163 reached=2 left true=1 left false=1
+or line 163 reached=1 right true=0 right false=1
+or line 175 reached=2 left true=1 left false=1
+or line 175 reached=1 right true=0 right false=1
+ternary line 188 reached=2 then=1 else=1
+and line 192 reached=2 left true=1 left false=1
+and line 192 reached=1 right true=1 right false=0
+ternary line 202 reached=2 then=1 else=1
+ternary line 214 reached=2 then=1 else=1
+ternary line 224 reached=2 then=2 else=0
+ternary line 227 reached=2 then=1 else=1
+statements not measured: 0
+== src/Spread.cfc
+ternary line 11 reached=3 then=2 else=1
+and line 18 reached=5 left true=1 left false=4
+and line 18 reached=1 right true=0 right false=1
+ternary line 26 reached=10 then=8 else=2
+ternary line 32 reached=5 then=3 else=2
+or line 37 reached=5 left true=1 left false=4
+or line 37 reached=4 right true=2 right false=2
+statements not measured: 0
+== src/Str.cfc
+statements not measured: 1
+  line 4: 0 jumps expected, 0 found (string-expression)
+== src/Try.cfc
+ternary line 5 reached=2 then=1 else=1
+ternary line 12 reached=4 then=2 else=2
+ternary line 23 reached=2 then=1 else=1
+ternary line 29 reached=2 then=1 else=1
+ternary line 38 reached=2 then=1 else=1
+ternary line 50 reached=2 then=1 else=1
+elvis line 61 reached=1 left=1 right=0
+elvis line 72 reached=2 left=2 right=0
+ternary line 77 reached=2 then=1 else=1
+ternary line 97 reached=4 then=2 else=2
+ternary line 104 reached=4 then=2 else=2
+ternary line 117 reached=1 then=1 else=0
+and line 126 reached=4 left true=2 left false=2
+and line 126 reached=2 right true=1 right false=1
+ternary line 140 reached=2 then=1 else=1
+statements not measured: 1
+  line 90: 1 jumps expected, 2 found
+== src/hard.cfm
+ternary line 3 reached=2 then=1 else=1
+and line 4 reached=2 left true=1 left false=1
+and line 4 reached=1 right true=0 right false=1
+or line 7 reached=2 left true=1 left false=1
+and line 7 reached=1 left true=1 left false=0
+and line 7 reached=1 right true=1 right false=0
+or line 7 reached=1 right true=1 right false=0
+and line 10 reached=2 left true=1 left false=1
+and line 10 reached=1 right true=0 right false=1
+elvis line 11 reached=2 left=2 right=0
+ternary line 12 reached=2 then=1 else=1
+ternary line 12 reached=1 then=0 else=1
+statements not measured: 1
+  line 13: 0 jumps expected, 0 found (string-expression)
+== src/loops.cfm
+ternary line 3 reached=2 then=1 else=1
+ternary line 5 reached=2 then=1 else=1
+ternary line 8 reached=2 then=1 else=1
+ternary line 9 reached=2 then=1 else=1
+ternary line 10 reached=2 then=1 else=1
+statements not measured: 1
+  line 7: 2 jumps expected, 9 found
+== src/str.cfm
+and line 9 reached=1 left true=1 left false=0
+and line 9 reached=1 right true=1 right false=0
+statements not measured: 4
+  line 2: 0 jumps expected, 0 found (string-expression)
+  line 3: 0 jumps expected, 0 found (string-expression)
+  line 6: 0 jumps expected, 0 found (string-expression)
+  line 8: 0 jumps expected, 0 found (string-expression)

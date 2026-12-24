@@ -41,6 +41,8 @@ The recorder under load (closures, a file compiled again, a budget of recorded s
 
 The decision finder and branch figures have their own check: `test/branches/run.sh` (docker and the jar from `gradle dist`; `UPDATE=1` rewrites the expected files,
 read the diff) on Lucee 7.1, and `test/branches/engines.sh` (docker and `jq`) records the fixtures on every engine and joins them with a 7.1 parse.
+`test/branches/chain.sh [image]` checks the limit on a condition chain (`expression-too-long`: chains at the limit, one over and far over are generated, their neighbours stay measured, Java and CFML give the same), `MODE=expressions` (default), `agent` or `bundle`.
+
 When you change the fixtures, a line number in a check is a line of a fixture file.
 
 The recorder runs on every statement Lucee executes, so its hit path must stay cheap: `test/bench/run.sh` times a flat loop,

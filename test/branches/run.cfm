@@ -8,6 +8,7 @@ coverage.begin();
 c = new fixture.Calc();  c.sign(5); c.sign(5); c.sign(-3);
 m = new fixture.Mix();   m.run("a", 2); m.run("b", 3); m.run("a", 1);
 e = new fixture.Edge();  e.run(1); e.run(7);
+d = new fixture.DoWhile(); d.count(1); d.count(3); d.maybe(false);
 savecontent variable="ignored" {
     url.n = 1; include "/fixture/tags.cfm";
     url.n = 3; include "/fixture/tags.cfm";
@@ -23,6 +24,10 @@ if ((url.mode ?: "") == "unit") {
         {"label": "then", "offset": 10, "exact": true, "implicit": false},
         {"label": "else", "exact": true, "implicit": true}]}], {"10": 2});
     writeOutput("unlogged decision: reached=" & n[1].reached & " then=" & n[1].arms[1].hits & " else measurable=" & n[1].arms[2].measurable & " covered " & n[1].covered & "/" & n[1].total & chr(10));
+    // a string expression whose literal has no position is reported on the line of its tag, not on line 0
+    noPosition = {"type": "Program", "body": [{"type": "CFMLTag", "name": "loop", "start": {"line": 5}, "attributes": [
+        {"type": "Attribute", "name": "condition", "value": {"type": "StringLiteral", "value": "a and b"}}]}]};
+    writeOutput("string expression without a position: lines " & serializeJSON(new luceecoverage.StringExpressions().lines(noPosition)) & chr(10));
     // every file unanalysed: no branch to count, so the same "0" in cobertura.xml and in summary.txt
     out = getTempDirectory() & "branches-" & createUUID();
     coverage.write(measured.files, [], out, false, false, [{"file": "a.cfc", "reason": "boom"}]);

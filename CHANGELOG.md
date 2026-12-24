@@ -3,6 +3,15 @@
 ## Unreleased
 
 ### Added
+
+### Fixed
+- **A very long `&&` / `||` / ternary / `?:` chain no longer overflows the stack of the analysis**: an expression that nests more than 200 logical operators is not measured and its statement is listed by `getBranchesNotMeasured()` as `expression-too-long` (with `=expressions`); its lines and the other statements are measured as before. The CFML analysis, which overflowed at about 160 operands on the default stack, no longer recurses over an expression.
+- **An `&&` / `||` / `?:` in the condition of an `if` whose body is on the same line** (`if ( a && b ) { return x; }`) was withheld as `jump-count-mismatch`: the `return` is the innermost statement of the line, so it took the jumps of the condition. A line is now owned by the innermost statement that has jumps of its own on it (both implementations). Still withheld, safely: a body on that line that has jumps too (`if ( a && b ) { x = c ? 1 : 2; }`). Reported by a consumer; fixture `expressions/src/OneLine.cfc`.
+
+### Added
+- Branches: a `do { } while (c)` loop is a decision with a `body` arm (the iterations; the loop's own reach count is `n/a`, Lucee logs no position for it), and the `&&`/`||` of its condition are counted on the line of the condition, not on the line of the enclosing function.
+- **The branches of a string expression are reported as not measured.** `<cfloop condition="a and b">` is evaluated by Lucee's interpreter at run time, so the page has no jump for the `and`: the line
+  was silently absent from the branch figures. `analyzeBranches()` now lists it in `expressionUnmeasured` with `reason: "string-expression"` (and counts it in `expressionLinesNotMeasured`) when the condition holds `and`, `or`, `&&`, `||` or `?` outside a quoted string.
 - **A budget for what a capture records.** A mutation run, or a server that generates code, can execute an endless number of distinct statements. The recorder now stops
   creating counters past a budget (by default heap/1000 statements, about a quarter of the heap at the roughly 250 bytes a statement costs, between 250 000 and 10 million; a budget you set is clamped to the same quarter of the heap, `Coverage.maxEntriesCeiling()`, with a line on stderr): the statements already recorded keep counting,
   the others are counted as dropped, and the run says so on stderr and as a `WARNING n hits were not recorded` line in `summary.txt`. Set it with `-Dlucee.coverage.maxEntries=<n>`,
@@ -18,6 +27,8 @@
   unchanged; a tag component follows the template rules. The branch figures are the same; a branch arm that began with a newline now begins at its first tag (`then@52` is `then@57` in `test/branches/expected.txt`).
 
 ### Fixed
+- `StringExpressions` (`.cfc` and Java port): a string expression whose literal carries no position was reported on line 0: the `?: lineOf(tag)` fallback never ran because `lineOf` returns 0, not null, and the Java port had no fallback. Both now use the line of the `cfloop` tag. Not reachable with parsed source (Lucee 7.1 and 8.0 always position the literal), only with a hand-built tree.
+- `Expressions.cfc`: `variables.tryDepth--` in a `finally` failed on Lucee 5.3 ("variable [variables] doesn't exist"); it is a plain assignment now.
 - Offsets that an earlier compilation of a file recorded, and that the page loaded now does not list (an edit, a mutant written over the same path), are no longer reported as its statements, and the hits left out are counted (`Coverage.staleHits()`, a `WARNING` line in `summary.txt`) so that nothing is lost silently. An offset both compilations list keeps its hits (same location): start a capture per version.
 
 ## 1.1.1 (2026-12-18)
