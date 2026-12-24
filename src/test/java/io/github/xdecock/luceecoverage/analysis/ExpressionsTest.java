@@ -148,6 +148,57 @@ class ExpressionsTest {
         assertEquals(2L, reached(counted, "ternary"));
     }
 
+    // line 1: x = c ? (a && b) : (d && e);   the alternate of the ternary starts at 'alternateOffset'
+    private static Map<String, Object> twoAndsInATernary(int alternateOffset) {
+        Map<String, Object> consequent = at(node("BinaryExpression", "operator", "AND", "left", Nodes.id("a", 1, 9, 1), "right", Nodes.id("b", 1, 14, 1)), 1, 9, 9, 1, 15, 15);
+        Map<String, Object> alternate = at(node("BinaryExpression", "operator", "AND", "left", Nodes.id("d", 1, 21, 1), "right", Nodes.id("e", 1, 26, 1)), 1, alternateOffset, alternateOffset, 1, 27, 27);
+        Map<String, Object> ternary = at(node("ConditionalExpression", "test", Nodes.id("c", 1, 4, 1), "consequent", consequent, "alternate", alternate), 1, 4, 4, 1, 28, 28);
+        Map<String, Object> assign = at(node("AssignmentExpression", "operator", "ASSIGN", "left", Nodes.id("x", 1, 0, 1), "right", ternary), 1, 0, 0, 1, 28, 28);
+        return program(at(node("ExpressionStatement", "expression", assign), 1, 0, 0, 1, 29, 29));
+    }
+
+    private static List<Map<String, Object>> jumps(int n) {
+        List<Map<String, Object>> jumps = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            jumps.add(jump(1, 153, 2L, 1L));
+        }
+        return jumps;
+    }
+
+    @Test
+    void aTernaryWhoseAlternateIsItsConsequentLeavesTheStatementOut() {
+        // Lucee before 7.1.2.130 (LDEV-5977): the alternate starts where the consequent does, so its && would be matched with the wrong source
+        Expressions.Expected expected = Expressions.find(twoAndsInATernary(9), null, "x = c ? (a && b) : (d && e);\n");
+        for (int n = 1; n <= 6; n++) {
+            Expressions.Counted counted = Expressions.count(expected, jumps(n));
+            assertTrue(counted.decisions.isEmpty(), n + " jumps: no decision is attributed");
+            assertEquals(1, counted.unmeasured.size(), n + " jumps: the line is reported");
+        }
+    }
+
+    @Test
+    void aTernaryWithItsOwnAlternateIsMeasured() {
+        Expressions.Expected expected = Expressions.find(twoAndsInATernary(20), null, "x = c ? (a && b) : (d && e);\n");
+        boolean measured = false;
+        for (int n = 1; n <= 6; n++) {
+            measured = measured || !Expressions.count(expected, jumps(n)).decisions.isEmpty();
+        }
+        assertTrue(measured, "with the real alternate, the number of jumps that matches gives decisions");
+    }
+
+    @Test
+    void aTernaryWithADuplicatedAlternateAndNoJumpInItsConsequentKeepsItsTest() {
+        // x = c ? 1 : 2 on an engine that duplicates: the test of the ternary is right (and has no spans to be wrong)
+        Map<String, Object> ternary = at(node("ConditionalExpression", "test", Nodes.id("c", 1, 4, 1), "consequent", at(node("NumericLiteral"), 1, 8),
+            "alternate", at(node("NumericLiteral"), 1, 8)), 1, 4, 4, 1, 13, 13);
+        Map<String, Object> assign = at(node("AssignmentExpression", "operator", "ASSIGN", "left", Nodes.id("x", 1, 0, 1), "right", ternary), 1, 0, 0, 1, 13, 13);
+        Map<String, Object> program = program(at(node("ExpressionStatement", "expression", assign), 1, 0, 0, 1, 14, 14));
+        Expressions.Counted counted = Expressions.count(Expressions.find(program, null, "x = c ? 1 : 2;\n"), jumps(1));
+        assertEquals(1, counted.decisions.size());
+        assertEquals("ternary", counted.decisions.get(0).get("kind"));
+        assertTrue(((List<?>) counted.decisions.get(0).get("spans")).isEmpty(), "no span: the alternate is not known");
+    }
+
     // 1: try {
     // 2:     if (c) {
     // 3:         x = a ? b : c;

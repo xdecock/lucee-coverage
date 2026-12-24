@@ -1,26 +1,27 @@
+
 == src/Astral.cfc
 ternary line 2 reached=2 then=1 else=1
-  span 2:40-2:43 hits=1 arm=then ["b"]
-  span 2:46-2:49 hits=1 arm=else ["c"]
+  span 2:40-2:43 hits=1 ["b"]
+  span 2:46-2:49 hits=1 ["c"]
 and line 3 reached=2 left true=1 left false=1
   span 3:37-3:38 hits=2 [a]
 and line 3 reached=1 right true=1 right false=0
   span 3:42-3:48 hits=1 [s.name]
 elvis line 4 reached=3 left=3 right=0
   span 4:29-4:30 hits=3 [a]
-  span 4:34-4:44 hits=0 arm=right ["😀".len()]
+  span 4:34-4:44 hits=0 ["😀".len()]
 statements not measured: 0
 spans: 6, every one a complete expression
 == src/Bom.cfc
 ternary line 2 reached=2 then=1 else=1
-  span 2:33-2:39 hits=1 arm=then [s.name]
-  span 2:42-2:45 hits=1 arm=else ["é"]
+  span 2:33-2:39 hits=1 [s.name]
+  span 2:42-2:45 hits=1 ["é"]
 statements not measured: 0
 spans: 2, every one a complete expression
 == src/Chain.cfc
 ternary line 7 reached=2 then=1 else=1
-  span 8:6-11:8 hits=1 arm=then [n.b⏎				.c⏎				.d(1,⏎					2)]
-  span 12:6-13:8 hits=1 arm=else [n.x⏎				?.y]
+  span 8:6-11:8 hits=1 [n.b⏎				.c⏎				.d(1,⏎					2)]
+  span 12:6-13:8 hits=1 [n.x⏎				?.y]
 and line 16 reached=2 left true=1 left false=1
   span 16:10-16:11 hits=2 [a]
 or line 16 reached=2 left true=1 left false=1
@@ -34,20 +35,20 @@ or line 22 reached=2 left true=1 left false=1
 or line 22 reached=1 right true=1 right false=0
   span 22:15-24:8 hits=1 [foo(⏎			1)⏎			.bar]
 ternary line 27 reached=2 then=1 else=1
-  span 27:15-27:16 hits=1 arm=then [n]
-  span 27:19-27:21 hits=1 arm=else [{}]
+  span 27:15-27:16 hits=1 [n]
+  span 27:19-27:21 hits=1 [{}]
 elvis line 28 reached=2 left=1 right=1
   span 28:10-29:7 hits=2 [s?.x⏎			?.y]
-  span 29:11-32:10 hits=1 arm=right [foo(⏎				2⏎			)⏎			.baz()]
+  span 29:11-32:10 hits=1 [foo(⏎				2⏎			)⏎			.baz()]
 ternary line 35 reached=2 then=1 else=1
-  span 35:14-36:10 hits=1 arm=then [foo(1)⏎			.baz()]
-  span 37:6-40:10 hits=1 arm=else [n⏎			.b["c"]⏎			.d(⏎				1, 2)]
+  span 35:14-36:10 hits=1 [foo(1)⏎			.baz()]
+  span 37:6-40:10 hits=1 [n⏎			.b["c"]⏎			.d(⏎				1, 2)]
 statements not measured: 0
 spans: 14, every one a complete expression
 == src/ChainCrlf.cfc
 ternary line 6 reached=2 then=1 else=1
-  span 7:6-10:8 hits=1 arm=then [n.b⏎				.c⏎				.d(1,⏎					2)]
-  span 11:6-12:8 hits=1 arm=else [n.x⏎				?.y]
+  span 7:6-10:8 hits=1 [n.b⏎				.c⏎				.d(1,⏎					2)]
+  span 11:6-12:8 hits=1 [n.x⏎				?.y]
 and line 15 reached=2 left true=1 left false=1
   span 15:10-15:11 hits=2 [a]
 or line 15 reached=2 left true=1 left false=1
@@ -61,14 +62,14 @@ or line 21 reached=2 left true=1 left false=1
 or line 21 reached=1 right true=1 right false=0
   span 21:15-23:8 hits=1 [foo(⏎			1)⏎			.bar]
 ternary line 26 reached=2 then=1 else=1
-  span 26:15-26:16 hits=1 arm=then [n]
-  span 26:19-26:21 hits=1 arm=else [{}]
+  span 26:15-26:16 hits=1 [n]
+  span 26:19-26:21 hits=1 [{}]
 elvis line 27 reached=2 left=1 right=1
   span 27:10-28:7 hits=2 [s?.x⏎			?.y]
-  span 28:11-31:10 hits=1 arm=right [foo(⏎				2⏎			)⏎			.baz()]
+  span 28:11-31:10 hits=1 [foo(⏎				2⏎			)⏎			.baz()]
 ternary line 34 reached=2 then=1 else=1
-  span 34:14-35:10 hits=1 arm=then [foo(1)⏎			.baz()]
-  span 36:6-39:10 hits=1 arm=else [n⏎			.b["c"]⏎			.d(⏎				1, 2)]
+  span 34:14-35:10 hits=1 [foo(1)⏎			.baz()]
+  span 36:6-39:10 hits=1 [n⏎			.b["c"]⏎			.d(⏎				1, 2)]
 statements not measured: 0
 spans: 14, every one a complete expression
 == src/Comments.cfc
@@ -105,14 +106,14 @@ or line 25 reached=1 right true=1 right false=0
 or line 25 reached=0 right true=0 right false=0
   span 25:72-25:77 hits=0 [n.x.y]
 ternary line 28 reached=2 then=1 else=1
-  span 29:6-29:12 hits=1 arm=then [foo(a)]
-  span 30:6-30:11 hits=1 arm=else [n.x.y]
+  span 29:6-29:12 hits=1 [foo(a)]
+  span 30:6-30:11 hits=1 [n.x.y]
 elvis line 33 reached=2 left=2 right=0
   span 33:10-33:11 hits=2 [a]
-  span 34:4-34:10 hits=0 arm=right [foo(a)]
+  span 34:4-34:10 hits=0 [foo(a)]
 elvis line 37 reached=2 left=2 right=0
   span 37:10-37:11 hits=2 [a]
-  span 37:15-37:21 hits=0 arm=right [foo(a)]
+  span 37:15-37:21 hits=0 [foo(a)]
 and line 41 reached=2 left true=1 left false=1
   span 41:10-41:11 hits=2 [a]
 or line 41 reached=2 left true=1 left false=1
@@ -213,14 +214,14 @@ or line 25 reached=1 right true=1 right false=0
 or line 25 reached=0 right true=0 right false=0
   span 25:72-25:77 hits=0 [n.x.y]
 ternary line 28 reached=2 then=1 else=1
-  span 29:6-29:12 hits=1 arm=then [foo(a)]
-  span 30:6-30:11 hits=1 arm=else [n.x.y]
+  span 29:6-29:12 hits=1 [foo(a)]
+  span 30:6-30:11 hits=1 [n.x.y]
 elvis line 33 reached=2 left=2 right=0
   span 33:10-33:11 hits=2 [a]
-  span 34:4-34:10 hits=0 arm=right [foo(a)]
+  span 34:4-34:10 hits=0 [foo(a)]
 elvis line 37 reached=2 left=2 right=0
   span 37:10-37:11 hits=2 [a]
-  span 37:15-37:21 hits=0 arm=right [foo(a)]
+  span 37:15-37:21 hits=0 [foo(a)]
 and line 41 reached=2 left true=1 left false=1
   span 41:10-41:11 hits=2 [a]
 or line 41 reached=2 left true=1 left false=1
@@ -289,11 +290,11 @@ statements not measured: 0
 spans: 54, every one a complete expression
 == src/Crlf.cfc
 ternary line 2 reached=2 then=1 else=1
-  span 2:33-2:36 hits=1 arm=then ["x"]
-  span 2:39-2:42 hits=1 arm=else ["y"]
+  span 2:33-2:36 hits=1 ["x"]
+  span 2:39-2:42 hits=1 ["y"]
 ternary line 4 reached=2 then=1 else=1
-  span 5:6-5:12 hits=1 arm=then [s.name]
-  span 6:6-7:7 hits=1 arm=else [f(1,⏎				2)]
+  span 5:6-5:12 hits=1 [s.name]
+  span 6:6-7:7 hits=1 [f(1,⏎				2)]
 and line 9 reached=2 left true=1 left false=1
   span 9:29-9:30 hits=2 [a]
 and line 9 reached=1 right true=1 right false=0
@@ -315,11 +316,11 @@ spans: 4, every one a complete expression
 spans: 0, every one a complete expression
 == src/Fin.cfc
 ternary line 20 reached=4 then=2 else=2
-  span 20:25-20:26 hits=2 arm=then [1]
-  span 20:29-20:30 hits=2 arm=else [2]
+  span 20:25-20:26 hits=2 [1]
+  span 20:29-20:30 hits=2 [2]
 ternary line 39 reached=2 then=1 else=1
-  span 39:25-39:26 hits=1 arm=then [1]
-  span 39:29-39:30 hits=1 arm=else [2]
+  span 39:25-39:26 hits=1 [1]
+  span 39:29-39:30 hits=1 [2]
 statements not measured: 4
   line 8: 1 jumps expected, 2 found
   line 15: 1 jumps expected, 2 found
@@ -328,14 +329,14 @@ statements not measured: 4
 spans: 4, every one a complete expression
 == src/Hard.cfc
 ternary line 5 reached=4 then=2 else=2
-  span 5:41-5:42 hits=2 arm=then [b]
-  span 5:45-5:46 hits=2 arm=else [c]
+  span 5:41-5:42 hits=2 [b]
+  span 5:45-5:46 hits=2 [c]
 ternary line 6 reached=4 then=2 else=2
-  span 6:41-6:52 hits=2 arm=then [(b ? 1 : 2)]
-  span 6:55-6:56 hits=2 arm=else [3]
+  span 6:41-6:52 hits=2 [(b ? 1 : 2)]
+  span 6:55-6:56 hits=2 [3]
 ternary line 6 reached=2 then=1 else=1
-  span 6:46-6:47 hits=1 arm=then [1]
-  span 6:50-6:51 hits=1 arm=else [2]
+  span 6:46-6:47 hits=1 [1]
+  span 6:50-6:51 hits=1 [2]
 and line 7 reached=4 left true=2 left false=2
   span 7:30-7:31 hits=4 [a]
 and line 7 reached=2 right true=1 right false=1
@@ -349,43 +350,43 @@ or line 8 reached=2 right true=1 right false=1
 and line 8 reached=1 right true=1 right false=0
   span 8:43-8:44 hits=1 [c]
 ternary line 9 reached=4 then=2 else=2
-  span 9:43-9:44 hits=2 arm=then [b]
-  span 9:47-9:48 hits=2 arm=else [c]
+  span 9:43-9:44 hits=2 [b]
+  span 9:47-9:48 hits=2 [c]
 ternary line 10 reached=4 then=2 else=2
-  span 10:59-10:60 hits=2 arm=then [1]
-  span 10:63-10:64 hits=2 arm=else [2]
+  span 10:59-10:60 hits=2 [1]
+  span 10:63-10:64 hits=2 [2]
 and line 12 reached=5 left true=2 left false=3
   span 12:33-12:34 hits=5 [a]
 and line 12 reached=2 right true=1 right false=1
   span 12:38-12:39 hits=2 [b]
 elvis line 13 reached=4 left=4 right=0
   span 13:34-13:35 hits=4 [a]
-  span 13:39-13:49 hits=0 arm=right [(b ?: "e")]
+  span 13:39-13:49 hits=0 [(b ?: "e")]
 elvis line 13 reached=0 left=0 right=0
   span 13:40-13:41 hits=0 [b]
-  span 13:45-13:48 hits=0 arm=right ["e"]
+  span 13:45-13:48 hits=0 ["e"]
 ternary line 14 reached=4 then=2 else=2
-  span 14:39-14:40 hits=2 arm=then [1]
-  span 14:43-14:44 hits=2 arm=else [2]
+  span 14:39-14:40 hits=2 [1]
+  span 14:43-14:44 hits=2 [2]
 and line 14 reached=4 left true=2 left false=2
   span 14:55-14:56 hits=4 [a]
 and line 14 reached=2 right true=1 right false=1
   span 14:60-14:61 hits=2 [b]
 ternary line 14 reached=4 then=1 else=3
-  span 14:65-14:66 hits=1 arm=then [1]
-  span 14:69-14:70 hits=3 arm=else [2]
+  span 14:65-14:66 hits=1 [1]
+  span 14:69-14:70 hits=3 [2]
 ternary line 15 reached=4 then=2 else=2
-  span 15:38-15:39 hits=2 arm=then [1]
-  span 15:42-15:43 hits=2 arm=else [2]
+  span 15:38-15:39 hits=2 [1]
+  span 15:42-15:43 hits=2 [2]
 ternary line 15 reached=4 then=2 else=2
-  span 15:49-15:50 hits=2 arm=then [3]
-  span 15:53-15:54 hits=2 arm=else [4]
+  span 15:49-15:50 hits=2 [3]
+  span 15:53-15:54 hits=2 [4]
 ternary line 16 reached=4 then=2 else=2
-  span 16:38-16:39 hits=2 arm=then [1]
-  span 16:42-16:43 hits=2 arm=else [2]
+  span 16:38-16:39 hits=2 [1]
+  span 16:42-16:43 hits=2 [2]
 ternary line 16 reached=4 then=2 else=2
-  span 16:57-16:58 hits=2 arm=then [3]
-  span 16:61-16:62 hits=2 arm=else [4]
+  span 16:57-16:58 hits=2 [3]
+  span 16:61-16:62 hits=2 [4]
 and line 22 reached=4 left true=2 left false=2
   span 22:33-22:41 hits=4 [(a == b)]
 and line 22 reached=2 right true=1 right false=1
@@ -395,22 +396,22 @@ or line 22 reached=2 left true=1 left false=1
 or line 22 reached=1 right true=0 right false=1
   span 22:55-22:60 hits=1 [b < 0]
 ternary line 23 reached=1 then=0 else=1
-  span 23:42-23:45 hits=0 arm=then ["n"]
-  span 23:48-23:49 hits=1 arm=else [a]
+  span 23:42-23:45 hits=0 ["n"]
+  span 23:48-23:49 hits=1 [a]
 ternary line 24 reached=4 then=2 else=2
-  span 24:38-24:51 hits=2 arm=then [id(b ? 1 : 2)]
-  span 24:54-24:59 hits=2 arm=else [id(3)]
+  span 24:38-24:51 hits=2 [id(b ? 1 : 2)]
+  span 24:54-24:59 hits=2 [id(3)]
 ternary line 24 reached=2 then=1 else=1
-  span 24:45-24:46 hits=1 arm=then [1]
-  span 24:49-24:50 hits=1 arm=else [2]
+  span 24:45-24:46 hits=1 [1]
+  span 24:49-24:50 hits=1 [2]
 statements not measured: 0
 spans: 46, every one a complete expression
 == src/Hollow.cfc
 spans: 0, every one a complete expression
 == src/Idle.cfc
 ternary line 5 reached=0 then=0 else=0
-  span 5:24-5:25 hits=0 arm=then [1]
-  span 5:28-5:29 hits=0 arm=else [2]
+  span 5:24-5:25 hits=0 [1]
+  span 5:28-5:29 hits=0 [2]
 and line 7 reached=0 left true=0 left false=0
   span 7:16-7:17 hits=0 [a]
 and line 7 reached=0 right true=0 right false=0
@@ -421,64 +422,64 @@ spans: 4, every one a complete expression
 spans: 0, every one a complete expression
 == src/Lit.cfc
 ternary line 2 reached=2 then=0 else=2
-  span 2:41-2:42 hits=0 arm=then [1]
-  span 2:45-2:46 hits=2 arm=else [2]
+  span 2:41-2:42 hits=0 [1]
+  span 2:45-2:46 hits=2 [2]
 elvis line 4 reached=2 left=2 right=0
   span 4:29-4:30 hits=2 [a]
 ternary line 5 reached=2 then=1 else=1
-  span 5:34-5:38 hits=1 arm=then [true]
-  span 5:41-5:46 hits=1 arm=else [false]
+  span 5:34-5:38 hits=1 [true]
+  span 5:41-5:46 hits=1 [false]
 ternary line 6 reached=2 then=1 else=1
-  span 6:34-6:39 hits=1 arm=then [false]
-  span 6:42-6:46 hits=1 arm=else [true]
+  span 6:34-6:39 hits=1 [false]
+  span 6:42-6:46 hits=1 [true]
 ternary line 7 reached=2 then=1 else=1
-  span 7:33-7:34 hits=1 arm=then [1]
+  span 7:33-7:34 hits=1 [1]
 ternary line 8 reached=2 then=0 else=2
-  span 8:41-8:42 hits=0 arm=then [1]
-  span 8:45-8:46 hits=2 arm=else [2]
+  span 8:41-8:42 hits=0 [1]
+  span 8:45-8:46 hits=2 [2]
 ternary line 9 reached=2 then=1 else=1
-  span 9:42-9:46 hits=1 arm=then [true]
-  span 9:49-9:54 hits=1 arm=else [false]
+  span 9:42-9:46 hits=1 [true]
+  span 9:49-9:54 hits=1 [false]
 ternary line 10 reached=2 then=1 else=1
-  span 10:33-10:36 hits=1 arm=then ["x"]
-  span 10:39-10:41 hits=1 arm=else [""]
+  span 10:33-10:36 hits=1 ["x"]
+  span 10:39-10:41 hits=1 [""]
 and line 11 reached=2 left true=1 left false=1
   span 11:30-11:48 hits=2 [(a ? true : false)]
 ternary line 11 reached=2 then=1 else=1
-  span 11:35-11:39 hits=1 arm=then [true]
-  span 11:42-11:47 hits=1 arm=else [false]
+  span 11:35-11:39 hits=1 [true]
+  span 11:42-11:47 hits=1 [false]
 and line 11 reached=1 right true=1 right false=0
   span 11:52-11:53 hits=1 [a]
 ternary line 12 reached=2 then=1 else=1
-  span 12:35-12:39 hits=1 arm=then [true]
-  span 12:42-12:47 hits=1 arm=else [false]
+  span 12:35-12:39 hits=1 [true]
+  span 12:42-12:47 hits=1 [false]
 ternary line 13 reached=2 then=1 else=1
-  span 13:31-13:35 hits=1 arm=then [true]
-  span 13:38-13:43 hits=1 arm=else [false]
+  span 13:31-13:35 hits=1 [true]
+  span 13:38-13:43 hits=1 [false]
 ternary line 14 reached=2 then=2 else=0
-  span 14:43-14:44 hits=2 arm=then [1]
-  span 14:47-14:48 hits=0 arm=else [2]
+  span 14:43-14:44 hits=2 [1]
+  span 14:47-14:48 hits=0 [2]
 elvis line 15 reached=1 left=1 right=0
   span 15:30-15:31 hits=1 [a]
-  span 15:35-15:36 hits=0 arm=right [0]
+  span 15:35-15:36 hits=0 [0]
 elvis line 16 reached=1 left=1 right=0
   span 16:30-16:31 hits=1 [a]
-  span 16:35-16:37 hits=0 arm=right [""]
+  span 16:35-16:37 hits=0 [""]
 elvis line 17 reached=1 left=1 right=0
   span 17:30-17:31 hits=1 [a]
-  span 17:35-17:37 hits=0 arm=right [[]]
+  span 17:35-17:37 hits=0 [[]]
 elvis line 18 reached=1 left=1 right=0
   span 18:30-18:31 hits=1 [a]
-  span 18:35-18:40 hits=0 arm=right [now()]
+  span 18:35-18:40 hits=0 [now()]
 elvis line 19 reached=1 left=1 right=0
   span 19:30-19:31 hits=1 [a]
-  span 19:35-19:39 hits=0 arm=right [true]
+  span 19:35-19:39 hits=0 [true]
 statements not measured: 0
 spans: 34, every one a complete expression
 == src/Multi.cfc
 ternary line 3 reached=2 then=1 else=1
-  span 4:15-4:16 hits=1 arm=then [b]
-  span 5:15-5:16 hits=1 arm=else [c]
+  span 4:15-4:16 hits=1 [b]
+  span 5:15-5:16 hits=1 [c]
 and line 9 reached=2 left true=2 left false=0
   span 10:13-10:14 hits=2 [a]
 and line 9 reached=2 right true=1 right false=1
@@ -496,8 +497,8 @@ and line 19 reached=3 left true=2 left false=1
 and line 19 reached=2 right true=1 right false=1
   span 21:13-21:31 hits=2 [(b ? true : false)]
 ternary line 19 reached=2 then=1 else=1
-  span 21:18-21:22 hits=1 arm=then [true]
-  span 21:25-21:30 hits=1 arm=else [false]
+  span 21:18-21:22 hits=1 [true]
+  span 21:25-21:30 hits=1 [false]
 or line 29 reached=3 left true=1 left false=2
   span 29:16-29:24 hits=3 [(a == 1)]
 or line 29 reached=2 right true=0 right false=2
@@ -518,37 +519,37 @@ and line 3 reached=3 left true=3 left false=0
 and line 3 reached=0 right true=0 right false=0
   span 3:39-3:44 hits=0 [a.k.y]
 ternary line 4 reached=3 then=3 else=0
-  span 4:42-4:48 hits=3 arm=then [a.f(1)]
-  span 4:51-4:54 hits=0 arm=else [s.k]
+  span 4:42-4:48 hits=3 [a.f(1)]
+  span 4:51-4:54 hits=0 [s.k]
 or line 5 reached=2 left true=1 left false=1
   span 5:29-5:31 hits=2 [!a]
 or line 5 reached=1 right true=1 right false=0
   span 5:35-5:41 hits=1 [s.f(a)]
 ternary line 6 reached=2 then=1 else=1
-  span 6:38-6:41 hits=1 arm=then ["ü"]
-  span 6:44-6:47 hits=1 arm=else ["ñ"]
+  span 6:38-6:41 hits=1 ["ü"]
+  span 6:44-6:47 hits=1 ["ñ"]
 elvis line 7 reached=3 left=0 right=3
   span 7:29-7:33 hits=3 [s?.x]
-  span 7:37-7:40 hits=3 arm=right [a.y]
+  span 7:37-7:40 hits=3 [a.y]
 ternary line 8 reached=2 then=1 else=1
-  span 8:33-8:34 hits=1 arm=then [s]
-  span 8:37-8:39 hits=1 arm=else [{}]
+  span 8:33-8:34 hits=1 [s]
+  span 8:37-8:39 hits=1 [{}]
 ternary line 9 reached=2 then=1 else=1
-  span 9:33-9:58 hits=1 arm=then [{k: [1, "x)"], n: s.name}]
-  span 9:61-9:74 hits=1 arm=else [[a.f(1, "]")]]
+  span 9:33-9:58 hits=1 [{k: [1, "x)"], n: s.name}]
+  span 9:61-9:74 hits=1 [[a.f(1, "]")]]
 and line 10 reached=2 left true=1 left false=1
   span 10:29-10:30 hits=2 [a]
 and line 10 reached=1 right true=1 right false=0
   span 10:34-10:50 hits=1 [s.f(s.g(1), "(")]
 ternary line 12 reached=2 then=1 else=1
-  span 13:6-15:13 hits=1 arm=then [s⏎				.name⏎				.first()]
-  span 16:6-16:9 hits=1 arm=else ["z"]
+  span 13:6-15:13 hits=1 [s⏎				.name⏎				.first()]
+  span 16:6-16:9 hits=1 ["z"]
 elvis line 18 reached=3 left=3 right=0
   span 18:30-18:35 hits=3 [s.a.k]
-  span 18:39-18:44 hits=0 arm=right [a.f()]
+  span 18:39-18:44 hits=0 [a.f()]
 ternary line 19 reached=2 then=1 else=1
-  span 19:34-19:46 hits=1 arm=then ["#s.f("y")#"]
-  span 19:49-19:56 hits=1 arm=else ['it''s']
+  span 19:34-19:46 hits=1 ["#s.f("y")#"]
+  span 19:49-19:56 hits=1 ['it''s']
 and line 20 reached=2 left true=2 left false=0
   span 20:30-20:40 hits=2 [(a || s.k)]
 or line 20 reached=2 left true=1 left false=1
@@ -558,58 +559,31 @@ or line 20 reached=1 right true=1 right false=0
 and line 20 reached=2 right true=2 right false=0
   span 20:44-20:60 hits=2 [(s.name ? 1 : 2)]
 ternary line 20 reached=2 then=2 else=0
-  span 20:54-20:55 hits=2 arm=then [1]
-  span 20:58-20:59 hits=0 arm=else [2]
+  span 20:54-20:55 hits=2 [1]
+  span 20:58-20:59 hits=0 [2]
 ternary line 21 reached=2 then=1 else=1
-  span 21:34-21:48 hits=1 arm=then ["pre#s.k#post"]
+  span 21:34-21:48 hits=1 ["pre#s.k#post"]
 statements not measured: 0
 spans: 29, every one a complete expression
 == src/One.cfc
 spans: 0, every one a complete expression
 == src/OneLine.cfc
 and line 4 reached=2 left true=1 left false=1
-  condition 4:14-4:21 @192-199 [a && !a]
-  span 4:14-4:15 @192-193 hits=2 [a]
+  span 4:14-4:15 hits=2 [a]
 and line 4 reached=1 right true=0 right false=1
-  condition 4:14-4:21 @192-199 [a && !a]
-  span 4:19-4:21 @197-199 hits=1 [!a]
+  span 4:19-4:21 hits=1 [!a]
 or line 9 reached=2 left true=1 left false=1
-  condition 9:14-9:21 @283-290 [a || !a]
-  span 9:14-9:15 @283-284 hits=2 [a]
+  span 9:14-9:15 hits=2 [a]
 or line 9 reached=1 right true=1 right false=0
-  condition 9:14-9:21 @283-290 [a || !a]
-  span 9:19-9:21 @288-290 hits=1 [!a]
+  span 9:19-9:21 hits=1 [!a]
 and line 15 reached=2 left true=1 left false=1
-  condition 15:14-15:21 @394-401 [a && !a]
-  span 15:14-15:15 @394-395 hits=2 [a]
+  span 15:14-15:15 hits=2 [a]
 and line 15 reached=1 right true=0 right false=1
-  condition 15:14-15:21 @394-401 [a && !a]
-  span 15:19-15:21 @399-401 hits=1 [!a]
-statement if line 4 condition 4:14-4:21 @192-199 [a && !a]
-statement if line 9 condition 9:14-9:21 @283-290 [a || !a]
-statement if line 15 condition 15:14-15:21 @394-401 [a && !a]
-offsets: 6 spans and 9 conditions, every one the same text by offsets and by line and column
+  span 15:19-15:21 hits=1 [!a]
 statements not measured: 0
 spans: 6, every one a complete expression
 == src/Pseudo.cfc
 spans: 0, every one a complete expression
-== src/PseudoExpr.cfc
-ternary line 4 reached=3 then=2 else=1
-  span 4:34-4:39 hits=2 arm=then ["pos"]
-  span 4:42-4:47 hits=1 arm=else ["neg"]
-and line 5 reached=3 left true=2 left false=1
-  span 5:16-5:31 hits=3 [variables.a > 0]
-and line 5 reached=2 right true=2 right false=0
-  span 5:35-5:55 hits=2 [variables.b == "pos"]
-or line 6 reached=3 left true=0 left false=3
-  span 6:7-6:22 hits=3 [variables.a > 5]
-or line 6 reached=3 right true=2 right false=1
-  span 6:26-6:46 hits=3 [variables.b == "pos"]
-elvis line 9 reached=3 left=0 right=3
-  span 9:16-9:33 hits=3 [request.pcMissing]
-  span 9:37-9:43 hits=3 arm=right ["none"]
-statements not measured: 0
-spans: 8, every one a complete expression
 == src/Rest.cfc
 or line 8 reached=1 left true=0 left false=1
   span 8:21-8:30 hits=1 [isNull(m)]
@@ -624,27 +598,27 @@ or line 31 reached=1 left true=1 left false=0
 or line 31 reached=0 right true=0 right false=0
   span 35:65-35:88 hits=0 [isNull(local.thisSuite)]
 ternary line 31 reached=1 then=1 else=0
-  span 35:91-35:93 hits=1 arm=then [{}]
-  span 35:96-35:111 hits=0 arm=else [local.thisSuite]
+  span 35:91-35:93 hits=1 [{}]
+  span 35:96-35:111 hits=0 [local.thisSuite]
 ternary line 47 reached=2 then=1 else=1
-  span 47:30-47:31 hits=1 arm=then [1]
-  span 47:34-47:35 hits=1 arm=else [2]
+  span 47:30-47:31 hits=1 [1]
+  span 47:34-47:35 hits=1 [2]
 or line 55 reached=2 left true=2 left false=0
   span 55:22-55:58 hits=2 [!structKeyExists(local, "thisSuite")]
 or line 55 reached=0 right true=0 right false=0
   span 55:62-55:85 hits=0 [isNull(local.thisSuite)]
 ternary line 55 reached=2 then=2 else=0
-  span 55:88-55:90 hits=2 arm=then [{}]
-  span 55:93-55:108 hits=0 arm=else [local.thisSuite]
+  span 55:88-55:90 hits=2 [{}]
+  span 55:93-55:108 hits=0 [local.thisSuite]
 ternary line 63 reached=2 then=2 else=0
-  span 63:60-63:62 hits=2 arm=then [{}]
-  span 63:65-63:66 hits=0 arm=else [1]
+  span 63:60-63:62 hits=2 [{}]
+  span 63:65-63:66 hits=0 [1]
 ternary line 67 reached=4 then=4 else=0
-  span 67:35-67:37 hits=4 arm=then [{}]
-  span 67:40-67:41 hits=0 arm=else [1]
+  span 67:35-67:37 hits=4 [{}]
+  span 67:40-67:41 hits=0 [1]
 ternary line 68 reached=4 then=4 else=0
-  span 68:29-68:31 hits=4 arm=then [{}]
-  span 68:34-68:35 hits=0 arm=else [1]
+  span 68:29-68:31 hits=4 [{}]
+  span 68:34-68:35 hits=0 [1]
 or line 75 reached=2 left true=0 left false=2
   span 75:17-75:26 hits=2 [isNull(m)]
 or line 75 reached=2 right true=2 right false=0
@@ -678,40 +652,40 @@ or line 175 reached=2 left true=1 left false=1
 or line 175 reached=1 right true=0 right false=1
   span 175:22-175:26 hits=1 [boom]
 ternary line 188 reached=2 then=1 else=1
-  span 189:21-189:24 hits=1 arm=then ["x"]
-  span 189:27-189:30 hits=1 arm=else ["y"]
+  span 189:21-189:24 hits=1 ["x"]
+  span 189:27-189:30 hits=1 ["y"]
 and line 192 reached=2 left true=1 left false=1
   span 192:18-192:20 hits=2 [!a]
 and line 192 reached=1 right true=1 right false=0
   span 192:24-192:28 hits=1 [boom]
 ternary line 202 reached=2 then=1 else=1
-  span 203:21-203:24 hits=1 arm=then ["x"]
-  span 203:27-203:30 hits=1 arm=else ["y"]
+  span 203:21-203:24 hits=1 ["x"]
+  span 203:27-203:30 hits=1 ["y"]
 ternary line 214 reached=2 then=1 else=1
-  span 216:25-216:26 hits=1 arm=then [1]
-  span 216:29-216:30 hits=1 arm=else [2]
+  span 216:25-216:26 hits=1 [1]
+  span 216:29-216:30 hits=1 [2]
 ternary line 224 reached=2 then=2 else=0
-  span 224:24-224:25 hits=2 arm=then [1]
-  span 224:28-224:29 hits=0 arm=else [2]
+  span 224:24-224:25 hits=2 [1]
+  span 224:28-224:29 hits=0 [2]
 ternary line 227 reached=2 then=1 else=1
-  span 227:23-227:24 hits=1 arm=then [3]
-  span 227:27-227:28 hits=1 arm=else [4]
+  span 227:23-227:24 hits=1 [3]
+  span 227:27-227:28 hits=1 [4]
 statements not measured: 0
 spans: 48, every one a complete expression
 == src/Spread.cfc
 ternary line 11 reached=3 then=2 else=1
-  span 11:15-11:19 hits=2 arm=then [true]
-  span 12:15-12:20 hits=1 arm=else [false]
+  span 11:15-11:19 hits=2 [true]
+  span 12:15-12:20 hits=1 [false]
 and line 18 reached=5 left true=1 left false=4
   span 18:13-18:19 hits=5 [a == 1]
 and line 18 reached=1 right true=0 right false=1
   span 19:16-19:22 hits=1 [b == 2]
 ternary line 26 reached=10 then=8 else=2
-  span 27:19-27:20 hits=8 arm=then [1]
-  span 28:19-28:20 hits=2 arm=else [2]
+  span 27:19-27:20 hits=8 [1]
+  span 28:19-28:20 hits=2 [2]
 ternary line 32 reached=5 then=3 else=2
-  span 33:17-33:18 hits=3 arm=then [1]
-  span 33:21-33:22 hits=2 arm=else [2]
+  span 33:17-33:18 hits=3 [1]
+  span 33:21-33:22 hits=2 [2]
 or line 37 reached=5 left true=1 left false=4
   span 39:13-39:19 hits=5 [a == 1]
 or line 37 reached=4 right true=2 right false=2
@@ -722,8 +696,8 @@ spans: 10, every one a complete expression
 spans: 0, every one a complete expression
 == src/StaticAccess.cfc
 ternary line 17 reached=2 then=1 else=1
-  span 17:14-17:29 hits=1 arm=then [fixture.Stat::v]
-  span 17:32-17:33 hits=1 arm=else [0]
+  span 17:14-17:29 hits=1 [fixture.Stat::v]
+  span 17:32-17:33 hits=1 [0]
 and line 20 reached=2 left true=1 left false=1
   span 20:10-20:11 hits=2 [a]
 and line 20 reached=1 right true=0 right false=1
@@ -734,29 +708,29 @@ or line 23 reached=2 right true=1 right false=1
   span 23:29-23:30 hits=2 [a]
 elvis line 26 reached=2 left=2 right=0
   span 26:10-26:11 hits=2 [a]
-  span 26:15-26:30 hits=0 arm=right [fixture.Stat::v]
+  span 26:15-26:30 hits=0 [fixture.Stat::v]
 elvis line 29 reached=2 left=2 right=0
   span 29:10-29:27 hits=2 [fixture.Stat::s.c]
-  span 29:31-29:32 hits=0 arm=right [a]
+  span 29:31-29:32 hits=0 [a]
 elvis line 32 reached=2 left=2 right=0
   span 32:10-32:27 hits=2 [fixture.Stat::f()]
-  span 32:31-32:32 hits=0 arm=right [a]
+  span 32:31-32:32 hits=0 [a]
 ternary line 35 reached=2 then=1 else=1
-  span 35:14-35:15 hits=1 arm=then [1]
-  span 36:6-37:5 hits=1 arm=else [fixture.Stat::⏎			v]
+  span 35:14-35:15 hits=1 [1]
+  span 36:6-37:5 hits=1 [fixture.Stat::⏎			v]
 elvis line 40 reached=2 left=2 right=0
   span 40:10-40:17 hits=2 [Stat::v]
-  span 40:21-40:22 hits=0 arm=right [a]
+  span 40:21-40:22 hits=0 [a]
 and line 43 reached=2 left true=2 left false=0
   span 43:10-43:27 hits=2 [fixture.Stat::s.c]
 and line 43 reached=2 right true=1 right false=1
   span 43:31-43:32 hits=2 [a]
 ternary line 46 reached=2 then=1 else=1
-  span 46:20-46:21 hits=1 arm=then [1]
-  span 46:24-46:40 hits=1 arm=else [arguments.k::s.c]
+  span 46:20-46:21 hits=1 [1]
+  span 46:24-46:40 hits=1 [arguments.k::s.c]
 elvis line 49 reached=2 left=0 right=2
   span 49:16-49:32 hits=2 [arguments.k::f()]
-  span 49:36-49:37 hits=2 arm=right [a]
+  span 49:36-49:37 hits=2 [a]
 elvis line 52 reached=2 left=2 right=0
   span 52:10-52:38 hits=2 [java.lang.Integer::MAX_VALUE]
 elvis line 55 reached=2 left=2 right=0
@@ -773,8 +747,8 @@ spans: 0, every one a complete expression
 spans: 0, every one a complete expression
 == src/Ternary.cfc
 ternary line 6 reached=4 then=2 else=2
-  span 6:46-6:54 hits=2 arm=then [(a && b)]
-  span 6:57-6:65 hits=2 arm=else [(d && e)]
+  span 6:46-6:54 hits=2 [(a && b)]
+  span 6:57-6:65 hits=2 [(d && e)]
 and line 6 reached=2 left true=1 left false=1
   span 6:47-6:48 hits=2 [a]
 and line 6 reached=1 right true=0 right false=1
@@ -784,15 +758,15 @@ and line 6 reached=2 left true=1 left false=1
 and line 6 reached=1 right true=1 right false=0
   span 6:63-6:64 hits=1 [e]
 ternary line 8 reached=4 then=2 else=2
-  span 8:40-8:41 hits=2 arm=then [1]
-  span 8:44-8:52 hits=2 arm=else [(a || b)]
+  span 8:40-8:41 hits=2 [1]
+  span 8:44-8:52 hits=2 [(a || b)]
 or line 8 reached=2 left true=1 left false=1
   span 8:45-8:46 hits=2 [a]
 or line 8 reached=1 right true=0 right false=1
   span 8:50-8:51 hits=1 [b]
 ternary line 10 reached=4 then=2 else=2
-  span 10:40-10:48 hits=2 arm=then [(a || b)]
-  span 10:51-10:52 hits=2 arm=else [2]
+  span 10:40-10:48 hits=2 [(a || b)]
+  span 10:51-10:52 hits=2 [2]
 or line 10 reached=2 left true=1 left false=1
   span 10:41-10:42 hits=2 [a]
 or line 10 reached=1 right true=1 right false=0
@@ -800,108 +774,95 @@ or line 10 reached=1 right true=1 right false=0
 and line 12 reached=4 left true=4 left false=0
   span 12:33-12:44 hits=4 [(c ? 1 : 2)]
 ternary line 12 reached=4 then=2 else=2
-  span 12:38-12:39 hits=2 arm=then [1]
-  span 12:42-12:43 hits=2 arm=else [2]
+  span 12:38-12:39 hits=2 [1]
+  span 12:42-12:43 hits=2 [2]
 and line 12 reached=4 right true=2 right false=2
   span 12:48-12:49 hits=4 [a]
 ternary line 14 reached=4 then=2 else=2
-  span 14:40-14:41 hits=2 arm=then [a]
-  span 14:44-14:55 hits=2 arm=else [(b ? 1 : 2)]
+  span 14:40-14:41 hits=2 [a]
+  span 14:44-14:55 hits=2 [(b ? 1 : 2)]
 ternary line 14 reached=2 then=1 else=1
-  span 14:49-14:50 hits=1 arm=then [1]
-  span 14:53-14:54 hits=1 arm=else [2]
+  span 14:49-14:50 hits=1 [1]
+  span 14:53-14:54 hits=1 [2]
 ternary line 16 reached=4 then=2 else=2
-  span 16:40-16:51 hits=2 arm=then [(a ? 1 : 2)]
-  span 16:54-16:55 hits=2 arm=else [b]
+  span 16:40-16:51 hits=2 [(a ? 1 : 2)]
+  span 16:54-16:55 hits=2 [b]
 ternary line 16 reached=2 then=1 else=1
-  span 16:45-16:46 hits=1 arm=then [1]
-  span 16:49-16:50 hits=1 arm=else [2]
+  span 16:45-16:46 hits=1 [1]
+  span 16:49-16:50 hits=1 [2]
 and line 18 reached=4 left true=2 left false=2
   span 18:32-18:43 hits=4 [(c ? a : b)]
 ternary line 18 reached=4 then=2 else=2
-  span 18:37-18:38 hits=2 arm=then [a]
-  span 18:41-18:42 hits=2 arm=else [b]
+  span 18:37-18:38 hits=2 [a]
+  span 18:41-18:42 hits=2 [b]
 and line 18 reached=2 right true=2 right false=0
   span 18:47-18:48 hits=2 [a]
 ternary line 20 reached=4 then=2 else=2
-  span 20:38-20:39 hits=2 arm=then [1]
-  span 20:42-20:43 hits=2 arm=else [2]
+  span 20:38-20:39 hits=2 [1]
+  span 20:42-20:43 hits=2 [2]
 ternary line 20 reached=4 then=2 else=2
-  span 20:52-20:53 hits=2 arm=then [3]
-  span 20:56-20:57 hits=2 arm=else [4]
+  span 20:52-20:53 hits=2 [3]
+  span 20:56-20:57 hits=2 [4]
 statements not measured: 0
 spans: 34, every one a complete expression
 == src/Try.cfc
 ternary line 5 reached=2 then=1 else=1
-  span 5:25-5:26 hits=1 arm=then [1]
-  span 5:29-5:30 hits=1 arm=else [2]
+  span 5:25-5:26 hits=1 [1]
+  span 5:29-5:30 hits=1 [2]
 ternary line 12 reached=4 then=2 else=2
-  span 12:25-12:26 hits=2 arm=then [1]
-  span 12:29-12:30 hits=2 arm=else [2]
+  span 12:25-12:26 hits=2 [1]
+  span 12:29-12:30 hits=2 [2]
 ternary line 23 reached=2 then=1 else=1
-  span 23:25-23:26 hits=1 arm=then [1]
-  span 23:29-23:30 hits=1 arm=else [2]
+  span 23:25-23:26 hits=1 [1]
+  span 23:29-23:30 hits=1 [2]
 ternary line 29 reached=2 then=1 else=1
-  span 29:24-29:25 hits=1 arm=then [1]
-  span 29:28-29:29 hits=1 arm=else [2]
+  span 29:24-29:25 hits=1 [1]
+  span 29:28-29:29 hits=1 [2]
 ternary line 38 reached=2 then=1 else=1
-  span 38:28-38:29 hits=1 arm=then [1]
-  span 38:32-38:33 hits=1 arm=else [2]
+  span 38:28-38:29 hits=1 [1]
+  span 38:32-38:33 hits=1 [2]
 ternary line 50 reached=2 then=1 else=1
-  span 50:25-50:26 hits=1 arm=then [1]
-  span 50:29-50:30 hits=1 arm=else [2]
+  span 50:25-50:26 hits=1 [1]
+  span 50:29-50:30 hits=1 [2]
 elvis line 61 reached=1 left=1 right=0
   span 61:25-61:26 hits=1 [a]
-  span 61:30-61:31 hits=0 arm=right [3]
+  span 61:30-61:31 hits=0 [3]
 elvis line 72 reached=2 left=2 right=0
   span 72:20-72:28 hits=2 [e.detail]
-  span 72:32-72:34 hits=0 arm=right [""]
+  span 72:32-72:34 hits=0 [""]
 ternary line 77 reached=2 then=1 else=1
-  span 77:46-77:47 hits=1 arm=then [1]
-  span 77:50-77:51 hits=1 arm=else [2]
+  span 77:46-77:47 hits=1 [1]
+  span 77:50-77:51 hits=1 [2]
 ternary line 97 reached=4 then=2 else=2
-  span 97:29-97:30 hits=2 arm=then [1]
-  span 97:33-97:34 hits=2 arm=else [2]
+  span 97:29-97:30 hits=2 [1]
+  span 97:33-97:34 hits=2 [2]
 ternary line 104 reached=4 then=2 else=2
-  span 104:21-104:22 hits=2 arm=then [1]
-  span 104:25-104:26 hits=2 arm=else [2]
+  span 104:21-104:22 hits=2 [1]
+  span 104:25-104:26 hits=2 [2]
 ternary line 117 reached=1 then=1 else=0
-  span 117:29-117:30 hits=1 arm=then [1]
-  span 117:33-117:34 hits=0 arm=else [2]
+  span 117:29-117:30 hits=1 [1]
+  span 117:33-117:34 hits=0 [2]
 and line 126 reached=4 left true=2 left false=2
   span 126:17-126:18 hits=4 [a]
 and line 126 reached=2 right true=1 right false=1
   span 126:22-126:26 hits=2 [boom]
 ternary line 140 reached=2 then=1 else=1
-  span 140:25-140:26 hits=1 arm=then [1]
-  span 140:29-140:30 hits=1 arm=else [2]
+  span 140:25-140:26 hits=1 [1]
+  span 140:29-140:30 hits=1 [2]
 statements not measured: 1
   line 90: 1 jumps expected, 2 found
 spans: 28, every one a complete expression
-== src/Unlogged.cfc
-ternary line 28 reached=1 then=1 else=0
-  span 28:38-28:41 hits=1 arm=then ["x"]
-  span 28:44-28:47 hits=0 arm=else ["y"]
-and line 29 reached=1 left true=1 left false=0
-  span 29:19-29:35 hits=1 [variables.a == 1]
-and line 29 reached=1 right true=1 right false=0
-  span 29:39-29:55 hits=1 [variables.b == 1]
-ternary line 52 reached=3 then=1 else=2
-  span 52:25-52:28 hits=1 arm=then ["x"]
-  span 52:31-52:34 hits=2 arm=else ["y"]
-statements not measured: 0
-spans: 6, every one a complete expression
 == src/chain.cfm
 ternary line 3 reached=2 then=1 else=1
-  span 3:21-6:5 hits=1 arm=then [n.b⏎	.c⏎	.d(1,⏎		2)]
-  span 6:8-7:5 hits=1 arm=else [n.x⏎	?.y]
+  span 3:21-6:5 hits=1 [n.b⏎	.c⏎	.d(1,⏎		2)]
+  span 6:8-7:5 hits=1 [n.x⏎	?.y]
 and line 8 reached=2 left true=1 left false=1
   span 8:7-8:12 hits=2 [url.a]
 and line 8 reached=1 right true=1 right false=0
   span 9:5-11:11 hits=1 [n.b⏎		.c⏎		.d(1, 2)]
 elvis line 14 reached=2 left=1 right=1
   span 14:13-14:18 hits=2 [url.e]
-  span 15:5-16:5 hits=1 arm=right [n.x⏎		.y]
+  span 15:5-16:5 hits=1 [n.x⏎		.y]
 statements not measured: 0
 spans: 6, every one a complete expression
 == src/comments.cfm
@@ -926,21 +887,21 @@ and line 6 reached=1 right true=1 right false=0
 and line 6 reached=1 right true=1 right false=0
   span 7:2-7:10 hits=1 [len("d")]
 ternary line 9 reached=1 then=1 else=0
-  span 9:21-9:22 hits=1 arm=then [1]
-  span 9:33-9:34 hits=0 arm=else [2]
+  span 9:21-9:22 hits=1 [1]
+  span 9:33-9:34 hits=0 [2]
 or line 10 reached=1 left true=0 left false=1
   span 10:11-10:16 hits=1 [url.a]
 or line 10 reached=1 right true=1 right false=0
   span 10:41-10:49 hits=1 [len("x")]
 elvis line 14 reached=2 left=2 right=0
   span 14:6-14:11 hits=2 [url.a]
-  span 14:35-14:43 hits=0 arm=right [len("b")]
+  span 14:35-14:43 hits=0 [len("b")]
 statements not measured: 0
 spans: 16, every one a complete expression
 == src/hard.cfm
 ternary line 3 reached=2 then=1 else=1
-  span 3:21-3:22 hits=1 arm=then [1]
-  span 3:25-3:26 hits=1 arm=else [2]
+  span 3:21-3:22 hits=1 [1]
+  span 3:25-3:26 hits=1 [2]
 and line 4 reached=2 left true=1 left false=1
   span 4:7-4:12 hits=2 [url.a]
 and line 4 reached=1 right true=0 right false=1
@@ -959,32 +920,32 @@ and line 10 reached=1 right true=0 right false=1
   span 10:23-10:28 hits=1 [url.b]
 elvis line 11 reached=2 left=2 right=0
   span 11:13-11:18 hits=2 [url.a]
-  span 11:22-11:25 hits=0 arm=right ["d"]
+  span 11:22-11:25 hits=0 ["d"]
 ternary line 12 reached=2 then=1 else=1
-  span 12:22-12:37 hits=1 arm=then [(url.b ? 1 : 2)]
-  span 12:40-12:41 hits=1 arm=else [3]
+  span 12:22-12:37 hits=1 [(url.b ? 1 : 2)]
+  span 12:40-12:41 hits=1 [3]
 ternary line 12 reached=1 then=0 else=1
-  span 12:31-12:32 hits=0 arm=then [1]
-  span 12:35-12:36 hits=1 arm=else [2]
+  span 12:31-12:32 hits=0 [1]
+  span 12:35-12:36 hits=1 [2]
 statements not measured: 1
   line 13: 0 jumps expected, 0 found (string-expression)
 spans: 16, every one a complete expression
 == src/loops.cfm
 ternary line 3 reached=2 then=1 else=1
-  span 3:41-3:44 hits=1 arm=then ["a"]
-  span 3:47-3:50 hits=1 arm=else ["b"]
+  span 3:41-3:44 hits=1 ["a"]
+  span 3:47-3:50 hits=1 ["b"]
 ternary line 5 reached=2 then=1 else=1
-  span 5:10-5:13 hits=1 arm=then ["a"]
-  span 5:16-5:19 hits=1 arm=else ["b"]
+  span 5:10-5:13 hits=1 ["a"]
+  span 5:16-5:19 hits=1 ["b"]
 ternary line 8 reached=2 then=1 else=1
-  span 8:47-8:50 hits=1 arm=then ["a"]
-  span 8:53-8:56 hits=1 arm=else ["b"]
+  span 8:47-8:50 hits=1 ["a"]
+  span 8:53-8:56 hits=1 ["b"]
 ternary line 9 reached=2 then=1 else=1
-  span 9:45-9:48 hits=1 arm=then ["a"]
-  span 9:51-9:54 hits=1 arm=else ["b"]
+  span 9:45-9:48 hits=1 ["a"]
+  span 9:51-9:54 hits=1 ["b"]
 ternary line 10 reached=2 then=1 else=1
-  span 10:42-10:45 hits=1 arm=then ["a"]
-  span 10:48-10:51 hits=1 arm=else ["b"]
+  span 10:42-10:45 hits=1 ["a"]
+  span 10:48-10:51 hits=1 ["b"]
 statements not measured: 1
   line 7: 2 jumps expected, 9 found
 spans: 10, every one a complete expression
@@ -1001,8 +962,8 @@ statements not measured: 4
 spans: 2, every one a complete expression
 == src/tags.cfm
 ternary line 3 reached=2 then=1 else=1
-  span 3:21-3:27 hits=1 arm=then [s.name]
-  span 3:30-3:40 hits=1 arm=else [s.items[1]]
+  span 3:21-3:27 hits=1 [s.name]
+  span 3:30-3:40 hits=1 [s.items[1]]
 and line 4 reached=2 left true=1 left false=1
   span 4:13-4:18 hits=2 [url.a]
 and line 4 reached=2 left true=1 left false=1
@@ -1017,20 +978,20 @@ and line 5 reached=1 right true=1 right false=0
   span 5:17-5:27 hits=1 [s.items[1]]
 elvis line 6 reached=1 left=1 right=0
   span 6:21-6:26 hits=1 [url.a]
-  span 6:30-6:31 hits=0 arm=right [1]
+  span 6:30-6:31 hits=0 [1]
 or line 8 reached=2 left true=1 left false=1
   span 8:7-8:17 hits=2 [url.a eq 1]
 or line 8 reached=1 right true=0 right false=1
   span 8:21-8:43 hits=1 [len(s.name & "x") gt 5]
 ternary line 11 reached=2 then=1 else=1
-  span 12:7-12:13 hits=1 arm=then [s.name]
-  span 13:7-13:13 hits=1 arm=else ["none"]
+  span 12:7-12:13 hits=1 [s.name]
+  span 13:7-13:13 hits=1 ["none"]
 statements not measured: 0
 spans: 14, every one a complete expression
 == src/ternary.cfm
 ternary line 5 reached=2 then=1 else=1
-  span 5:21-5:38 hits=1 arm=then [(url.a and url.b)]
-  span 5:41-5:57 hits=1 arm=else [(url.b or url.a)]
+  span 5:21-5:38 hits=1 [(url.a and url.b)]
+  span 5:41-5:57 hits=1 [(url.b or url.a)]
 and line 5 reached=1 left true=1 left false=0
   span 5:22-5:27 hits=1 [url.a]
 and line 5 reached=1 right true=0 right false=1
@@ -1040,11 +1001,11 @@ or line 5 reached=1 left true=1 left false=0
 or line 5 reached=0 right true=0 right false=0
   span 5:51-5:56 hits=0 [url.a]
 ternary line 6 reached=2 then=1 else=1
-  span 6:21-6:22 hits=1 arm=then [1]
-  span 6:25-6:26 hits=1 arm=else [2]
+  span 6:21-6:22 hits=1 [1]
+  span 6:25-6:26 hits=1 [2]
 ternary line 7 reached=2 then=1 else=1
-  span 7:15-7:32 hits=1 arm=then [(url.a and url.b)]
-  span 7:35-7:51 hits=1 arm=else [(url.b or url.a)]
+  span 7:15-7:32 hits=1 [(url.a and url.b)]
+  span 7:35-7:51 hits=1 [(url.b or url.a)]
 and line 7 reached=1 left true=1 left false=0
   span 7:16-7:21 hits=1 [url.a]
 and line 7 reached=1 right true=0 right false=1

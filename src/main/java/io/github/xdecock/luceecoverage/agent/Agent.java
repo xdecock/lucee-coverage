@@ -29,15 +29,33 @@ public final class Agent {
                 expressions |= option.trim().equals("expressions");
             }
         }
+        // Lucee 7.0.0.294 to 7.0.2.97 call every Java object from CFML through a class it generates, in a class loader whose
+        // parent is the OSGi one: for a class of the boot class path (ours, once appended above) the generated class cannot
+        // resolve it and Coverage.start() fails with a NoClassDefFoundError. Boot delegation makes our package visible to the
+        // OSGi class loaders. The page classes of the "expressions" mode call the counters of the agent package directly.
+        delegate("io.github.xdecock.luceecoverage");
         if (expressions) {
-            // The page classes are loaded by OSGi class loaders that do not delegate to the boot class path for our
-            // package: the counters the probes call (see Probes) must be named in the framework's boot delegation,
-            // which the framework reads when Lucee starts, after this method.
-            String key = "org.osgi.framework.bootdelegation";
-            String delegated = "io.github.xdecock.luceecoverage.agent";
-            String current = System.getProperty(key);
-            System.setProperty(key, current == null || current.isEmpty() ? delegated : current + "," + delegated);
+            delegate("io.github.xdecock.luceecoverage.agent");
         }
         inst.addTransformer(new Transformer(expressions));
+    }
+
+    /**
+     * Adds a package to the framework's boot delegation, which it reads when Lucee starts (after this method).
+     * Keeps what the user may have set.
+     */
+    static void delegate(String pkg) {
+        String key = "org.osgi.framework.bootdelegation";
+        String current = System.getProperty(key);
+        if (current == null || current.trim().isEmpty()) {
+            System.setProperty(key, pkg);
+            return;
+        }
+        for (String entry : current.split(",")) {
+            if (entry.trim().equals(pkg)) {
+                return;
+            }
+        }
+        System.setProperty(key, current + "," + pkg);
     }
 }

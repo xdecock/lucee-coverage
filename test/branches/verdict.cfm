@@ -54,14 +54,17 @@ function capabilities(required string caps, required string probe) {
         if (i > arrayLen(v)) { before = true; decided = true; }
         else if (val(v[i]) != first[i]) { before = val(v[i]) < first[i]; decided = true; }
     }
-    var astPath = c.astFromPath;
+    var astPath = compare(c.parser, "astFromPath") == 0;
     var limits = [];
     if (astPath && left(c.lucee, 4) == "7.0.") arrayAppend(limits, "ternary-spans");
     // the same on every engine that can run the agent, with astFromPath or the compiler of the engine (the agent has no "expressions" argument here)
     var want = deserializeJSON('{"apiVersion": 1, "branches": true, "expressions": false, "spans": true, "analysis": "java",
- "expressionsReason": "agent-not-started-with-expressions"}');
+ "expressionsReason": "agent-not-started-with-expressions", "recorder": "ok"}');
+    want["limits"] = limits;
     var bad = {};
     for (var k in want) pair(bad, k, structKeyExists(c, k) ? c[k] : nullValue(), want[k]);
+    // where the tree comes from: an engine without astFromPath has the compiler (7.0.0.296 to 7.0.1.50 have astFromPath but use the compiler too: the probe found no positions)
+    if ((!astPath && compare(c.parser, "compiler") != 0) || (!c.astFromPath && compare(c.parser, "compiler") != 0)) bad["parser"] = [c.parser, "compiler, or astFromPath on an engine that has it"];
     return "lucee " & c.lucee & " astFromPath=" & yesNo(c.astFromPath) & " expressionsReason=" & c.expressionsReason & wrong(bad);
 }
 

@@ -337,7 +337,22 @@ public final class Expressions {
 
     // ---- the counts of a jump ----
 
+    // a ternary whose alternate is the consequent: the same position (it cannot be for two nodes of a source), see LDEV-5977
+    static boolean duplicatedAlternate(Map<String, Object> ternary) {
+        Object consequent = ternary.get("consequent");
+        Object alternate = ternary.get("alternate");
+        if (!Ast.isStruct(consequent) || !Ast.isStruct(alternate) || !Ast.has(consequent, "start") || !Ast.has(alternate, "start")) {
+            return false;
+        }
+        Object a = Ast.get(consequent, "start");
+        Object b = Ast.get(alternate, "start");
+        return Ast.isStruct(a) && Ast.isStruct(b) && Ast.has(a, "offset") && Ast.has(b, "offset") && Ast.intOf(a, "offset") == Ast.intOf(b, "offset");
+    }
+
     private static Map<String, Object> decide(Event event, Map<String, Object> jump, int line) {
+        if (event.role.equals("poison")) {
+            return null; // a jump that cannot be matched with the source: the statement is left out
+        }
         int opcode = ((Number) jump.get("opcode")).intValue();
         long fall = ((Number) jump.get("fall")).longValue();
         long taken = ((Number) jump.get("taken")).longValue();
@@ -697,6 +712,17 @@ public final class Expressions {
                 break;
             case "ConditionalExpression":
                 test(map.get("test"), events, skip ? "skip" : "ternary", "ternary", "", skip);
+                if (duplicatedAlternate(map)) {
+                    // Lucee before 7.1.2.130 (LDEV-5977) gives the consequent as the alternate too: the real alternate is not in the AST. The
+                    // test of the ternary is right and has no spans; when the consequent holds jumps of its own the statement is left out,
+                    // since a real alternate with as many of them would be matched with the wrong source.
+                    int before = events.size();
+                    walk(map.get("consequent"), events, skip, false);
+                    if (events.size() > before && !skip) {
+                        events.add(event("poison", "ternary", map, ""));
+                    }
+                    return;
+                }
                 if (!skip) {
                     events.get(events.size() - 1).parts = partsOf(Arrays.asList(map.get("consequent"), map.get("alternate")), "first", "second");
                 }
@@ -933,7 +959,7 @@ public final class Expressions {
             return body.isEmpty() ? null : deepestLast(body.get(body.size() - 1));
         }
         if (type.equals("IfStatement") && compilerTree) {
-            // the compiler of the engines before 7.0.0.296 numbers what follows an if with the line its statement ends at (the next token after
+            // the compiler of the engines parsed by the compiler (before 7.0.1.100) numbers what follows an if with the line its statement ends at (the next token after
             // its closing brace), not with the one of the last statement inside it
             return endLineOf(node) > 0 ? node : null;
         }

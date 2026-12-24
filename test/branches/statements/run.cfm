@@ -12,6 +12,13 @@ roots = [
     {"root": canonical(here), "mapping": "/extra"}
 ];
 for (r in roots) r.cov = new luceecoverage.Coverage(root = r.root, mapping = r.mapping, source = "src");
+caps = roots[1].cov.capabilities();
+if (caps.recorder == "blocked") {
+    // the agent cannot run on this engine (Lucee 7.0.0.395 to 7.0.2.97): begin() must say so, with its own error type, and capabilities() too
+    try { roots[1].cov.begin(); writeOutput("begin: no error" & chr(10)); } catch (any e) { writeOutput("begin: " & e.type & chr(10)); }
+    writeOutput(serializeJSON(caps));
+    abort;
+}
 roots[1].cov.begin();
 c = new fixture.Calc();  c.sign(5); c.sign(5); c.sign(-3);
 m = new fixture.Mix();   m.run("a", 2); m.run("b", 3); m.run("a", 1);

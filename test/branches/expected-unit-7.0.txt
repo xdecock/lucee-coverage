@@ -1,0 +1,13 @@
+unlogged decision: reached=-1 then=2 else measurable=false covered 1/1
+string expression without a position: lines [5]
+all unanalysed, branch-rate of the root: branch-rate="0" lines-covered
+Total coverage: 75.56%
+68 of 90 executable lines in 9 files
+Branch coverage: 0.00%
+0 of 0 branches
+BRANCHES NOT ANALYSED a.cfc: boom
+level line: branches in summary.txt false
+level full: branches in summary.txt true
+level line, withBranches true: branches in summary.txt true
+level full, withBranches false: branches in summary.txt false
+level nope: lucee.coverage.level: level must be "line" or "full", not "nope"

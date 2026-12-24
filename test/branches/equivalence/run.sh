@@ -1,6 +1,6 @@
 #!/bin/bash
 # Proves that the Java analysis (BranchAnalysis) gives the answers of the CFML one (Decisions, Branches, Expressions, Spans,
-# StringExpressions: the reference) on a Lucee 7.0.0.296+ in Docker with the agent started with "expressions": compare.cfm measures every
+# StringExpressions: the reference) on a Lucee 7.0.1.100+ (astFromPath with positions) in Docker with the agent started with "expressions": compare.cfm measures every
 # file of a corpus, analyses it with both, and prints one line per file, DIFFERENT with both answers when they are not the same.
 # Usage: test/branches/equivalence/run.sh [image] [testbox-dir]   (needs docker and the agent: gradle dist; the optional directory is a
 # checkout that holds a "system" folder of .cfc/.cfm files, a bigger corpus). Exit status 1 when any file differs.

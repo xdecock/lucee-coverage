@@ -269,7 +269,20 @@ component {
 
     // ---- the counts of a jump ----
 
+    // a ternary whose alternate is the consequent: the same position (it cannot be for two nodes of a source), see LDEV-5977
+    private boolean function duplicatedAlternate(required struct ternary) {
+        var consequent = arguments.ternary.consequent ?: "";
+        var alternate = arguments.ternary.alternate ?: "";
+        if (!isStruct(consequent) || !isStruct(alternate) || !has(consequent, "start") || !has(alternate, "start")) {
+            return false;
+        }
+        return has(consequent.start, "offset") && has(alternate.start, "offset") && consequent.start.offset == alternate.start.offset;
+    }
+
     private any function decide(required struct event, required struct jump, required numeric line) {
+        if (arguments.event.role == "poison") {
+            return; // a jump that cannot be matched with the source: the statement is left out
+        }
         var opcode = arguments.jump["opcode"];
         var fall = arguments.jump["fall"];
         var taken = arguments.jump["taken"];
@@ -665,6 +678,18 @@ component {
         }
         if (type == "ConditionalExpression") {
             var ternary = test(found, arguments.node.test, arguments.skip ? "skip" : "ternary", "ternary", "", arguments.skip);
+            if (duplicatedAlternate(arguments.node)) {
+                // Lucee before 7.1.2.130 (LDEV-5977) gives the consequent as the alternate too: the real alternate is not in the AST. The
+                // test of the ternary is right and has no spans; when the consequent holds jumps of its own the statement is left out,
+                // since a real alternate with as many of them would be matched with the wrong source.
+                var since = {"at": 0};
+                found.append({"mark": since});
+                found.append({"walk": arguments.node.consequent, "skip": arguments.skip});
+                if (!arguments.skip) {
+                    found.append({"add": event("poison", "ternary", arguments.node), "since": since});
+                }
+                return found;
+            }
             if (!arguments.skip) {
                 ternary["parts"] = partsOf([arguments.node.consequent, arguments.node.alternate], ["first", "second"]);
             }

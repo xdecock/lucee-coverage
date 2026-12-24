@@ -901,6 +901,66 @@ statements not measured: 1
 spans: 0, every one a complete expression
 == src/TagEmpty.cfc
 spans: 0, every one a complete expression
+== src/Ternary.cfc
+ternary line 6 reached=4 then=2 else=2
+  span 6:46-6:54 hits=2 [(a && b)]
+  span 6:57-6:65 hits=2 [(d && e)]
+and line 6 reached=2 left true=1 left false=1
+  span 6:47-6:48 hits=2 [a]
+and line 6 reached=1 right true=0 right false=1
+  span 6:52-6:53 hits=1 [b]
+and line 6 reached=2 left true=1 left false=1
+  span 6:58-6:59 hits=2 [d]
+and line 6 reached=1 right true=1 right false=0
+  span 6:63-6:64 hits=1 [e]
+ternary line 8 reached=4 then=2 else=2
+  span 8:40-8:41 hits=2 [1]
+  span 8:44-8:52 hits=2 [(a || b)]
+or line 8 reached=2 left true=1 left false=1
+  span 8:45-8:46 hits=2 [a]
+or line 8 reached=1 right true=0 right false=1
+  span 8:50-8:51 hits=1 [b]
+ternary line 10 reached=4 then=2 else=2
+  span 10:40-10:48 hits=2 [(a || b)]
+  span 10:51-10:52 hits=2 [2]
+or line 10 reached=2 left true=1 left false=1
+  span 10:41-10:42 hits=2 [a]
+or line 10 reached=1 right true=1 right false=0
+  span 10:46-10:47 hits=1 [b]
+and line 12 reached=4 left true=4 left false=0
+  span 12:33-12:44 hits=4 [(c ? 1 : 2)]
+ternary line 12 reached=4 then=2 else=2
+  span 12:38-12:39 hits=2 [1]
+  span 12:42-12:43 hits=2 [2]
+and line 12 reached=4 right true=2 right false=2
+  span 12:48-12:49 hits=4 [a]
+ternary line 14 reached=4 then=2 else=2
+  span 14:40-14:41 hits=2 [a]
+  span 14:44-14:55 hits=2 [(b ? 1 : 2)]
+ternary line 14 reached=2 then=1 else=1
+  span 14:49-14:50 hits=1 [1]
+  span 14:53-14:54 hits=1 [2]
+ternary line 16 reached=4 then=2 else=2
+  span 16:40-16:51 hits=2 [(a ? 1 : 2)]
+  span 16:54-16:55 hits=2 [b]
+ternary line 16 reached=2 then=1 else=1
+  span 16:45-16:46 hits=1 [1]
+  span 16:49-16:50 hits=1 [2]
+and line 18 reached=4 left true=2 left false=2
+  span 18:32-18:43 hits=4 [(c ? a : b)]
+ternary line 18 reached=4 then=2 else=2
+  span 18:37-18:38 hits=2 [a]
+  span 18:41-18:42 hits=2 [b]
+and line 18 reached=2 right true=2 right false=0
+  span 18:47-18:48 hits=2 [a]
+ternary line 20 reached=4 then=2 else=2
+  span 20:38-20:39 hits=2 [1]
+  span 20:42-20:43 hits=2 [2]
+ternary line 20 reached=4 then=2 else=2
+  span 20:52-20:53 hits=2 [3]
+  span 20:56-20:57 hits=2 [4]
+statements not measured: 0
+spans: 34, every one a complete expression
 == src/Try.cfc
 ternary line 5 reached=2 then=1 else=1
   span 5:25-5:26 hits=1 [1]
@@ -1082,6 +1142,34 @@ or line 8 reached=1 right true=0 right false=1
 ternary line 11 reached=2 then=1 else=1
   span 12:7-12:13 hits=1 [s.name]
   span 13:7-13:13 hits=1 ["none"]
+statements not measured: 0
+spans: 14, every one a complete expression
+== src/ternary.cfm
+ternary line 5 reached=2 then=1 else=1
+  span 5:21-5:38 hits=1 [(url.a and url.b)]
+  span 5:41-5:57 hits=1 [(url.b or url.a)]
+and line 5 reached=1 left true=1 left false=0
+  span 5:22-5:27 hits=1 [url.a]
+and line 5 reached=1 right true=0 right false=1
+  span 5:32-5:37 hits=1 [url.b]
+or line 5 reached=1 left true=1 left false=0
+  span 5:42-5:47 hits=1 [url.b]
+or line 5 reached=0 right true=0 right false=0
+  span 5:51-5:56 hits=0 [url.a]
+ternary line 6 reached=2 then=1 else=1
+  span 6:21-6:22 hits=1 [1]
+  span 6:25-6:26 hits=1 [2]
+ternary line 7 reached=2 then=1 else=1
+  span 7:15-7:32 hits=1 [(url.a and url.b)]
+  span 7:35-7:51 hits=1 [(url.b or url.a)]
+and line 7 reached=1 left true=1 left false=0
+  span 7:16-7:21 hits=1 [url.a]
+and line 7 reached=1 right true=0 right false=1
+  span 7:26-7:31 hits=1 [url.b]
+or line 7 reached=1 left true=1 left false=0
+  span 7:36-7:41 hits=1 [url.b]
+or line 7 reached=0 right true=0 right false=0
+  span 7:45-7:50 hits=0 [url.a]
 statements not measured: 0
 spans: 14, every one a complete expression
 

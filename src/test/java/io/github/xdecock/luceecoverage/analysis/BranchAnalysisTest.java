@@ -132,4 +132,18 @@ class BranchAnalysisTest {
         assertTrue(prepared.error() != null && !prepared.error().isEmpty());
         assertTrue(BranchAnalysis.hasLoggedStatements(String.class, "/no/such/File.cfc"), "nothing proves that the page is empty");
     }
+
+    @Test
+    void theCompilerParsesWhereAstFromPathIsMissingOrHasNoPositions() {
+        // no astFromPath (Lucee 5.3 to 7.0.0.294): the compiler
+        assertTrue(BranchAnalysis.compilerParse(false, false, true));
+        // astFromPath without usable positions (Lucee 7.0.0.296 to 7.0.1.50): the compiler as well
+        assertTrue(BranchAnalysis.compilerParse(true, false, true));
+        // astFromPath with positions (Lucee 7.0.1.100 and later): its own tree
+        assertFalse(BranchAnalysis.compilerParse(true, true, true));
+        assertFalse(BranchAnalysis.compilerParse(true, true, false));
+        // the compiler cannot be reached: nothing to parse with
+        assertFalse(BranchAnalysis.compilerParse(false, false, false));
+        assertFalse(BranchAnalysis.compilerParse(true, false, false));
+    }
 }
