@@ -166,6 +166,6 @@ lines: lucee.coverage.page
 not measured: line 1 compile-error
 == a source edited after the capture
 before: 1 decisions
-after: 0 decisions, 0 not measured
+after: 0 decisions, 1 not measured
 == a new capture
 hits of Hard.cfc: 0

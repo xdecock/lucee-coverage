@@ -1,0 +1,99 @@
+package io.github.xdecock.luceecoverage.analysis;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * What {@code capabilities().limits} and {@code capabilities().quirks} say about an engine, as a function of its version string and of
+ * what the analysis found out about it (see docs/usage.md, "limits" and "quirks"). The words are fixed and sorted; an engine whose version
+ * cannot be read gets none of the version-bound ones. The same rule is in cfml/EngineTraits.cfc, which stays the reference (the equivalence
+ * run compares both on a table, see test/branches/equivalence).
+ *
+ * <p>The cutoffs are the ones measured on real builds (see CHANGELOG): a build is "before X" when its four numbers, compared in order, are
+ * smaller than X's; a suffix ({@code -SNAPSHOT}, {@code -RC}...) is ignored.
+ */
+public final class EngineTraits {
+
+    /** The compiler numbers the abort check of a try / finally with the line of the try body's last statement before this build (first fixed: 7.1.2.81). */
+    static final int[] TRY_FINALLY_NUMBERING_FIXED = {7, 1, 2, 81};
+    /** {@code do {} } is a logged line of its own before this build (first build without: 7.1.2.81). */
+    static final int[] DO_LINE_DROPPED = {7, 1, 2, 81};
+    /** Lucee 5.3 to 6.0 fail to compile some pages with the execution log on (6.1.2.47 does not: first build looked at). */
+    static final int[] LOG_COMPILE_FIXED = {6, 1, 0, 0};
+
+    private EngineTraits() {
+    }
+
+    /**
+     * The words of {@code limits}: what the figures cannot show.
+     *
+     * @param luceeVersion {@code server.lucee.version}
+     * @param canParse the analysis can parse the sources of the engine ({@code branches} true)
+     * @param ternaryDuplicated the probe found that the engine's AST gives a ternary's alternate the position of its consequent (LDEV-5977)
+     */
+    public static List<String> limits(String luceeVersion, boolean canParse, boolean ternaryDuplicated) {
+        List<String> found = new ArrayList<>();
+        if (canParse && ternaryDuplicated) {
+            found.add("ternary-spans");
+        }
+        if (canParse && before(luceeVersion, TRY_FINALLY_NUMBERING_FIXED)) {
+            found.add("try-finally-return");
+        }
+        return found;
+    }
+
+    /**
+     * The words of {@code quirks}: what the engine does that explains a surprising figure without making one wrong. Sorted.
+     *
+     * @param luceeVersion {@code server.lucee.version}
+     */
+    public static List<String> quirks(String luceeVersion) {
+        List<String> found = new ArrayList<>();
+        if (parse(luceeVersion) == null) {
+            return found;
+        }
+        found.add("default-arguments-unlogged");
+        if (before(luceeVersion, DO_LINE_DROPPED)) {
+            found.add("do-statement-logged");
+        }
+        if (before(luceeVersion, LOG_COMPILE_FIXED)) {
+            found.add("log-compile-failure");
+        }
+        found.add("static-blocks-unlogged");
+        return found;
+    }
+
+    /** Whether the version is readable and smaller than the cutoff. An unreadable version is not before anything. */
+    static boolean before(String version, int[] cutoff) {
+        int[] v = parse(version);
+        if (v == null) {
+            return false;
+        }
+        for (int i = 0; i < 4; i++) {
+            if (v[i] != cutoff[i]) {
+                return v[i] < cutoff[i];
+            }
+        }
+        return false;
+    }
+
+    /** The four numbers of "7.1.2.80-SNAPSHOT" (a missing one is 0), null when the text does not start with major.minor. */
+    static int[] parse(String version) {
+        if (version == null) {
+            return null;
+        }
+        String[] parts = version.trim().split("[-+ ]", 2)[0].split("\\.");
+        if (parts.length < 2) {
+            return null;
+        }
+        int[] numbers = new int[4];
+        for (int i = 0; i < 4 && i < parts.length; i++) {
+            try {
+                numbers[i] = Integer.parseInt(parts[i]);
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        return numbers;
+    }
+}

@@ -1,0 +1,82 @@
+/**
+ * What capabilities().limits and capabilities().quirks say about an engine, as a function of its version string and of what the analysis
+ * found out about it (docs/usage.md, "limits" and "quirks"). The reference of analysis/EngineTraits.java: the same rule, the same cutoffs
+ * (measured on real builds, see CHANGELOG). A build is "before X" when its four numbers, compared in order, are smaller than X's; a
+ * suffix (-SNAPSHOT, -RC) is ignored. An engine whose version cannot be read gets none of the version-bound words.
+ */
+component {
+
+    // the compiler numbers the abort check of a try / finally with the line of the try body's last statement before this build
+    variables.tryFinallyNumberingFixed = [7, 1, 2, 81];
+    // "do {" is a logged line of its own before this build
+    variables.doLineDropped = [7, 1, 2, 81];
+    // Lucee 5.3 to 6.0 fail to compile some pages with the execution log on
+    variables.logCompileFixed = [6, 1, 0, 0];
+
+    /**
+     * @version server.lucee.version
+     * @canParse the analysis can parse the sources of the engine (branches is true)
+     * @ternaryDuplicated the probe found that a ternary's alternate has the position of its consequent (LDEV-5977)
+     * @return array of the words of limits, sorted
+     */
+    array function limits(required string version, required boolean canParse, required boolean ternaryDuplicated) {
+        var found = [];
+        if (arguments.canParse && arguments.ternaryDuplicated) {
+            found.append("ternary-spans");
+        }
+        if (arguments.canParse && before(arguments.version, variables.tryFinallyNumberingFixed)) {
+            found.append("try-finally-return");
+        }
+        return found;
+    }
+
+    /**
+     * @version server.lucee.version
+     * @return array of the words of quirks, sorted
+     */
+    array function quirks(required string version) {
+        var found = [];
+        if (isNull(parse(arguments.version))) {
+            return found;
+        }
+        found.append("default-arguments-unlogged");
+        if (before(arguments.version, variables.doLineDropped)) {
+            found.append("do-statement-logged");
+        }
+        if (before(arguments.version, variables.logCompileFixed)) {
+            found.append("log-compile-failure");
+        }
+        found.append("static-blocks-unlogged");
+        return found;
+    }
+
+    /** Whether the version is readable and smaller than the cutoff. */
+    boolean function before(required string version, required array cutoff) {
+        var v = parse(arguments.version);
+        if (isNull(v)) {
+            return false;
+        }
+        for (var i = 1; i <= 4; i++) {
+            if (v[i] != arguments.cutoff[i]) {
+                return v[i] < arguments.cutoff[i];
+            }
+        }
+        return false;
+    }
+
+    /** The four numbers of "7.1.2.80-SNAPSHOT" (a missing one is 0); null when the text does not start with major.minor. */
+    any function parse(required string version) {
+        var parts = listToArray(listFirst(trim(arguments.version), "- +"), ".", true);
+        if (arrayLen(parts) < 2) {
+            return javacast("null", 0);
+        }
+        var numbers = [0, 0, 0, 0];
+        for (var i = 1; i <= min(4, arrayLen(parts)); i++) {
+            if (!reFind("^[0-9]+$", parts[i])) {
+                return javacast("null", 0);
+            }
+            numbers[i] = int(parts[i]);
+        }
+        return numbers;
+    }
+}

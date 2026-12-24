@@ -171,9 +171,16 @@ for (n in names) fileWrite(tagRoot & "/src/" & n, spec.tags[n].src);
 snippets = new luceecoverage.Coverage(root = tagRoot, mapping = "/tagsgen", source = "src");
 snippets.begin();
 failures = [];
+// A tag the engine does not have (an extension that is not installed, a lighter image) cannot be compiled: the engine itself refuses the snippet with
+// "undefined tag [cfx]". That refusal, and only that, skips the snippet, loudly; any other error is a failure. On an engine that has the tag nothing is skipped.
+skipped = {};
 for (n in names) {
     try { savecontent variable="local.ignored" { include "/tagsgen/#n#"; } }
-    catch (any e) { failures.append(n & ": " & e.message); }
+    catch (any e) {
+        refused = reFindNoCase("^undefined tag \[(cf\w+)\]", e.message, 1, true);
+        if (refused.pos[1] == 1) skipped[n] = mid(e.message, refused.pos[2], refused.len[2]);
+        else failures.append(n & ": " & e.message);
+    }
 }
 j.stop();
 // A snippet may write to the response (a cfflush, a cfcontent): start the lines of the checks on a fresh one.
@@ -181,6 +188,7 @@ writeOutput(chr(10));
 measured = snippets.measure();
 mismatch = [];
 for (n in names) {
+    if (structKeyExists(skipped, n)) continue;
     found = measured.files.filter(function(f) { return f.file == "src/" & n; });
     if (!arrayLen(found)) { mismatch.append(n & " is not measured"); continue; }
     actual = patternOf(tagRoot & "/src/" & n, found[1].lines);
@@ -192,7 +200,15 @@ for (n in names) {
     }
 }
 check(!arrayLen(failures), "every snippet runs" & (arrayLen(failures) ? ": " & arrayToList(failures, "; ") : ""));
-check(!arrayLen(mismatch), structCount(spec.tags) & " snippets report the lines expected" & (arrayLen(mismatch) ? ": " & arrayToList(mismatch, "; ") : ""));
+for (n in names) {
+    if (structKeyExists(skipped, n)) writeOutput("SKIP: " & n & ": this engine has no <" & skipped[n] & "> tag (undefined tag), its lines are not checked" & chr(10));
+}
+if (structCount(skipped)) {
+    missing = {};
+    for (n in skipped) missing[skipped[n]] = true;
+    writeOutput("SKIP: " & structCount(skipped) & " of " & structCount(spec.tags) & " snippets skipped, tags missing on this engine: " & arrayToList(structKeyArray(missing).sort("text")) & chr(10));
+}
+check(!arrayLen(mismatch), (structCount(spec.tags) - structCount(skipped)) & " snippets report the lines expected" & (structCount(skipped) ? " (" & structCount(skipped) & " skipped, see SKIP)" : "") & (arrayLen(mismatch) ? ": " & arrayToList(mismatch, "; ") : ""));
 directoryDelete(tagRoot, true);
 directoryDelete(root, true);
 </cfscript>
