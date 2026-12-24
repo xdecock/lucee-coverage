@@ -12,9 +12,13 @@ image="${1:-lucee/lucee:7.1}"
 mode="${MODE:-bundle}"
 config=$(mktemp)
 . "${repo}/test/lib/config.sh"
+shared="${SHARED_URL:-}"   # the URL (with a trailing /) of a server already running in this mode (test/shared/run.sh): no container is started, waited for or removed
 name="${NAME_PREFIX:-lucee-coverage-filehits}-$$"
 trap 'docker rm -f "${name}" > /dev/null 2>&1 || true; rm -f "${config}"' EXIT
 port=$(shuf -i 20000-29999 -n 1)
+if [ -n "${shared}" ]; then
+  base="${shared}"
+else
 if [ "${mode}" = bundle ]; then
   jar="${LIBS_DIR:-${repo}/build/libs}/lucee-coverage.jar"
   [ -f "${jar}" ] || { echo "ERROR: ${jar} not found: run gradle dist" >&2; exit 1; }
@@ -26,7 +30,9 @@ else
 fi
 docker run -d --name "${name}" -p "127.0.0.1:${port}:8888" --tmpfs /var/www/gen:exec,mode=1777 -v "${repo}/cfml:/cfml:ro" -v "${here}:/var/www:ro" "${extra[@]}" "${image}" > /dev/null
 for _ in $(seq 60); do curl -s -o /dev/null "http://127.0.0.1:${port}/" && break; sleep 2; done
-actual=$(curl -s -m 600 "http://127.0.0.1:${port}/${PAGE:-run.cfm}")
+base="http://127.0.0.1:${port}/"
+fi
+actual=$(curl -s -m 600 "${base}${PAGE:-run.cfm}")
 echo "${actual}"
 [ "${EXPECT_FAIL:-}" = 1 ] && exit 0
 expected=$(echo "${actual}" | sed -n 's/^EXPECT \([0-9]*\)$/\1/p' | head -1)

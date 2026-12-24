@@ -79,7 +79,7 @@ for tag in "${tags[@]}"; do
   if diff <(echo "${actual}") "${here}/expected.txt" > "${work}/${tag}.diff"; then
     printf '%-6s Lucee %-14s the decisions and counts are the expected ones\n' "${tag}" "${exported[${tag}]}"
   else
-    printf '%-6s Lucee %-14s FAIL (< analysed, > expected)\n' "${tag}" "${exported[${tag}]}"; cat "${work}/${tag}.diff"; failed=1
+    printf '%-6s Lucee %-14s FAIL: the export of Lucee %s (%s.json) analysed on 7.1 is not expected.txt (< analysed, > expected)\n' "${tag}" "${exported[${tag}]}" "${tag}" "${tag}"; cat "${work}/${tag}.diff"; failed=1
   fi
 done
 exit "${failed}"

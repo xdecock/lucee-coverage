@@ -75,7 +75,7 @@ for tag in "${tags[@]}"; do
   wrong=$(LC_ALL=C comm -23 <(tagged "${work}/${tag}.txt") <(tagged "${here}/expressions/expected.txt") | grep -v '^src/StaticAccess.cfc .* reached=0 ' || true)
   found=$(tagged "${work}/${tag}.txt" | wc -l); total=$(tagged "${here}/expressions/expected.txt" | wc -l)
   if [ -n "${wrong}" ]; then
-    printf '%-6s Lucee %-14s FAIL: figures that are not the expected ones:\n%s\n' "${tag}" "${exported[${tag}]}" "${wrong}" | head -20; failed=1
+    printf '%-6s Lucee %-14s FAIL: figures of the export %s.json that are not in expressions/expected.txt:\n%s\n' "${tag}" "${exported[${tag}]}" "${tag}" "${wrong}" | head -20; failed=1
   elif [ "${found}" -eq 0 ]; then
     printf '%-6s Lucee %-14s FAIL: nothing measured\n' "${tag}" "${exported[${tag}]}"; failed=1
   else

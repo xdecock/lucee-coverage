@@ -3,6 +3,7 @@
 # the one that was recorded, lines() throws lucee.coverage.page, branches() and partialLines() are [], getBranchesNotMeasured() is
 # [{line: 1, reason: "stale-source"}] and fileHits() answers with the crc32 of the compile; an unchanged file answers as before. Global instance,
 # forRequest( id ) and the trailing id; Java and CFML analysis. See stale.cfm.
+# SHARED_URL (with a trailing /): a server already running in that MODE (test/shared/run.sh): nothing is started, waited for or removed.
 # Usage: test/branches/stale.sh [image]   (default lucee/lucee:7.1; needs docker and the jars: gradle dist). MODE=agent runs with the Java agent instead of the bundle. NAME_PREFIX names the containers.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -18,6 +19,7 @@ trap 'for n in "${names[@]}"; do docker rm -f "$n" > /dev/null 2>&1 || true; don
 # run_mode bundle|agent: starts a container (the bundle's execution log, or the Java agent) and sets ${actual} to the answer of stale.cfm
 run_mode() {
   local mode="$1" name port extra
+  if [ -n "${SHARED_URL:-}" ]; then actual=$(curl -s -m 300 "${SHARED_URL}stale.cfm"); return; fi
   name="${NAME_PREFIX:-lucee-coverage-stale}-$$-${#names[@]}"; names+=("${name}"); port=$(shuf -i 20000-29999 -n 1)
   if [ "${mode}" = agent ]; then
     [ -f "${agent}" ] || { echo "ERROR: ${agent} not found: run gradle dist" >&2; exit 1; }

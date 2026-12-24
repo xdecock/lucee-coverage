@@ -6,6 +6,7 @@
 #  walk: nothing is called, only getMetaData and dump (expected-defaults-all-walk.txt): every default line is 0.
 # Both say that capabilities().quirks has no default-arguments-unlogged (the execution probe saw the literal control default logged). The default mode (expression
 # defaults only, quirk present) is checked by statements.sh.
+# SHARED_URL (with a trailing /): a server already running with the options of this script (test/shared/run.sh): nothing is started, waited for or removed; both scenarios are then asked of that one JVM.
 # Usage: [UPDATE=1] test/branches/defaults.sh [tag ...]   (default: 5.3 5.4 6.0 6.1 6.2 7.0 7.1 8.0; needs docker and the agent: gradle dist)
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -19,12 +20,14 @@ for tag in "${tags[@]}"; do
   image="lucee/lucee:${tag}"; case "${tag}" in *[:/]*) image="${tag}"; tag="${tag##*[:/]}";; esac
   for scenario in real walk; do
     # the JVM of a scenario is its own: what one records does not reach the other
-    name="${NAME_PREFIX:-lucee-coverage-defaults}-$$-${#names[@]}"; names+=("${name}"); port=$(shuf -i 20000-29999 -n 1)
+    if [ -n "${SHARED_URL:-}" ]; then base="${SHARED_URL}"; else
+    name="${NAME_PREFIX:-lucee-coverage-defaults}-$$-${#names[@]}"; names+=("${name}"); port=$(shuf -i 20000-29999 -n 1); base="http://127.0.0.1:${port}/"
     docker run -d --name "${name}" -p "127.0.0.1:${port}:8888" -e LUCEE_JAVA_OPTS="-Xmx768m -javaagent:/agent/lucee-coverage-agent.jar=defaults=all" \
       -v "$(dirname "${agent}"):/agent:ro" -v "${repo}/cfml:/cfml:ro" -v "${here}:/var/www:ro" "${image}" > /dev/null
     for _ in $(seq 90); do curl -s -o /dev/null -m 5 "http://127.0.0.1:${port}/" && break; sleep 2; done
-    actual=$(curl -s -m 120 "http://127.0.0.1:${port}/statements/defaults.cfm?scenario=${scenario}")
-    docker rm -f "${name}" > /dev/null
+    fi
+    actual=$(curl -s -m 120 "${base}statements/defaults.cfm?scenario=${scenario}")
+    [ -n "${SHARED_URL:-}" ] || docker rm -f "${name}" > /dev/null
     expected="${here}/statements/expected-defaults-all-${scenario}.txt"
     if grep -q 'lucee-err' <<< "${actual}" || ! grep -q '^quirk ' <<< "${actual}"; then
       echo "FAIL: ${tag} ${scenario}: the page failed: $(sed -n '/>Message</,/<\/td>/p' <<< "${actual}" | sed 's/<[^>]*>//g' | tr -s ' \t\n' ' ' | cut -c1-300)${actual:0:100}"; failed=1; continue
