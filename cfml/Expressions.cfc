@@ -6,7 +6,7 @@
  *
  *   V(x)  the jumps that compute the value of x      T(x)  the jumps that test x (V(x), then one to test the value)
  *   a comparison, AND, OR and NOT are computed as boolean values, then tested: V(cmp) = 1 + V(operands),
- *   V(AND/OR) = T(left) + T(right), V(NOT) = T(argument), V(a ? b : c) = T(a) + V(b) + V(c), V(a ?: b) = 1 + V(b)
+ *   V(AND/OR) = T(left) + T(right), V(NOT) = T(argument), V(a ? b : c) = T(a) + V(b) + V(c), V(a ?: b) = V(a) + 1 + V(b)
  *   the test of an if / while / for is T(test)
  *
  * The number of jumps of a source line is checked against the jumps of the class: when they differ (a construct this does
@@ -21,6 +21,7 @@ component {
     variables.ranges = {};
     variables.statementCount = 0;
     variables.tryDepth = 0;
+    variables.hoisted = 0;
     variables.noise = [];
 
     /**
@@ -37,6 +38,7 @@ component {
         variables.statementKey = "";
         variables.statementCount = 0;
         variables.tryDepth = 0;
+        variables.hoisted = 0;
         variables.noise = [];
         variables.ranges = {};
         variables.chains = new ChainLimit();
@@ -51,13 +53,26 @@ component {
             finalKey[id] = range.first & ":" & range.last;
             ranges[finalKey[id]] = range;
         }
+        // The jumps of a ?: that Lucee compiles in a method of its own (see steps()) come after all those of the statement, the try's
+        // included, one method after the other: the outer ?: of two nested ones first.
+        var hoisted = {};
         var byStatement = {};
         for (var event in events) {
             var key = finalKey[event.statement];
             if (!structKeyExists(byStatement, key)) {
                 byStatement[key] = [];
             }
-            byStatement[key].append(event);
+            if (structKeyExists(event, "method")) {
+                if (!structKeyExists(hoisted, key)) {
+                    hoisted[key] = {};
+                }
+                if (!structKeyExists(hoisted[key], event.method)) {
+                    hoisted[key][event.method] = [];
+                }
+                hoisted[key][event.method].append(event);
+            } else {
+                byStatement[key].append(event);
+            }
         }
         // The jumps Lucee adds around a try are at lines, in code order: the statement that has the line gets them after its own
         // (the same rule that gives it the jumps of the page, so that both agree whatever the lines of a statement are).
@@ -72,6 +87,13 @@ component {
             }
             for (var n = 1; n <= noise.count; n++) {
                 byStatement[owner[line]].append({"role": "skip", "kind": "try", "label": "", "line": noise.line, "reportLine": noise.line, "statement": owner[line]});
+            }
+        }
+        for (var key in hoisted) {
+            var methods = structKeyArray(hoisted[key]);
+            methods.sort("numeric");
+            for (var method in methods) {
+                byStatement[key].append(hoisted[key][method], true);
             }
         }
         return {"events": byStatement, "ranges": ranges};
@@ -479,6 +501,17 @@ component {
             arrayDeleteAt(todo, arrayLen(todo));
             if (structKeyExists(next, "mark")) {
                 next.mark.at = arrayLen(arguments.events);
+            } else if (structKeyExists(next, "open")) {
+                next.open.at = arrayLen(arguments.events);
+                next.open.method = ++variables.hoisted;
+                next.open.statement = variables.statementKey;
+            } else if (structKeyExists(next, "close")) {
+                // what was added since, in this statement (not in a function written in the expression) and not in an inner method
+                for (var i = next.close.at + 1; i <= arrayLen(arguments.events); i++) {
+                    if (arguments.events[i].statement == next.close.statement && !structKeyExists(arguments.events[i], "method")) {
+                        arguments.events[i]["method"] = next.close.method;
+                    }
+                }
             } else if (structKeyExists(next, "add")) {
                 // "since": only when something was added after the mark
                 if (!structKeyExists(next, "since") || arrayLen(arguments.events) > next.since.at) {
@@ -516,7 +549,16 @@ component {
         }
         if (type == "BinaryExpression" && op == "ELVIS") {
             var elvis = event(arguments.skip ? "skip" : "elvis", "elvis", arguments.node);
-            return [{"add": elvis}, {"walk": arguments.node.right, "skip": arguments.skip}];
+            // The left side is computed, then tested for null, then the right side is.
+            found = [{"walk": arguments.node.left, "skip": arguments.skip}, {"add": elvis}, {"walk": arguments.node.right, "skip": arguments.skip}];
+            // A variable is compiled where it stands; anything else (a call, a ternary, an other ?:, new, a literal, a static access) in
+            // a method of its own, whose jumps are listed after those of the statement.
+            if (!isVariable(arguments.node.left)) {
+                var method = {};
+                found.prepend({"open": method});
+                found.append({"close": method});
+            }
+            return found;
         }
         if (type == "BinaryExpression" && arrayFindNoCase(variables.COMPARE, op)) {
             return [{"walk": arguments.node.left, "skip": arguments.skip}, {"walk": arguments.node.right, "skip": arguments.skip}, {"add": event("skip", "compare", arguments.node)}];
@@ -535,6 +577,15 @@ component {
             found.append({"walk": child.node, "skip": arguments.skip});
         }
         return found;
+    }
+
+    // Whether Lucee reads the node as a variable made of names only: a, a.b, a[x], a?.b and the scopes, whatever x is.
+    private boolean function isVariable(required any node) {
+        var current = arguments.node;
+        while (typeOf(current) == "MemberExpression" && !(current.static ?: false)) {
+            current = current.object;
+        }
+        return typeOf(current) == "Identifier";
     }
 
     // The jumps of a tag loop that are not a decision of the source: before its body and after it. Only the forms that were

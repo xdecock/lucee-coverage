@@ -106,6 +106,9 @@ What it costs and what it does not do:
   As for the log calls, the filter is applied when Lucee compiles a page: clear the compiled classes after changing it.
 - **Memory.** Every jump costs about 100 bytes (not counted in the recorder's budget). They are released when a page is compiled again, and with the class loader that defined them.
 - **64 KB methods.** A page that grows past the JVM limit with the calls in it is left as Lucee compiled it (its expressions are not measured; the statements still are). The lines with an expression decision are then listed in `expressionUnmeasured` with the reason `not-probed`.
+- **`?:`.** The left side may hold branches of its own (`(a ? b : c) ?: d`, `f(a && b) ?: d`, an other `?:`). Lucee drops the `?:` and its right side
+  when the left side is a boolean (`(a && b) ?: c`, a comparison, `!a`): only the operands are branches then. A left side that is not a variable (a call, say)
+  and that **throws** gives the right side without the jump being passed: that evaluation is in neither arm, so the right arm counts the null results only.
 - **Not measured:** `?.` (a runtime lookup, there is no jump), the
   header of a `for`. An expression in a string attribute (`<cfloop condition="a and b">`; cfscript has no such loop, `while` is compiled) is evaluated by
   Lucee's interpreter, so the page has no jump for its `and`, `or`, `&&`, `||` or `?`: the line is reported as not measured, an `expressionUnmeasured` entry with

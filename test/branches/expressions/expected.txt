@@ -4,6 +4,50 @@ and line 7 reached=3 right true=2 right false=1
 and line 12 reached=5 left true=4 left false=1
 and line 12 reached=4 right true=3 right false=1
 statements not measured: 0
+== src/Elvis.cfc
+ternary line 7 reached=7 then=5 else=2
+elvis line 7 reached=7 left=5 right=2
+ternary line 7 reached=2 then=2 else=0
+elvis line 8 reached=7 left=4 right=3
+elvis line 8 reached=7 left=7 right=0
+elvis line 10 reached=7 left=0 right=7
+ternary line 10 reached=7 then=5 else=2
+elvis line 10 reached=7 left=4 right=3
+ternary line 11 reached=7 then=5 else=2
+elvis line 11 reached=7 left=5 right=2
+and line 11 reached=2 left true=0 left false=2
+and line 11 reached=0 right true=0 right false=0
+ternary line 11 reached=2 then=0 else=2
+ternary line 13 reached=7 then=5 else=2
+elvis line 13 reached=7 left=4 right=3
+and line 14 reached=7 left true=5 left false=2
+and line 14 reached=5 right true=5 right false=0
+elvis line 14 reached=7 left=4 right=3
+elvis line 14 reached=7 left=4 right=3
+elvis line 15 reached=7 left=4 right=3
+elvis line 16 reached=7 left=4 right=3
+elvis line 17 reached=7 left=4 right=3
+elvis line 17 reached=3 left=0 right=3
+ternary line 17 reached=3 then=2 else=1
+statements not measured: 0
+== src/ElvisCompound.cfc
+ternary line 5 reached=7 then=5 else=2
+elvis line 5 reached=7 left=5 right=2
+elvis line 6 reached=7 left=5 right=2
+elvis line 6 reached=7 left=4 right=3
+ternary line 6 reached=3 then=2 else=1
+elvis line 7 reached=7 left=7 right=0
+elvis line 7 reached=7 left=4 right=3
+and line 7 reached=3 left true=2 left false=1
+and line 7 reached=2 right true=2 right false=0
+and line 9 reached=7 left true=5 left false=2
+and line 9 reached=5 right true=5 right false=0
+statements not measured: 0
+== src/ElvisStatic.cfc
+== src/ElvisStaticUse.cfc
+ternary line 2 reached=3 then=2 else=1
+elvis line 2 reached=3 left=3 right=0
+statements not measured: 0
 == src/Fin.cfc
 ternary line 20 reached=4 then=2 else=2
 ternary line 30 reached=4 then=2 else=2

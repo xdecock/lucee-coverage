@@ -37,6 +37,19 @@ sp = new fixture.Spread();
 for (args in [[1, 1], [2, 1], [3, 0], [3, 1], [0, 2]]) {
     sp.s1(args[1], args[2]); sp.s2(args[1], args[2]); sp.s3(args[1], args[2]); sp.s4(args[1], args[2]); sp.s5(args[1], args[2]);
 }
+el = new fixture.Elvis();
+calls = [{a: true, b: true, c: true}, {a: true, b: true, c: true}, {a: true, b: true}, {a: false, b: true, c: true}, {a: true, c: true}, {a: true, c: true}, {a: false, c: true}];
+for (fn in ["e02", "e05", "e06", "e07", "e08", "e09", "e10", "e11", "e12"]) {
+    for (args in calls) invoke(el, fn, args);
+}
+// what an engine cannot compile is not listed for it
+try {
+    ec = new fixture.ElvisCompound();
+    for (fn in ["e01", "e03", "e04", "e13"]) {
+        for (args in calls) invoke(ec, fn, args);
+    }
+} catch (any ignored) { }
+try { eu = new fixture.ElvisStaticUse(); eu.u1(true); eu.u1(true); eu.u1(false); } catch (any ignored) { }
 new fixture.Str().s1();
 savecontent variable="ignored" {
     url.a = 1; url.b = 0; include "/fixture/hard.cfm";
