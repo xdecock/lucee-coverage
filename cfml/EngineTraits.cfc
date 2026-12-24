@@ -46,6 +46,10 @@ component {
         if (isNull(parse(arguments.version))) {
             return found;
         }
+        // the parser folds consecutive text and constant expressions of a cfoutput into one statement: found by running it, said when the probe could not tell
+        if (probed("constant-output-merged", true, arguments.probe)) {
+            found.append("constant-output-merged");
+        }
         // a literal default is logged by the agent started with defaults=all (not by default, nor by the bundle): found by running it, not assumed
         if (probed("default-arguments-unlogged", true, arguments.probe)) {
             found.append("default-arguments-unlogged");

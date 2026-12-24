@@ -64,6 +64,10 @@ public final class EngineTraits {
         if (parse(luceeVersion) == null) {
             return found;
         }
+        // the parser folds consecutive text and constant expressions of a cfoutput into one statement: found by running it, said when the probe could not tell
+        if (probed("constant-output-merged", true, probe)) {
+            found.add("constant-output-merged");
+        }
         // a literal default is logged by the agent started with defaults=all (not by default, nor by the bundle): found by running it, not assumed
         if (probed("default-arguments-unlogged", true, probe)) {
             found.add("default-arguments-unlogged");

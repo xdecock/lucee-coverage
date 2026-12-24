@@ -12,7 +12,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Internal (feeds the conditional quirks of capabilities()): what the execution log of the running engine does with four constructs, found by running
+ * Internal (feeds the conditional quirks of capabilities()): what the execution log of the running engine does with five constructs, found by running
  * {@code cfml/ExecProbeSubject.cfc} once in a scratch request ({@link Requests#scratch}: nothing it records reaches a capture) and reading
  * the lines it recorded. The reference of {@code cfml/ExecQuirks.cfc}: the same rule, the same words. No version number.
  *
@@ -23,13 +23,19 @@ import java.util.regex.Pattern;
  * static-blocks-unlogged      "true": the statement inside {@code static \{ \}} has none.
  * try-finally-return          "true": the return of a try with a finally carries two conditional jumps (the ternary's and the compiler's abort
  *                             check), where one is the model's: only known where the jumps are counted (the agent with =expressions).
+ * constant-output-merged      "true": of two constants on consecutive lines of a cfoutput ({@code ExecProbeTemplate.cfm}) the second has no statement:
+ *                             the parser made one of them and of the text between.
  * </pre>
  * Each is "true", "false" or "unknown" (the probe did not run, its control lines were not recorded, the engine has no recorder here).
  */
 public final class ExecQuirks {
 
     /** The words, in the order of the contract. */
-    public static final String[] WORDS = {"do-statement-logged", "default-arguments-unlogged", "static-blocks-unlogged", "try-finally-return"};
+    public static final String[] WORDS = {"do-statement-logged", "default-arguments-unlogged", "static-blocks-unlogged", "try-finally-return",
+        "constant-output-merged"};
+
+    /** The template half of the probe, next to the subject, which includes it. */
+    static final String TEMPLATE = "ExecProbeTemplate.cfm";
 
     private static final Pattern MARK = Pattern.compile("// @([a-z-]+)\\s*$");
 
@@ -70,6 +76,17 @@ public final class ExecQuirks {
      * @return word -> "true" | "false" | "unknown", and "evidence" (word -> text)
      */
     public static Map<String, Object> interpret(String source, Map<Integer, Long> offsets, boolean staticRan, List<Integer> jumpLines) {
+        return interpret(source, offsets, staticRan, jumpLines, "", Map.of());
+    }
+
+    /**
+     * The same, with what was recorded for the template of the probe.
+     *
+     * @param template the text of {@code ExecProbeTemplate.cfm}, empty when it was not read
+     * @param templateOffsets its statement offsets, as {@code offsets}
+     */
+    public static Map<String, Object> interpret(String source, Map<Integer, Long> offsets, boolean staticRan, List<Integer> jumpLines, String template,
+                                                Map<Integer, Long> templateOffsets) {
         Map<String, Integer> mark = marks(source);
         Map<Integer, Long> byLine = new TreeMap<>();
         offsets.forEach((offset, hits) -> byLine.merge(lineOf(source, offset), hits, Long::sum));
@@ -120,10 +137,35 @@ public final class ExecQuirks {
                 state.put("try-finally-return", String.valueOf(n >= 2));
             }
         }
+        constantMerged(template, templateOffsets, state, evidence);
         Map<String, Object> out = new LinkedHashMap<>(state);
         out.put("evidence", evidence);
         out.put("lines", new TreeMap<>(byLine));
         return out;
+    }
+
+    /** The word of the template: the lines are found by the text of the second constant and of the control. */
+    private static void constantMerged(String template, Map<Integer, Long> offsets, Map<String, String> state, Map<String, String> evidence) {
+        int nextLine = 0;
+        int controlLine = 0;
+        String[] lines = template.split("\n", -1);
+        for (int i = 0; i < lines.length; i++) {
+            if (lines[i].contains("#\"fold-next\"#")) {
+                nextLine = i + 1;
+            }
+            if (lines[i].contains("#probeControl#")) {
+                controlLine = i + 1;
+            }
+        }
+        Map<Integer, Long> byLine = new TreeMap<>();
+        offsets.forEach((offset, hits) -> byLine.merge(lineOf(template, offset), hits, Long::sum));
+        if (nextLine == 0 || byLine.getOrDefault(controlLine, 0L) == 0) {
+            evidence.put("constant-output-merged", "control line of the template not recorded");
+            return;
+        }
+        boolean own = byLine.containsKey(nextLine);
+        state.put("constant-output-merged", String.valueOf(!own));
+        evidence.put("constant-output-merged", "second constant, line " + nextLine + (own ? " has " : " has no ") + "statement");
     }
 
     private static boolean ran(Map<Integer, Long> byLine, Map<String, Integer> mark, String name) {
@@ -220,7 +262,16 @@ public final class ExecQuirks {
                     }
                 }
             }
-            return remember(interpret(source, hits.getOffsets(), staticRan, jumpLines), staticRan);
+            // the template the subject includes; its pages may not be there (an older copy of cfml/): the word is then unknown
+            String template = "";
+            Map<Integer, Long> templateOffsets = Map.of();
+            String other = Recorder.canonical(Paths.get(canonical).resolveSibling(TEMPLATE).toString());
+            if (Files.isRegularFile(Paths.get(other))) {
+                List<Class<?>> pages = PageFiles.pageClasses(pc, other);
+                template = new String(Files.readAllBytes(Paths.get(other)), StandardCharsets.UTF_8);
+                templateOffsets = Coverage.pageHitsOf(pages, other, PageFiles.scriptShift(), view).getOffsets();
+            }
+            return remember(interpret(source, hits.getOffsets(), staticRan, jumpLines, template, templateOffsets), staticRan);
         } catch (Exception | LinkageError e) {
             return unknown("the probe failed: " + e.getClass().getSimpleName() + ": " + String.valueOf(e.getMessage()).replace('\n', ' '));
         } finally {

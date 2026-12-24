@@ -88,6 +88,20 @@ class ExecQuirksTest {
     }
 
     @Test
+    void twoConstantsWithOneStatementAreMergedAndWithTwoAreNot() throws java.io.IOException {
+        String template = new String(Files.readAllBytes(Paths.get("cfml/ExecProbeTemplate.cfm")), StandardCharsets.UTF_8);
+        int first = template.indexOf("#\"fold-first\"#");
+        int next = template.indexOf("#\"fold-next\"#");
+        int control = template.indexOf("#probeControl#");
+        Map<String, Object> merged = ExecQuirks.interpret(SOURCE, recorded("do-body"), true, null, template, Map.of(first, 1L, control, 1L));
+        assertEquals("true", merged.get("constant-output-merged"));
+        Map<String, Object> apart = ExecQuirks.interpret(SOURCE, recorded("do-body"), true, null, template, Map.of(first, 1L, next, 1L, control, 1L));
+        assertEquals("false", apart.get("constant-output-merged"));
+        Map<String, Object> notRun = ExecQuirks.interpret(SOURCE, recorded("do-body"), true, null, template, Map.of(first, 1L, control, 0L));
+        assertEquals("unknown", notRun.get("constant-output-merged"));
+    }
+
+    @Test
     void aKeyThatDidNotRunIsNotAControl() {
         Map<Integer, Long> offsets = recorded("do-body", "default-body", "tf-return");
         offsets.replaceAll((k, v) -> 0L); // reported, never ran
