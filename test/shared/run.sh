@@ -88,7 +88,9 @@ docker run -d --cpus "${SHARED_CPUS:-2}" --name "${name}" -p "127.0.0.1:${port}:
   "${suite_mounts[@]}" \
   --tmpfs /var/www/filehits/gen:exec,mode=1777 --tmpfs /var/www/multimapping/gen:exec,mode=1777 \
   --entrypoint sh "${pinned}" -c '. /opts/loop.sh' > /dev/null || exit 1
-wait_up() { for _ in $(seq 90); do curl -s -o /dev/null -m 5 "${base}/" && return 0; sleep 1; done; echo "ERROR: the server did not come up" >&2; return 1; }
+# Up: Tomcat answers. What is asked for is a static file that is not there, never "/": the ROOT context is the image's /var/www, whose index.cfm the recorder of the bundle would count, at any time
+# afterwards when the first request outlives the timeout of curl (execprobe then finds more entries than it expects).
+wait_up() { for _ in $(seq 90); do curl -s -o /dev/null -m 5 "${base}/not-there.txt" && return 0; sleep 1; done; echo "ERROR: the server did not come up" >&2; return 1; }
 
 # suite LABEL FOLDER ENV... COMMAND...: one suite on the running JVM; its line goes to ${work}/summary (a file: preagent.sh calls shared_restart in a subshell)
 suite() {
