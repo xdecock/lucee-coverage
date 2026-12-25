@@ -5,7 +5,7 @@
 #   agent         execprobe agent; branches/statements, filehits, per-request, branches/stale, multimapping; offsets-corpus (plain: the collecting half)
 #   nofresh       execprobe nofresh
 #   expressions   execprobe expressions; multimapping; branches/expressions (the listing of the engine kind: the engine says which); equivalence (1.5 GB); expressions-engines and offsets-corpus (collecting halves)
-#   defaults=all  branches/defaults (real and walk)
+#   defaults=all  branches/defaults (real and walk, a JVM each: the script asks for them itself)
 #   bundle        execprobe bundle; recorder; branches; filehits; branches/stale; multimapping; engines (the collecting half)
 # The suites that compare engines (engines.sh, expressions-engines.sh, offsets-corpus.sh) are cut in two: each engine exports what it produced into EXPORTS_DIR (above); the comparisons run once, in the
 # Lucee 7.1 container (this one when the image is 7.1; else one more container that only compares, at the end): the analysis of the exports on 7.1, the SHA-256 of the offsets against the 7.1 ones.
@@ -75,7 +75,7 @@ done
 LOOP
 agent="-javaagent:/agent/lucee-coverage-agent.jar"
 opts_none="-Xmx768m"; opts_nopseudo="-Xmx768m ${agent}=pseudoconstructor=off"; opts_agent="-Xmx1500m ${agent}"; opts_nofresh="-Xmx768m ${agent}=freshlabels=off"
-opts_expr="-Xmx1500m ${agent}=expressions"; opts_defaults="-Xmx768m ${agent}=defaults=all"
+opts_expr="-Xmx1500m ${agent}=expressions"
 echo "export LUCEE_JAVA_OPTS='${opts_none}'" > "${work}/opts/current"; echo "${opts_none}" > "${work}/cur_opts"
 echo 1 > "${work}/jvms"; : > "${work}/summary"; : > "${work}/failed"; echo "1 ${SECONDS}" > "${work}/jvm_start"
 port=$(shuf -i 20000-29999 -n 1); base="http://127.0.0.1:${port}"
@@ -154,7 +154,6 @@ suite expressions expressions bash "${repo}/test/branches/expressions.sh" "${ima
 only7 suite equivalence equivalence bash "${repo}/test/branches/equivalence/run.sh" "${image}"
 suite expressions-export expressions COLLECT_DIR="${ex}/expressions" bash "${repo}/test/branches/expressions-engines.sh" "${tag}"
 suite offsets-expr offsets-corpus MODES=expressions COLLECT_DIR="${ex}/offsets" bash "${repo}/test/branches/offsets-corpus.sh" "${tag}"
-shared_restart "${opts_defaults}" wipe force noprobe
 suite defaults-all branches bash "${repo}/test/branches/defaults.sh" "${image}"
 cat "${work}/bundle" > "${work}/config"; echo bundle > "${work}/config_mode"
 group bundle "${opts_none}"                                                       # the execution log of the bundle, no agent
