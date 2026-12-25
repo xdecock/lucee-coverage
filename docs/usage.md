@@ -598,6 +598,8 @@ it at its first character, right after the `>` of the tag before it. So:
 
 - Whitespace-only text is left out: a `<cfset a = 1>` followed by a newline reports 1 hit for one run, and a closing `</cfif>`, `</cfloop>` or `</cfscript>` is **not** a line of the report
   (nothing on it runs). The same goes for `<cfelse>`, `<cfcase>` and the like: a line is reported when something on it is code.
+- A blank constant written through `#...#` (`#" "#`, `#""#`) is a statement of the page, not layout: skipped, it is an uncovered line. When Lucee makes one text of it and of the
+  whitespace around it (`constant-output-merged`: in a `<cfoutput>` block, on lines of their own), that text is blank and is left out.
 - Text with something to read (a line of HTML) is counted on the line of its first visible character, so **a block of HTML skipped by a `<cfif>` is an uncovered
   line**. The expression text of `<cfoutput>#x#</cfoutput>` is a statement of its own and is reported where it is.
 - In `offsets.json`, whitespace-only text is not a statement, and a text statement is at the offset of its first visible character.

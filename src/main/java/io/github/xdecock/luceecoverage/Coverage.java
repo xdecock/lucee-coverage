@@ -536,7 +536,9 @@ public final class Coverage {
                 visible++;
             }
             if (visible == text.length()) {
-                blank.add(offset);
+                if (!isConstantExpression(source, offset - shift)) {
+                    blank.add(offset);
+                }
             } else if (visible > 0 && offset - shift + visible < source.length() && source.charAt(offset - shift + visible) == text.charAt(visible)) {
                 visibleAt.put(offset, offset + visible);
             }
@@ -625,6 +627,18 @@ public final class Coverage {
             }
         }
         return out;
+    }
+
+    /**
+     * Whether what is compiled at this offset is a constant written through {@code #...#} and not the text between two tags: Lucee logs such a statement
+     * after the {@code #}, where a quote or a parenthesis comes first, blanks aside. A text of the source can have neither there without holding it.
+     */
+    private static boolean isConstantExpression(String source, int at) {
+        int i = Math.max(at, 0);
+        while (i < source.length() && Character.isWhitespace(source.charAt(i))) {
+            i++;
+        }
+        return i < source.length() && "\"'(".indexOf(source.charAt(i)) >= 0;
     }
 
     /**
