@@ -428,7 +428,7 @@ component {
         for (var check in [{"name": "q15Left", "node": get(left, "left")}, {"name": "q15Right", "node": assigned("q15b")}]) {
             var property = get(check.node, "property");
             var type = typeOf(property);
-            var text = hasSlice(property) ? trim(sliceOf(property)) : "";
+            var text = hasSlice(property) ? rtrim(sliceOf(property)) : "";
             var state = "unknown";
             if (len(text)) {
                 if (type == "StringLiteral" && reFind("^[0-9]+$", text)) {
@@ -443,7 +443,7 @@ component {
         }
         for (var control in [{"name": "q15String", "node": assigned("q15c")}, {"name": "q15Identifier", "node": assigned("q15d")}]) {
             var property = get(control.node, "property");
-            var text = hasSlice(property) ? trim(sliceOf(property)) : "";
+            var text = hasSlice(property) ? rtrim(sliceOf(property)) : "";
             arguments.found.parts[control.name] = !len(text) ? "unknown" : typeOf(property) & (reFind("^[0-9]+$", text) ? " (a number)" : "");
             shown.append(control.name & " " & describe(property));
         }
