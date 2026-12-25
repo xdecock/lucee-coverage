@@ -51,7 +51,9 @@ public final class EngineTraits {
     /**
      * The words of {@code quirks}: what the engine does that explains a surprising figure without making one wrong. Sorted. A word that the
      * execution probe ({@code ExecQuirks}, the same word) answers is the probe's: "true" puts it in, "false" leaves it out, "unknown", a
-     * missing key or no probe keep what the table of builds says. Only {@code static-blocks-unlogged} is conditional so far: the others go
+     * missing key or no probe keep what the table of builds says. {@code log-compile-failure} is answered the same way, by the agent
+     * rather than a probe: the caller puts "false" for it when the agent's fresh-labels rewrite is in effect
+     * ({@code Coverage.freshLabelsActive()}), nothing otherwise (the bundle, {@code freshlabels=off}, a refused class, an older agent). Only {@code static-blocks-unlogged} and {@code default-arguments-unlogged} are conditional so far: the others go
      * through {@link #probed} the same way when they become so.
      *
      * @param luceeVersion {@code server.lucee.version}
@@ -62,11 +64,19 @@ public final class EngineTraits {
         if (parse(luceeVersion) == null) {
             return found;
         }
-        found.add("default-arguments-unlogged");
+        // the parser folds consecutive text and constant expressions of a cfoutput into one statement: found by running it, said when the probe could not tell
+        if (probed("constant-output-merged", true, probe)) {
+            found.add("constant-output-merged");
+        }
+        // a literal default is logged by the agent started with defaults=all (not by default, nor by the bundle): found by running it, not assumed
+        if (probed("default-arguments-unlogged", true, probe)) {
+            found.add("default-arguments-unlogged");
+        }
         if (before(luceeVersion, DO_LINE_DROPPED)) {
             found.add("do-statement-logged");
         }
-        if (before(luceeVersion, LOG_COMPILE_FIXED)) {
+        // the table says it for 5.3 to 6.0; the agent's fresh-labels rewrite avoids it (the caller says so with "false"), the bundle cannot
+        if (before(luceeVersion, LOG_COMPILE_FIXED) && probed("log-compile-failure", true, probe)) {
             found.add("log-compile-failure");
         }
         // a static { } block is logged where the agent rewrites Lucee's ExpressionUtil, not with the bundle (no ASM) or pseudoconstructor=off: found by running it, not assumed

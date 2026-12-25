@@ -577,7 +577,7 @@ component {
      *         the abort check of a try / finally with the line of the body's last statement, so the decisions of an expression in a return in the try of a try / finally
      *         are not measured, jump-count-mismatch: Lucee before 7.1.2.81), and
      *         quirks (array of fixed words, informational and additive: what the engine does that explains a surprising figure without making one wrong, see docs/usage.md:
-     *         default-arguments-unlogged, do-statement-logged, log-compile-failure, static-blocks-unlogged; a table of builds, EngineTraits, except static-blocks-unlogged: present unless the execution probe saw the static block logged).
+     *         default-arguments-unlogged, do-statement-logged, log-compile-failure, static-blocks-unlogged; a table of builds, EngineTraits, except static-blocks-unlogged and default-arguments-unlogged: present unless the execution probe saw the static block, or the literal default of its control, logged; and log-compile-failure: left out while the agent's fresh-labels rewrite is in effect, see docs/usage.md).
      *         How each is found: branches, parser, recorder and the "ternary-spans" limit are FEATURE tests (the engine parses a tiny source of ours, EngineProbe:
      *         positions on its tree and a ternary whose alternate is its consequent; the recorder's first call), never a version number. The only
      *         version cutoffs are in the messages: the recorder is blocked on Lucee 7.0.0.294 to 7.0.2.97 (an agent jar without the boot delegation), the AST has no usable positions on 7.0.0.296 to 7.0.1.50 (the compiler's tree is used there),
@@ -623,8 +623,8 @@ component {
             "recorder": variables.recorderState,
             "limits": limits(),
             // what the engine does that explains a surprising figure without making one wrong: informational, additive (a table of builds, EngineTraits)
-            // static-blocks-unlogged is a feature test (the execution probe), the other words a table of builds
-            "quirks": traits().quirks(server.lucee.version, execProbe())
+            // static-blocks-unlogged and default-arguments-unlogged are feature tests (the execution probe), the other words a table of builds
+            "quirks": traits().quirks(server.lucee.version, quirkAnswers())
         };
         // the AST quirks the probe found (informational, additive): only where the probe could run
         var astQuirks = astQuirkLabels();
@@ -657,6 +657,20 @@ component {
         } catch (any e) {
             return;
         }
+    }
+
+    /**
+     * What the quirk words that are not a table of builds alone are answered: the execution probe's, and log-compile-failure's, which the agent answers (not a probe,
+     * nothing is run): "false" while its fresh-labels rewrite is in effect (recorderFlag freshLabelsActive: on, and no Lucee class refused so far; the bundle, an agent
+     * with freshlabels=off, one that refused a class and one that predates the flag say nothing, so the table keeps the word). Read at each call, not kept: it can turn
+     * to false after the first compile, once. A copy: the probe's answer is kept per instance.
+     */
+    private struct function quirkAnswers() {
+        var answers = duplicate(execProbe());
+        if (recorderFlag("freshLabelsActive")) {
+            answers["log-compile-failure"] = "false";
+        }
+        return answers;
     }
 
     /**
@@ -803,6 +817,8 @@ component {
      *   jump-count-mismatch  the compiled code of the line has jumps the model does not know (a ternary in a finally block, a construct not checked)
      *   string-expression    the && / || is in a string Lucee evaluates at run time (cfloop condition="a and b"): no jump exists
      *   expression-too-long  an expression of the statement nests more than 200 logical operators (ChainLimit.cfc): the decisions inside it are withheld
+     *   not-probed           the agent could not add its probes to the compiled page (a method too large for the JVM with them, say): the decisions
+     *                        inside expressions, or the line of an argument default that is an expression, are not measured
      *   analysis-failed      the source could not be parsed or walked: every executable line (or every line with a jump) is listed
      *   not-instrumented     the page has statements Lucee would log, but was compiled without the execution log (before the agent, or loaded from
      *                        Lucee's class cache): line 1 stands for the file. A page with nothing executable (an interface, an empty component, a
@@ -934,6 +950,13 @@ component {
         return false;
     }
 
+    // The defaults of arguments the agent could not probe: their lines are not executable lines of the file, and say so here.
+    private void function listDefaultsNotLogged(required struct file, required array notMeasured) {
+        for (var line in arguments.file.defaultsNotLogged ?: []) {
+            arguments.notMeasured.append({"line": line, "reason": "not-probed"});
+        }
+    }
+
     private struct function analyseFile(required string path) {
         var result = {"notMeasured": []};
         var relative = replace(arguments.path, variables.root, "");
@@ -956,10 +979,13 @@ component {
             // Only the AST can tell (parsed here, not for a page that logs).
             if (hasLoggedStatements(arguments.path)) {
                 result.notMeasured = [{"line": 1, "reason": "not-instrumented"}];
+            } else {
+                listDefaultsNotLogged(file, result.notMeasured);
             }
             return result;
         }
         if (!canParse()) {
+            listDefaultsNotLogged(file, result.notMeasured);
             return result;
         }
         if (changedSince(result)) {
@@ -977,6 +1003,7 @@ component {
             copy["spans"] = copy.spans ?: [];
             result.decisions.append(copy);
         }
+        listDefaultsNotLogged(file, result.notMeasured);
         for (var line in file.unloggedLines ?: []) {
             result.notMeasured.append({"line": line, "reason": "pseudo-constructor"});
         }
@@ -1144,6 +1171,11 @@ component {
             var javaJumps = mergedJumps(classes);
             var javaOffsets = pageHits.getOffsets();
             var javaLines = pageHits.getLines();
+            // what the agent could not probe: the defaults of arguments, whose lines are then in no figure
+            var defaultsNotLogged = [];
+            for (var line in pageHits.getDefaultsNotLogged()) {
+                defaultsNotLogged.append(line);
+            }
             // the jumps of a class the agent could not probe are missing: the file is then not measured inside its expressions
             var notProbedClass = false;
             for (var read in classes) {
@@ -1168,6 +1200,9 @@ component {
         var entry = {"file": relative, "path": path, "lines": lines, "offsets": offsets, "executable": structCount(lines), "covered": covered, "crc32": pageHits.getCrc32(), "instrumented": pageHits.isInstrumented()};
         if (arrayLen(viaMappings)) {
             entry["mappings"] = viaMappings;
+        }
+        if (arrayLen(defaultsNotLogged)) {
+            entry["defaultsNotLogged"] = defaultsNotLogged;
         }
         if (arrayLen(javaJumps)) {
             // Only when the agent runs with the "expressions" argument (see Expressions.cfc).
@@ -1324,7 +1359,7 @@ component {
                 if (lines[number] > 0) covered++;
             }
             var entry = {"file": name, "path": path, "lines": byLine, "offsets": offsets, "executable": structCount(byLine), "covered": covered};
-            for (var key in ["jumps", "expressionsNotProbed"]) {
+            for (var key in ["jumps", "expressionsNotProbed", "defaultsNotLogged"]) {
                 if (structKeyExists(export, key)) {
                     entry[key] = export[key];
                 }
@@ -1406,12 +1441,12 @@ component {
         for (var file in arguments.measured.sort(function(a, b) { return compare(a.file, b.file); })) {
             if (structKeyExists(file, "offsets")) {
                 files[file.file] = {"path": file.path, "crc32": file.crc32 ?: sourceHash(fileReadBinary(file.path)), "offsets": file.offsets};
-                if (structKeyExists(file, "jumps")) {
-                    // the counts of the conditional jumps, when the agent ran with "expressions": see Expressions.cfc
-                    files[file.file]["jumps"] = file.jumps;
-                }
-                if (structKeyExists(file, "expressionsNotProbed")) {
-                    files[file.file]["expressionsNotProbed"] = file.expressionsNotProbed;
+                // "jumps": the counts of the conditional jumps, when the agent ran with "expressions" (see Expressions.cfc); the two others
+                // only when the agent could not probe the page
+                for (var key in ["jumps", "expressionsNotProbed", "defaultsNotLogged"]) {
+                    if (structKeyExists(file, key)) {
+                        files[file.file][key] = file[key];
+                    }
                 }
             }
         }
@@ -1459,7 +1494,11 @@ component {
         var analysed = false;
         var expressionsCounted = false;
         var expressionLines = 0;
+        var notProbed = [];
         for (var file in arguments.measured) {
+            if ((file.expressionsNotProbed ?: false) || structKeyExists(file, "defaultsNotLogged")) {
+                notProbed.append(file.file);
+            }
             executable += file.executable;
             covered += file.covered;
             if (structKeyExists(file, "expressionLinesNotMeasured")) {
@@ -1483,6 +1522,11 @@ component {
             // Hits recorded where the loaded page has no statement (see Coverage.staleHits): an edit during the capture, or an unknown shape.
             "stale": isObject(variables.java) ? variables.java.staleHits() : 0
         };
+        if (arrayLen(notProbed)) {
+            // files the agent could not probe in full (see the reason not-probed of getBranchesNotMeasured)
+            notProbed.sort("text");
+            summary["notProbed"] = notProbed;
+        }
         if (analysed || arrayLen(arguments.unanalysed)) {
             summary["branches"] = {
                 "covered": branchCovered,
@@ -1520,6 +1564,9 @@ component {
         }
         for (var skipped in summary.skipped) {
             text &= "SKIPPED #skipped.file#: #skipped.reason#" & chr(10);
+        }
+        for (var name in summary.notProbed ?: []) {
+            text &= "NOT PROBED #name#: the agent could not add its probes to the compiled page, figures are missing (getBranchesNotMeasured)" & chr(10);
         }
         return text;
     }

@@ -4,9 +4,11 @@
  * the probe's own text, no version number. The reference of ExecQuirks.java (interpret): the same rule, the same words.
  *
  *   do-statement-logged         "true": the line of `do {` has a statement of its own
- *   default-arguments-unlogged  "true": the default value alone on its line has none
+ *   default-arguments-unlogged  "true": the literal default value alone on its line has none (the agent logs it with defaults=all; the expression default control,
+ *                               default-expression, is in the evidence only)
  *   static-blocks-unlogged      "true": the statement inside static { } has none
  *   try-finally-return          "true": the return of a try / finally carries two conditional jumps (needs the agent started with =expressions)
+ *   constant-output-merged      "true": of two constants on consecutive lines of a cfoutput (ExecProbeTemplate.cfm) the second has none
  * Each is "true", "false" or "unknown" (no recorder, the probe did not run, a control line was not recorded). Without the agent or the bundle's log
  * it is all "unknown" and nothing runs.
  *
@@ -15,7 +17,7 @@
  */
 component {
 
-    variables.words = ["do-statement-logged", "default-arguments-unlogged", "static-blocks-unlogged", "try-finally-return"];
+    variables.words = ["do-statement-logged", "default-arguments-unlogged", "static-blocks-unlogged", "try-finally-return", "constant-output-merged"];
     variables.mark = "// @";
 
     /** The marks of the subject: name -> line (1-based). */
@@ -38,9 +40,11 @@ component {
      * @offsets    struct: statement offset (0-based) as a string -> hits (what fileHits().offsets says)
      * @staticRan  the static block ran while the scratch request was open
      * @jumpLines  array of the lines of the conditional jumps of the page, or null where they are not counted
-     * @return struct: the four words ("true", "false", "unknown"), evidence (struct), lines (struct: line -> hits)
+     * @template        text of ExecProbeTemplate.cfm, absent when it was not read
+     * @templateOffsets the statement offsets of the template, as @offsets
+     * @return struct: the five words ("true", "false", "unknown"), evidence (struct), lines (struct: line -> hits)
      */
-    struct function interpret(required string source, required struct offsets, required boolean staticRan, any jumpLines) {
+    struct function interpret(required string source, required struct offsets, required boolean staticRan, any jumpLines, string template = "", struct templateOffsets = {}) {
         var mark = marks(arguments.source);
         var starts = [1];
         for (var i = 1; i <= len(arguments.source); i++) {
@@ -76,7 +80,8 @@ component {
         } else {
             logged = structKeyExists(byLine, mark["default"]);
             out["default-arguments-unlogged"] = logged ? "false" : "true";
-            evidence["default-arguments-unlogged"] = "default line " & mark["default"] & (logged ? " has " : " has no ") & "statement";
+            evidence["default-arguments-unlogged"] = "default line " & mark["default"] & (logged ? " has " : " has no ") & "statement"
+                & (structKeyExists(mark, "default-expression") ? "; expression default line " & mark["default-expression"] & (structKeyExists(byLine, mark["default-expression"]) ? " has " : " has no ") & "statement" : "");
         }
         if (!arguments.staticRan || !doRan) {
             evidence["static-blocks-unlogged"] = !arguments.staticRan ? "the static block did not run inside the probe" : "control line do-body not recorded";
@@ -101,9 +106,38 @@ component {
                 out["try-finally-return"] = n >= 2 ? "true" : "false";
             }
         }
+        var constant = constantMerged(arguments.template, arguments.templateOffsets);
+        out["constant-output-merged"] = constant.state;
+        evidence["constant-output-merged"] = constant.evidence;
         out["evidence"] = evidence;
         out["lines"] = byLine;
         return out;
+    }
+
+    /** The word of the template: the lines are found by the text of the second constant and of the control. */
+    private struct function constantMerged(required string source, required struct offsets) {
+        var nextLine = 0;
+        var controlLine = 0;
+        var lines = listToArray(arguments.source, chr(10), true);
+        for (var i = 1; i <= arrayLen(lines); i++) {
+            if (find('##"fold-next"##', lines[i])) {
+                nextLine = i;
+            }
+            if (find("##probeControl##", lines[i])) {
+                controlLine = i;
+            }
+        }
+        var byLine = {};
+        for (var offset in arguments.offsets) {
+            var before = int(offset) > 0 ? left(arguments.source, int(offset)) : "";
+            var line = len(before) - len(replace(before, chr(10), "", "all")) + 1;
+            byLine[line] = (byLine[line] ?: 0) + arguments.offsets[offset];
+        }
+        if (!nextLine || !controlLine || !structKeyExists(byLine, controlLine) || byLine[controlLine] == 0) {
+            return {state: "unknown", evidence: "control line of the template not recorded"};
+        }
+        var own = structKeyExists(byLine, nextLine);
+        return {state: own ? "false" : "true", evidence: "second constant, line " & nextLine & (own ? " has " : " has no ") & "statement"};
     }
 
     private boolean function ran(required struct byLine, required struct mark, required string name) {

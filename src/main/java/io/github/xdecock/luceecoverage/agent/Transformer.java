@@ -25,10 +25,14 @@ public final class Transformer implements ClassFileTransformer {
 
     private final boolean expressions;
     private final boolean pseudoConstructor;
+    private final boolean freshLabels;
 
     // "off" (the option), "failed" (the class was not as expected: nothing was changed); else the agent rewrites ExpressionUtil when Lucee loads it
     private static volatile boolean pseudoConstructorOff;
     private static volatile boolean pseudoConstructorFailed;
+    // the option freshlabels (default on) and whether one of the FreshLabels classes was refused (not as expected: left as Lucee compiled it)
+    private static volatile boolean freshLabelsOn;
+    private static volatile boolean freshLabelsRefused;
 
     public Transformer() {
         this(false);
@@ -43,10 +47,20 @@ public final class Transformer implements ClassFileTransformer {
      * @param pseudoConstructor also log the statements of a component outside its functions, see {@link PseudoConstructor}
      */
     public Transformer(boolean expressions, boolean pseudoConstructor) {
+        this(expressions, pseudoConstructor, true);
+    }
+
+    /**
+     * @param freshLabels also make Lucee's statements write labels of their own each time they are written, see {@link FreshLabels}
+     */
+    public Transformer(boolean expressions, boolean pseudoConstructor, boolean freshLabels) {
         this.expressions = expressions;
         this.pseudoConstructor = pseudoConstructor;
+        this.freshLabels = freshLabels;
         pseudoConstructorOff = !pseudoConstructor;
         pseudoConstructorFailed = false;
+        freshLabelsOn = freshLabels;
+        freshLabelsRefused = false;
         if (expressions) {
             Probes.enable();
         }
@@ -59,6 +73,18 @@ public final class Transformer implements ClassFileTransformer {
      */
     public static boolean pseudoConstructorLogged() {
         return !pseudoConstructorOff && !pseudoConstructorFailed;
+    }
+
+    /**
+     * Whether the agent's fresh-labels rewrite ({@link FreshLabels}) is in effect, which is what lets a loop or a {@code try} in a
+     * {@code finally} compile on Lucee 5.3 to 6.0 with the execution log on: false when the option {@code freshlabels=off} was given and
+     * once one of the statement classes was refused (not of the expected shape, so left as Lucee compiled it); true otherwise. Lucee loads
+     * those classes lazily, at its first page compile, so before that this is the intention, not yet a fact (the same as
+     * {@link #pseudoConstructorLogged()}): it can turn from true to false later, once, never back. It feeds the quirk word
+     * {@code log-compile-failure}.
+     */
+    public static boolean freshLabelsActive() {
+        return freshLabelsOn && !freshLabelsRefused;
     }
 
     private static final String FACTORY = "lucee/runtime/engine/ExecutionLogFactory";
@@ -141,15 +167,25 @@ public final class Transformer implements ClassFileTransformer {
 
     @Override
     public byte[] transform(ClassLoader loader, String name, Class<?> redefined, ProtectionDomain domain, byte[] bytes) {
-        if (expressions && name != null && loader != null && name.contains("$cf")) {
-            if (Hook.isLeftOut(name.replace('/', '.'))) {
+        if (name != null && loader != null && name.contains("$cf")) {
+            if (expressions && Hook.isLeftOut(name.replace('/', '.'))) {
                 Probes.discard(loader, name.replace('/', '.')); // what an earlier definition of the class had
+                DefaultProbe.forget(loader, name);
                 return null;
             }
-            return probe(loader, name, bytes);
+            byte[] defaults = DefaultProbe.enabled() ? DefaultProbe.rewrite(loader, name, bytes) : null;
+            byte[] current = defaults != null ? defaults : bytes;
+            byte[] probed = expressions ? probe(loader, name, current) : null;
+            return probed != null ? probed : defaults;
+        }
+        if (DefaultGate.CLASS.equals(name)) {
+            return DefaultProbe.enabled() ? gateDefaults(bytes) : null;
         }
         if (pseudoConstructor && PseudoConstructor.CLASS.equals(name)) {
             return logPseudoConstructor(bytes);
+        }
+        if (freshLabels && name != null && FreshLabels.handles(name)) {
+            return freshLabels(name, bytes);
         }
         if (name == null || !(name.startsWith("lucee/runtime/config/") || name.equals(FACTORY) || name.equals(CFML_TRANSFORMER))) {
             return null;
@@ -212,6 +248,37 @@ public final class Transformer implements ClassFileTransformer {
             System.err.println("lucee-coverage agent: cannot transform " + name + ": " + t);
             return null;
         }
+    }
+
+    private static byte[] gateDefaults(byte[] bytes) {
+        String[] why = {null};
+        try {
+            byte[] changed = DefaultGate.rewrite(bytes, why);
+            if (changed != null) {
+                DefaultProbe.gate(true);
+                return changed;
+            }
+        } catch (Throwable t) {
+            why[0] = String.valueOf(t);
+        }
+        DefaultProbe.gate(false);
+        System.err.println("lucee-coverage agent: the defaults of the arguments will not be logged: " + DefaultGate.CLASS + " is not as expected (" + why[0] + "), left unchanged");
+        return null;
+    }
+
+    private static byte[] freshLabels(String name, byte[] bytes) {
+        String[] why = {null};
+        try {
+            byte[] changed = FreshLabels.rewrite(bytes, why);
+            if (changed != null) {
+                return changed;
+            }
+        } catch (Throwable t) {
+            why[0] = String.valueOf(t);
+        }
+        freshLabelsRefused = true;
+        System.err.println("lucee-coverage agent: " + name + " is not as expected (" + why[0] + "), left unchanged: a loop or a try in a finally of a page may fail to compile");
+        return null;
     }
 
     private static byte[] logPseudoConstructor(byte[] bytes) {
@@ -371,7 +438,7 @@ public final class Transformer implements ClassFileTransformer {
             return writer.toByteArray();
         } catch (Throwable t) {
             Probes.failed(loader, name.replace('/', '.'));
-            System.err.println("lucee-coverage agent: cannot instrument " + name + ": " + t);
+            System.err.println("lucee-coverage agent: cannot instrument " + name + " (the branches inside its expressions are listed as not-probed): " + t);
             return null;
         }
     }

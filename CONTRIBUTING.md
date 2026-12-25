@@ -55,6 +55,8 @@ read the diff) on Lucee 7.1 (and 7.0 and 8.0: `test/branches/run.sh lucee/lucee:
 
 `test/branches/chain.sh [image]` checks the limit on a condition chain (`expression-too-long`: chains at the limit, one over and far over are generated, their neighbours stay measured, Java and CFML give the same), `MODE=expressions` (default), `agent` or `bundle`.
 
+`test/branches/notprobed.sh [image]` checks that what the agent cannot probe is listed as `not-probed` (a generated page too large for the jump counters, one too large for the probes of its argument defaults, small ones that list nothing, and a recompile from a small source that clears it), `MODE=expressions` (default), `agent` or `bundle`.
+
 `test/multimapping/run.sh [image]` checks a folder reachable through two mappings (the application's `/viaA` and the webroot's): the code runs through one, `Coverage` is built with the other, and the figures must be the same, summed when it ran through both (docker and the jars; `MODE=bundle|agent|expressions`, Lucee 5.3 only with the agent modes; `CFML_DIR=` and `LIBS_DIR=` run an older `cfml` or recorder to see the bug, see its header). `PAGE=bench.cfm?files=300` times `measure()` on generated files.
 
 `test/filehits/run.sh [image]` checks `Coverage.fileHits(path)` and `Coverage.recompile(path)` (`MODE=agent` for the agent; the bundle is the default; both on Lucee 5.3 or later): `fileHits` equals `pageHitsOf(...)` on fixtures (script and tag pages, an inherited component with closures through two mappings, an interface, an empty component, a file with a BOM and an emoji), and `recompile` makes six rewrites in a second (modification date put back, a mapping that never inspects) read again.

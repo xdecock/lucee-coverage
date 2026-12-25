@@ -256,7 +256,7 @@ class PageFilesTest {
         TreeMap<Integer, Long> lines = new TreeMap<>();
         lines.put(10, 1L);
         lines.put(2, 3L);
-        Coverage.PageHits hits = new Coverage.PageHits(offsets, lines, "0000abcd", true);
+        Coverage.PageHits hits = new Coverage.PageHits(offsets, lines, "0000abcd", true, java.util.Collections.emptyList());
 
         Map<String, Object> shaped = PageFiles.shape(hits);
 
@@ -275,8 +275,15 @@ class PageFilesTest {
     }
 
     @Test
+    void theDefaultsThatAreNotLoggedAreSaidOnlyWhenThereAreSome() {
+        Map<String, Object> shaped = PageFiles.shape(new Coverage.PageHits(new TreeMap<>(), new TreeMap<>(), "701c2645", true, Arrays.asList(4, 7)));
+
+        assertEquals(Arrays.asList(4, 7), shaped.get("defaultsNotLogged"));
+    }
+
+    @Test
     void aFileWithNothingToLogIsNotInstrumentedWithNoOffsets() {
-        Map<String, Object> shaped = PageFiles.shape(new Coverage.PageHits(new TreeMap<>(), new TreeMap<>(), "701c2645", false));
+        Map<String, Object> shaped = PageFiles.shape(new Coverage.PageHits(new TreeMap<>(), new TreeMap<>(), "701c2645", false, java.util.Collections.emptyList()));
 
         assertEquals(Boolean.FALSE, shaped.get("instrumented"));
         assertTrue(((Map<?, ?>) shaped.get("offsets")).isEmpty());

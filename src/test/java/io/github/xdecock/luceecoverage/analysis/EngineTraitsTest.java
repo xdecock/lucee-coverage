@@ -47,16 +47,16 @@ class EngineTraitsTest {
 
     @ParameterizedTest(name = "{0} -> [{1}]")
     @CsvSource(delimiter = '|', value = {
-        "5.3.12.1       | default-arguments-unlogged do-statement-logged log-compile-failure static-blocks-unlogged",
-        "6.0.4.10       | default-arguments-unlogged do-statement-logged log-compile-failure static-blocks-unlogged",
-        "6.1.0.0        | default-arguments-unlogged do-statement-logged static-blocks-unlogged",
-        "6.1.2.47       | default-arguments-unlogged do-statement-logged static-blocks-unlogged",
-        "7.0.0.294-SNAPSHOT | default-arguments-unlogged do-statement-logged static-blocks-unlogged",
-        "7.0.6.10       | default-arguments-unlogged do-statement-logged static-blocks-unlogged",
-        "7.1.2.80       | default-arguments-unlogged do-statement-logged static-blocks-unlogged",
-        "7.1.2.81-SNAPSHOT | default-arguments-unlogged static-blocks-unlogged",
-        "7.1.2.195      | default-arguments-unlogged static-blocks-unlogged",
-        "8.0.0.310      | default-arguments-unlogged static-blocks-unlogged",
+        "5.3.12.1       | constant-output-merged default-arguments-unlogged do-statement-logged log-compile-failure static-blocks-unlogged",
+        "6.0.4.10       | constant-output-merged default-arguments-unlogged do-statement-logged log-compile-failure static-blocks-unlogged",
+        "6.1.0.0        | constant-output-merged default-arguments-unlogged do-statement-logged static-blocks-unlogged",
+        "6.1.2.47       | constant-output-merged default-arguments-unlogged do-statement-logged static-blocks-unlogged",
+        "7.0.0.294-SNAPSHOT | constant-output-merged default-arguments-unlogged do-statement-logged static-blocks-unlogged",
+        "7.0.6.10       | constant-output-merged default-arguments-unlogged do-statement-logged static-blocks-unlogged",
+        "7.1.2.80       | constant-output-merged default-arguments-unlogged do-statement-logged static-blocks-unlogged",
+        "7.1.2.81-SNAPSHOT | constant-output-merged default-arguments-unlogged static-blocks-unlogged",
+        "7.1.2.195      | constant-output-merged default-arguments-unlogged static-blocks-unlogged",
+        "8.0.0.310      | constant-output-merged default-arguments-unlogged static-blocks-unlogged",
         "unknown        | ''",
         "''             | ''",
     })
@@ -99,26 +99,72 @@ class EngineTraitsTest {
     @Test
     void theStaticWordFollowsTheProbeWhenItAnswers() {
         String v = "7.1.2.195";
-        assertEquals(words("default-arguments-unlogged"), EngineTraits.quirks(v, Map.of("static-blocks-unlogged", "false")), "the static block is logged: no word");
-        assertEquals(words("default-arguments-unlogged static-blocks-unlogged"), EngineTraits.quirks(v, Map.of("static-blocks-unlogged", "true")));
+        assertEquals(words("constant-output-merged default-arguments-unlogged"), EngineTraits.quirks(v, Map.of("static-blocks-unlogged", "false")), "the static block is logged: no word");
+        assertEquals(words("constant-output-merged default-arguments-unlogged static-blocks-unlogged"), EngineTraits.quirks(v, Map.of("static-blocks-unlogged", "true")));
         // not known: what it always said
-        assertEquals(words("default-arguments-unlogged static-blocks-unlogged"), EngineTraits.quirks(v, Map.of("static-blocks-unlogged", "unknown")));
-        assertEquals(words("default-arguments-unlogged static-blocks-unlogged"), EngineTraits.quirks(v, Map.of()));
-        assertEquals(words("default-arguments-unlogged static-blocks-unlogged"), EngineTraits.quirks(v, null));
-        assertEquals(words("default-arguments-unlogged static-blocks-unlogged"), EngineTraits.quirks(v));
-        assertEquals(words("default-arguments-unlogged static-blocks-unlogged"), EngineTraits.quirks(v, Map.of("static-blocks-unlogged", "garbage")));
+        assertEquals(words("constant-output-merged default-arguments-unlogged static-blocks-unlogged"), EngineTraits.quirks(v, Map.of("static-blocks-unlogged", "unknown")));
+        assertEquals(words("constant-output-merged default-arguments-unlogged static-blocks-unlogged"), EngineTraits.quirks(v, Map.of()));
+        assertEquals(words("constant-output-merged default-arguments-unlogged static-blocks-unlogged"), EngineTraits.quirks(v, null));
+        assertEquals(words("constant-output-merged default-arguments-unlogged static-blocks-unlogged"), EngineTraits.quirks(v));
+        assertEquals(words("constant-output-merged default-arguments-unlogged static-blocks-unlogged"), EngineTraits.quirks(v, Map.of("static-blocks-unlogged", "garbage")));
     }
 
     @Test
-    void theProbeAnswersOfTheOtherWordsChangeNothingYet() {
-        Map<String, String> all = Map.of("do-statement-logged", "true", "default-arguments-unlogged", "false", "try-finally-return", "true", "static-blocks-unlogged", "false");
-        assertEquals(words("default-arguments-unlogged"), EngineTraits.quirks("7.1.2.195", all));
-        assertEquals(words("default-arguments-unlogged do-statement-logged log-compile-failure"), EngineTraits.quirks("5.3.12.1", all));
+    void theConstantOutputWordFollowsTheProbeWhenItAnswers() {
+        String v = "8.0.0.310";
+        assertEquals(words("default-arguments-unlogged static-blocks-unlogged"), EngineTraits.quirks(v, Map.of("constant-output-merged", "false")));
+        assertEquals(words("constant-output-merged default-arguments-unlogged static-blocks-unlogged"), EngineTraits.quirks(v, Map.of("constant-output-merged", "unknown")));
+    }
+
+    @Test
+    void theProbeAnswersOfTheOtherWordsChangeNothingYetAndATrueDefaultWordChangesNothing() {
+        Map<String, String> all = Map.of("do-statement-logged", "true", "default-arguments-unlogged", "true", "try-finally-return", "true", "static-blocks-unlogged", "false");
+        assertEquals(words("constant-output-merged default-arguments-unlogged"), EngineTraits.quirks("7.1.2.195", all));
+        assertEquals(words("constant-output-merged default-arguments-unlogged do-statement-logged log-compile-failure"), EngineTraits.quirks("5.3.12.1", all));
+    }
+
+    @Test
+    void theDefaultWordFollowsTheProbeWhenItAnswers() {
+        String v = "7.1.2.195";
+        // the agent started with defaults=all logs the literal default of the control: no word
+        assertEquals(words("constant-output-merged static-blocks-unlogged"), EngineTraits.quirks(v, Map.of("default-arguments-unlogged", "false")));
+        assertEquals(words("constant-output-merged default-arguments-unlogged static-blocks-unlogged"), EngineTraits.quirks(v, Map.of("default-arguments-unlogged", "true")));
+        // not known: what it always said
+        assertEquals(words("constant-output-merged default-arguments-unlogged static-blocks-unlogged"), EngineTraits.quirks(v, Map.of("default-arguments-unlogged", "unknown")));
+        assertEquals(words("constant-output-merged default-arguments-unlogged static-blocks-unlogged"), EngineTraits.quirks(v, Map.of("default-arguments-unlogged", "garbage")));
+        assertEquals(words("constant-output-merged default-arguments-unlogged do-statement-logged log-compile-failure"), EngineTraits.quirks("5.3.12.1", Map.of("static-blocks-unlogged", "false")));
+        assertEquals(words("constant-output-merged do-statement-logged log-compile-failure"), EngineTraits.quirks("5.3.12.1", Map.of("static-blocks-unlogged", "false", "default-arguments-unlogged", "false")));
+    }
+
+    @Test
+    void theLogCompileWordFollowsTheAgentsFreshLabelsWhereTheTableHasIt() {
+        for (String v : List.of("5.3.12.1", "5.4.8.2", "6.0.4.10")) {
+            // the agent says "false" while its rewrite is in effect: no word, the others unchanged
+            assertEquals(words("constant-output-merged default-arguments-unlogged do-statement-logged static-blocks-unlogged"), EngineTraits.quirks(v, Map.of("log-compile-failure", "false")), v);
+            // not in effect ("true"), not known, garbage, no answer: the bundle's truth, what the table says
+            for (Object answer : new Object[] {"true", "unknown", "garbage"}) {
+                assertEquals(words("constant-output-merged default-arguments-unlogged do-statement-logged log-compile-failure static-blocks-unlogged"),
+                    EngineTraits.quirks(v, Map.of("log-compile-failure", answer)), v + " " + answer);
+            }
+            assertEquals(words("constant-output-merged default-arguments-unlogged do-statement-logged log-compile-failure static-blocks-unlogged"), EngineTraits.quirks(v, Map.of()), v);
+            assertEquals(words("constant-output-merged default-arguments-unlogged do-statement-logged log-compile-failure static-blocks-unlogged"), EngineTraits.quirks(v, null), v);
+            assertEquals(words("constant-output-merged default-arguments-unlogged do-statement-logged log-compile-failure static-blocks-unlogged"), EngineTraits.quirks(v), v);
+        }
+    }
+
+    @Test
+    void theLogCompileWordIsNeverThereOutsideTheRangeWhateverTheAnswer() {
+        for (String v : List.of("6.1.0.0", "6.2.9.4", "7.1.2.195", "8.0.0.310")) {
+            for (Object answer : new Object[] {"true", "false", "unknown"}) {
+                assertFalse(EngineTraits.quirks(v, Map.of("log-compile-failure", answer)).contains("log-compile-failure"), v + " " + answer);
+            }
+        }
+        assertEquals(words(""), EngineTraits.quirks("unknown", Map.of("log-compile-failure", "true")));
     }
 
     @Test
     void theProbeKeepsAllTheVersionBoundWordsAndAddsNothingToAnUnreadableVersion() {
-        assertEquals(words("default-arguments-unlogged do-statement-logged"), EngineTraits.quirks("7.1.2.80", Map.of("static-blocks-unlogged", "false")));
+        assertEquals(words("constant-output-merged default-arguments-unlogged do-statement-logged"), EngineTraits.quirks("7.1.2.80", Map.of("static-blocks-unlogged", "false")));
         assertEquals(words(""), EngineTraits.quirks("unknown", Map.of("static-blocks-unlogged", "true")));
     }
 

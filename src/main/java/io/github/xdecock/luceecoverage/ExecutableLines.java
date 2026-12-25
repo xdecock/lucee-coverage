@@ -180,7 +180,19 @@ final class ExecutableLines {
                 };
             }
         }, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
+        // the probes of the argument defaults that are expressions (see agent.DefaultProbe): statements Lucee does not log, and this agent does
+        for (int offset : defaultProbes(pageClass)) {
+            offsets.add(offset);
+        }
         return new Statements(offsets, texts);
+    }
+
+    private static int[] defaultProbes(Class<?> pageClass) {
+        try {
+            return io.github.xdecock.luceecoverage.agent.DefaultProbe.offsetsOf(pageClass);
+        } catch (NoClassDefFoundError e) {
+            return new int[0]; // the bundle mode has no agent
+        }
     }
 
     private static byte[] read(Class<?> pageClass, String className) throws IOException {

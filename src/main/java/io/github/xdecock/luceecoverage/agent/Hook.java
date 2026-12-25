@@ -39,7 +39,8 @@ public final class Hook {
     public static Object accept(Object pageSource, Object classLoader) {
         try {
             boolean probes = Probes.enabled();
-            if (FILTER.isEmpty() && !probes) {
+            boolean defaults = DefaultProbe.enabled();
+            if (FILTER.isEmpty() && !probes && !defaults) {
                 return Boolean.TRUE;
             }
             Reflection r = REFLECTION.computeIfAbsent((ClassLoader) classLoader, Reflection::new);
@@ -55,6 +56,9 @@ public final class Hook {
                         expressionLines(name, path);
                     }
                 }
+            }
+            if (defaults && accepted) {
+                defaultLines(r, pageSource, path, (ClassLoader) classLoader);
             }
             return accepted;
         } catch (Throwable t) {
@@ -84,6 +88,22 @@ public final class Hook {
             return r.className == null ? null : (String) r.className.invoke(pageSource);
         } catch (ReflectiveOperationException | RuntimeException e) {
             return null; // the page keeps its probes
+        }
+    }
+
+    /** Tells {@link DefaultProbe} where the page's source is (it logs the lines of the argument defaults); an engine whose version is unknown gets none. */
+    private static void defaultLines(Reflection r, Object pageSource, String path, ClassLoader loader) {
+        try {
+            if (r.className == null) {
+                return;
+            }
+            int shift = DefaultProbe.scriptShift(loader);
+            if (shift < 0) {
+                return; // the engine's version is not known: the offsets of a script component cannot be told
+            }
+            DefaultProbe.prepare((String) r.className.invoke(pageSource), path, null, shift);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            // the page gets no probe: its defaults stay unlogged, as Lucee compiles them
         }
     }
 
@@ -141,8 +161,18 @@ public final class Hook {
                     if (key.equals("pseudoconstructor")) {
                         continue; // read by the Agent, see PseudoConstructor
                     }
+                    if (key.equals("freshlabels")) {
+                        continue; // read by the Agent, see FreshLabels
+                    }
+                    if (key.equals("defaults")) {
+                        String value = option.substring(eq + 1).trim();
+                        if (!DefaultProbe.isMode(value)) {
+                            warn("ignored unknown value '" + value + "' of defaults (expected expressions, all or off): expressions it is");
+                        }
+                        continue; // read by DefaultProbe
+                    }
                     if (!key.equals("include") && !key.equals("exclude")) {
-                        warn("ignored unknown option '" + key + "' (expected include, exclude or pseudoconstructor)");
+                        warn("ignored unknown option '" + key + "' (expected include, exclude, pseudoconstructor, freshlabels or defaults)");
                         continue;
                     }
                     for (String path : option.substring(eq + 1).split(";")) {

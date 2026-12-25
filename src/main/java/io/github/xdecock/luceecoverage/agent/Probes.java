@@ -6,8 +6,10 @@ import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
@@ -46,7 +48,7 @@ public final class Probes {
     private static final class Owner extends WeakReference<ClassLoader> {
         final Map<String, List<Site>> byClass = new HashMap<>();
         /** The classes that should have probes and have none, see {@link #failed}. */
-        final java.util.Set<String> notProbed = new java.util.HashSet<>();
+        final Set<String> notProbed = new HashSet<>();
 
         Owner(ClassLoader loader) {
             super(loader, QUEUE);

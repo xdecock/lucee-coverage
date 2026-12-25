@@ -32,7 +32,9 @@ component {
 
     /**
      * The words of quirks. A word that the execution probe (ExecQuirks, the same word) answers is the probe's: "true" puts it in, "false" leaves it out,
-     * "unknown", a missing key or no probe at all (the default) keep what the table of builds says. Only static-blocks-unlogged is conditional so far:
+     * "unknown", a missing key or no probe at all (the default) keep what the table of builds says. log-compile-failure is answered the same way, by the
+     * agent rather than a probe: the caller puts "false" for it when the agent's fresh-labels rewrite is in effect (Coverage.freshLabelsActive()), nothing otherwise
+     * (the bundle, freshlabels=off, a refused class, an older agent). Only static-blocks-unlogged and default-arguments-unlogged are conditional so far:
      * the others go through probed() the same way when they become so.
      *
      * @version server.lucee.version
@@ -44,11 +46,19 @@ component {
         if (isNull(parse(arguments.version))) {
             return found;
         }
-        found.append("default-arguments-unlogged");
+        // the parser folds consecutive text and constant expressions of a cfoutput into one statement: found by running it, said when the probe could not tell
+        if (probed("constant-output-merged", true, arguments.probe)) {
+            found.append("constant-output-merged");
+        }
+        // a literal default is logged by the agent started with defaults=all (not by default, nor by the bundle): found by running it, not assumed
+        if (probed("default-arguments-unlogged", true, arguments.probe)) {
+            found.append("default-arguments-unlogged");
+        }
         if (before(arguments.version, variables.doLineDropped)) {
             found.append("do-statement-logged");
         }
-        if (before(arguments.version, variables.logCompileFixed)) {
+        // the table says it for 5.3 to 6.0; the agent's fresh-labels rewrite avoids it (the caller says so with "false"), the bundle cannot
+        if (before(arguments.version, variables.logCompileFixed) && probed("log-compile-failure", true, arguments.probe)) {
             found.append("log-compile-failure");
         }
         // a static { } block is logged where the agent rewrites Lucee's ExpressionUtil, not with the bundle (no ASM) or pseudoconstructor=off: found by running it, not assumed

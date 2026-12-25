@@ -32,6 +32,18 @@ ol.lambdaNeverCalled(); ol.lambdaCalled(); ol.arrowInCall([1, 2]); ol.arrowInCal
 bom = new extra.OneLineBom(); bom.a(true); bom.b();
 ol.switchCases(2); ol.oneRan();
 try { ol.thrown(); } catch (any ignored) { }
+// a loop or a try in a finally (FinallyShapes): compiled with the log on, which failed with a NullPointerException before the agent wrote fresh labels
+ff = new extra.FinallyShapes(); ff.forInFinally( [1, 2] ); ff.forInFinally( [] ); ff.whileInFinally( 2 ); ff.doWhileInFinally( 2 ); ff.eachInFinally( [1, 2, 3] ); ff.tryInFinally( "ok" ); ff.tryInFinally( "throw" ); ff.guardedCloseInFinally( true ); ff.guardedCloseInFinally( false );
+// the defaults of arguments that are expressions (ArgDefaults*): evaluated by the calls that do not pass the argument, never by a metadata walk or a dump
+ad = new extra.ArgDefaults();
+ad.literal(); ad.literal( "given" ); ad.expression(); ad.expression(); ad.expression( 1 ); ad.alwaysGiven( 1 ); ad.twoOnOneLine(); ad.twoOnOneLine( 1, 2 ); ad.mixed(); ad.mixed( 1, 2, 3 ); ad.containers();
+adc = ad.makeClosure(); adc(); adc(); adc( 5 );
+ad.f1(); ad.f1(); ad.f2(); ad.f3( 1 ); ad.f12();
+savecontent variable="ignored" { // a tag component writes its whitespace
+    adt = new extra.ArgDefaultsTag(); adt.literal(); adt.expression(); adt.expression(); adt.expression( 1 ); adt.multiLine(); adt.multiLine( 1, 2 );
+}
+ignored = [getMetaData( ad ), getMetaData( ad.expression ), getMetaData( adc ), getMetaData( adt ), getMetaData( adt.expression )]; // evaluates the literals, never an expression
+savecontent variable="ignored" { dump( var = ad ); dump( var = ad.expression ); dump( var = adt ); } // a dump evaluates every default (Lucee's UDFUtil): the probes are gated on a real call, so it adds no hit
 // the statements outside the functions of a component (the pseudo-constructor): 3 instances of each, with request.pseudoMode 1, 2, 2
 for (mode in [1, 2, 2]) {
     request.pseudoMode = mode;
@@ -116,7 +128,7 @@ for (r in roots) {
             for (arm in d.arms) arms.append(arm.label & ":" & arm.hits);
             writeOutput(d.kind & " line " & d.line & " reached=" & d.reached & " " & arrayToList(arms, ",") & " covered " & d.covered & "/" & d.total & (structKeyExists(hits, d.line) ? "" : " NOT-A-LINE") & chr(10));
         }
-        if (listFirst(getFileFromPath(path), ".") contains "Pseudo") {
+        if (listFirst(getFileFromPath(path), ".") contains "Pseudo" || listFirst(getFileFromPath(path), ".") contains "ArgDefaults") {
             // the lines of the pseudo-constructor files are listed: a statement outside the functions is logged (and counted once per instance)
             parts = [];
             for (k in structKeyArray(hits).sort("numeric")) parts.append(k & "=" & hits[k]);

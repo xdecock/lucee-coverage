@@ -25,10 +25,12 @@ public final class Agent {
         }
         boolean expressions = false;
         boolean pseudoConstructor = true;
+        boolean freshLabels = true;
         if (args != null) {
             for (String option : args.split(",")) {
                 expressions |= option.trim().equals("expressions");
                 pseudoConstructor &= !option.replace(" ", "").equalsIgnoreCase("pseudoconstructor=off");
+                freshLabels &= !option.replace(" ", "").equalsIgnoreCase("freshlabels=off");
             }
         }
         // Lucee 7.0.0.294 to 7.0.2.97 call every Java object from CFML through a class it generates, in a class loader whose
@@ -39,7 +41,7 @@ public final class Agent {
         if (expressions) {
             delegate("io.github.xdecock.luceecoverage.agent");
         }
-        inst.addTransformer(new Transformer(expressions, pseudoConstructor));
+        inst.addTransformer(new Transformer(expressions, pseudoConstructor, freshLabels));
     }
 
     /**

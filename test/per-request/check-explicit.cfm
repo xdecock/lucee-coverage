@@ -6,7 +6,12 @@ java = createObject("java", "io.github.xdecock.luceecoverage.Coverage");
 work = expandPath("/") & "src/Work.cfc";
 // before stop(), the automatic mode off: what an internalRequest runs on the thread of an explicit request is that request's, statements and jumps alike
 cov.beginRequest("nested");
-internalRequest(template = "/nested.cfm");
+// before Lucee 6 the function is _internalRequest
+if (val(listFirst(server.lucee.version, ".")) lt 6) {
+    _internalRequest(template = "/nested.cfm");
+} else {
+    internalRequest(template = "/nested.cfm");
+}
 cov.endRequest("nested");
 java.stop();
 n = cov.lines(work, "nested");

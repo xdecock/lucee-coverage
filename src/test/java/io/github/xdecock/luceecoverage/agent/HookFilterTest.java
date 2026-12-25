@@ -122,6 +122,23 @@ class HookFilterTest {
     }
 
     @Test
+    void theDefaultsOptionIsKnownAndItsValueIsChecked() {
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
+        PrintStream before = System.err;
+        System.setErr(new PrintStream(err));
+        try {
+            parse("defaults=all,defaults=expressions,defaults=off, defaults = All ");
+            assertEquals("", err.toString());
+            parse("defaults=everything");
+        } finally {
+            System.setErr(before);
+        }
+        String message = err.toString();
+        assertTrue(message.contains("unknown value 'everything' of defaults"), message);
+        assertFalse(message.contains("unknown option"), message);
+    }
+
+    @Test
     void canonicalPathsAreWhatTheRecorderUses() {
         assertEquals(Recorder.canonical("/tmp/../tmp"), Recorder.canonical("/tmp"));
     }

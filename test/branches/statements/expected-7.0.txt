@@ -49,12 +49,28 @@ switch line 9 reached=2 case:1,default:1 covered 2/2
 loop line 13 reached=2 body:4 covered 1/1
 if line 16 reached=2 then:0,else:2 covered 1/2
 if line 18 reached=2 then:1,else:1 covered 2/2
+== src/ArgDefaults.cfc
+lines 4=2 6=2 7=3 9=0 10=1 12=0 13=0 15=4 18=1 23=2 25=2 26=1 29=3 30=3 32=1 35=4 36=1 37=1 38=0 39=0 40=0 41=0 42=0 43=0 44=0 45=0 46=2
+partial line 37 statements-not-run statements=2 notRun=1
+== src/ArgDefaultsTag.cfc
+lines 4=1 7=2 8=3 11=0 12=0 22=1 24=2
 == src/Engine.cfc
 loop line 6 reached=2 body:4 covered 1/1
 if line 7 reached=4 then:1,else:3 covered 2/2
 if line 13 reached=2 then:1,else:1 covered 2/2
 if line 20 reached=2 then:1,else:1 covered 2/2
 if line 25 reached=2 then:0,else:2 covered 1/2
+== src/FinallyShapes.cfc
+loop line 11 reached=2 body:2 covered 1/1
+loop line 23 reached=1 body:2 covered 1/1
+loop line 37 reached=-1 body:2 covered 1/1
+loop line 49 reached=1 body:3 covered 1/1
+catch line 61 reached=2 catch:1 covered 1/1
+if line 62 reached=2 then:1,else:1 covered 2/2
+catch line 76 reached=2 catch:0 covered 0/1
+if line 78 reached=2 then:1,else:1 covered 2/2
+if line 84 reached=2 then:1,else:1 covered 2/2
+catch line 85 reached=1 catch:0 covered 0/1
 == src/OneLine.cfc
 loop line 7 reached=1 body:2 covered 1/1
 if line 18 reached=1 then:1,else:0 covered 1/2

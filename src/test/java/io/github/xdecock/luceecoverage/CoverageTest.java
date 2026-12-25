@@ -123,6 +123,19 @@ class CoverageTest {
     }
 
     @Test
+    void aBlankConstantWrittenBetweenHashesIsAStatementOfThePage() throws Exception {
+        // Lucee logs a constant after its #: #" "# at its quote, # " " # at the blank before it, #("")# at the parenthesis; the last text is layout
+        String path = source("k.cfm", "<cfif x>#\" \"#\n</cfif><cfif x># ' ' #</cfif>\n<cfif x>#(\"\")#</cfif>\n");
+        Class<?> page = PageClasses.pageWithTexts("pages.Constant", 0, null, 9, " ", 13, "\n", 30, " ", 53, "", 65, "\n");
+        Coverage.start();
+        Recorder.record(Recorder.canonical(path), 0);
+
+        Coverage.PageHits hits = Coverage.pageHitsOf(java.util.List.of(page), path, 0);
+
+        assertEquals(Map.of(0, 1L, 9, 0L, 30, 0L, 53, 0L), hits.getOffsets());
+    }
+
+    @Test
     void aLineOfHtmlIsCountedOnTheLineOfItsFirstVisibleCharacter() throws Exception {
         // <cfif x> (0), the text after it (8): a newline, <p>a</p>, a newline; </cfif> (the text after it is only a newline: 27)
         String path = source("h.cfm", "<cfif x>\n<p>a</p>\n</cfif>\n");

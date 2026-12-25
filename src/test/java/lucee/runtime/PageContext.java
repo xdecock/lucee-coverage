@@ -33,4 +33,11 @@ public class PageContext {
     public void setExecutionLog(ExecutionLog log) {
         this.log = log;
     }
+
+    /** What the page logged, as {offset, id}: Lucee's PageContextImpl hands it to the execution log. */
+    public final java.util.List<Object[]> logged = new java.util.ArrayList<>();
+
+    public void exeLogStart(int position, String id) {
+        logged.add(new Object[] {position, id});
+    }
 }

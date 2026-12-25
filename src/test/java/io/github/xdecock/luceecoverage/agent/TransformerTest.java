@@ -1,6 +1,7 @@
 package io.github.xdecock.luceecoverage.agent;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -195,6 +196,61 @@ class TransformerTest {
             }
         }, 0);
         return writer.toByteArray();
+    }
+
+    // a page class with one method of this many "if"s: 4 bytes each as compiled, about 13 with a probe
+    private static byte[] pageWithJumps(String name, int jumps) {
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+        cw.visit(Opcodes.V11, Opcodes.ACC_PUBLIC, name, null, "java/lang/Object", null);
+        MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "call", "(I)V", null, null);
+        mv.visitCode();
+        for (int i = 0; i < jumps; i++) {
+            org.objectweb.asm.Label next = new org.objectweb.asm.Label();
+            mv.visitLabel(next);
+            org.objectweb.asm.Label over = new org.objectweb.asm.Label();
+            mv.visitVarInsn(Opcodes.ILOAD, 0);
+            mv.visitJumpInsn(Opcodes.IFEQ, over);
+            mv.visitLabel(over);
+        }
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static final class Defining extends ClassLoader {
+        Class<?> define(String name, byte[] bytes) {
+            return defineClass(name.replace('/', '.'), bytes, 0, bytes.length);
+        }
+    }
+
+    @Test
+    void aPageTooLargeWithTheProbesIsRememberedAsNotProbed() {
+        String name = "pages/large_cfc$cf";
+        Transformer counting = new Transformer(true);
+        byte[] large = pageWithJumps(name, 10_000);
+        Defining loader = new Defining();
+        PrintStream err = System.err;
+        ByteArrayOutputStream said = new ByteArrayOutputStream();
+        System.setErr(new PrintStream(said));
+        try {
+            assertNull(counting.transform(loader, name, null, null, large));
+        } finally {
+            System.setErr(err);
+        }
+        Class<?> page = loader.define(name, large);
+        assertTrue(said.toString().contains("not-probed"), said.toString());
+        assertTrue(Probes.notProbed(page));
+        assertTrue(Probes.jumps(page).isEmpty());
+
+        // compiled again from a smaller source, and the same in another loader
+        byte[] small = pageWithJumps(name, 3);
+        Defining next = new Defining();
+        Class<?> probed = next.define(name, counting.transform(next, name, null, null, small));
+        assertFalse(Probes.notProbed(probed));
+        assertEquals(3, Probes.jumps(probed).size());
+        assertTrue(Probes.notProbed(page), "the old class still has none");
     }
 
     @Test

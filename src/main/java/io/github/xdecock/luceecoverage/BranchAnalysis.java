@@ -138,7 +138,7 @@ public final class BranchAnalysis {
     private static final Map<ClassLoader, Map<String, Object>> QUIRKS = new java.util.WeakHashMap<>();
 
     /**
-     * PROTOTYPE, internal (not part of capabilities()): which position quirks of the parse of this engine are present, found by parsing a
+     * Internal (feeds capabilities().astQuirks): which position quirks of the parse of this engine are present, found by parsing a
      * small source of ours with the parser the analysis uses (astFromPath, or the compiler's tree) and comparing it with its text: see
      * {@link io.github.xdecock.luceecoverage.analysis.AstQuirks}. Kept for the engine, like {@link #probe}: one parse per class loader.
      *

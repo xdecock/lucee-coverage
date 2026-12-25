@@ -43,10 +43,6 @@ function blocked(required string actual) {
     return ok ? "lucee " & c.lucee & " recorder=blocked: begin() says lucee.coverage.engine" : "WRONG " & left(arguments.actual, 300);
 }
 
-// before Lucee 6.1: a try or a loop in a finally does not compile with the execution log on
-function compareVersionBefore(required string version) {
-    return val(listGetAt(arguments.version, 1, ".")) < 6 || (val(listGetAt(arguments.version, 1, ".")) == 6 && val(listGetAt(arguments.version, 2, ".")) < 1);
-}
 function capabilities(required string caps, required string probe) {
     var c = json(arguments.caps);
     // the numbers of the version of the engine, to say which words of limits and quirks it has (the table of docs/usage.md: not read from the implementation under test)
@@ -62,12 +58,11 @@ function capabilities(required string caps, required string probe) {
     var limits = [];
     if (astPath && left(c.lucee, 4) == "7.0.") arrayAppend(limits, "ternary-spans");
     if (before) arrayAppend(limits, "try-finally-return");
-    var quirks = ["default-arguments-unlogged"];
+    var quirks = ["constant-output-merged", "default-arguments-unlogged"];
     if (before) arrayAppend(quirks, "do-statement-logged");
     // the same on every engine that can run the agent, with astFromPath or the compiler of the engine (the agent has no "expressions" argument here)
     var want = deserializeJSON('{"apiVersion": 1, "branches": true, "expressions": false, "spans": true, "offsets": true, "analysis": "java", "pseudoConstructorLogged": true,
         "partialLines": true, "expressionsReason": "agent-not-started-with-expressions", "recorder": "ok"}');
-    if (compareVersionBefore(c.lucee)) arrayAppend(quirks, "log-compile-failure");
     want["limits"] = limits;
     want["quirks"] = quirks;
     var bad = {};
@@ -134,7 +129,7 @@ function engine(required string page, required boolean wantBranches, required st
     // (and try-finally-return on every build here: they are all before Lucee 7.1.2.81; the quirks: the table of docs/usage.md)
     var limits = arguments.wantParser == "astFromPath" ? ["ternary-spans", "try-finally-return"] : ["try-finally-return"];
     expect(bad, "limits", c.limits ?: nullValue(), limits);
-    expect(bad, "quirks", c.quirks ?: nullValue(), ["default-arguments-unlogged", "do-statement-logged"]); // the probe saw the static block logged (the agent rewrites ExpressionUtil)
+    expect(bad, "quirks", c.quirks ?: nullValue(), ["constant-output-merged", "default-arguments-unlogged", "do-statement-logged"]); // the probe saw the static block logged (the agent rewrites ExpressionUtil)
     var want = deserializeJSON('{"analysis": "java", "partialLines": true, "pseudoConstructorLogged": true, "expressions": false}');
     want["apiVersion"] = one[1];
     want["branches"] = deserializeJSON(arguments.wantBranches ? "true" : "false");
