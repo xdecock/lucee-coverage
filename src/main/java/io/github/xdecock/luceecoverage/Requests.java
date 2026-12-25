@@ -249,6 +249,15 @@ public final class Requests {
         FOLD.readLock().unlock();
     }
 
+    /** Held by start() while it replaces the capture: a part folds into the one before or not at all, jumps included. */
+    static void lockReset() {
+        FOLD.writeLock().lock();
+    }
+
+    static void unlockReset() {
+        FOLD.writeLock().unlock();
+    }
+
     // ---- the part: one thread's counters ---------------------------------------------------------------------------------------------
 
     private static final int JUMP_CHUNK_BITS = 8;
@@ -649,14 +658,16 @@ public final class Requests {
     }
 
     private static synchronized void retain(Request r) {
-        if (REQUESTS.get(r.id) != r) {
-            return; // released meanwhile, or a capture ago
+        synchronized (r) { // against release() and begin() taking it out between the look and the addition
+            if (REQUESTS.get(r.id) != r) {
+                return; // released meanwhile, or a capture ago
+            }
+            if (r.releaseWanted) {
+                drop(r);
+                return;
+            }
+            ENDED.addLast(r);
         }
-        if (r.releaseWanted) {
-            drop(r);
-            return;
-        }
-        ENDED.addLast(r);
         evict();
     }
 
@@ -854,12 +865,15 @@ public final class Requests {
             if (taken != null && taken.isOpen()) { // before the cap: a call that is refused must not end anyone's request
                 throw new IllegalStateException("the request " + id + " is not ended");
             }
+            if (holder.isReleased()) { // before the cap too
+                throw released();
+            }
             if (OPEN_EXPLICIT.get() >= maxLiveRequests()) {
                 endOldestLive();
             }
             synchronized (holder) { // a task may be attaching this log too, see attach()
                 if (holder.isReleased()) { // the one this thread last wrote with, released from another thread: nothing would end its part
-                    throw new IllegalStateException("no execution log on this page context: Lucee released it");
+                    throw released();
                 }
                 Request r;
                 while (true) {
@@ -872,11 +886,13 @@ public final class Requests {
                         REQUESTS.remove(id, r); // start() ran meanwhile, as in newAuto()
                         continue;
                     }
-                    if (old.isOpen()) {
-                        throw new IllegalStateException("the request " + id + " is not ended");
+                    synchronized (old) { // against retain(), as in release()
+                        if (old.isOpen()) {
+                            throw new IllegalStateException("the request " + id + " is not ended");
+                        }
+                        ENDED.remove(old);
+                        REQUESTS.remove(id, old);
                     }
-                    ENDED.remove(old);
-                    REQUESTS.remove(id, old);
                 }
                 r.markCounted();
                 OPEN_EXPLICIT.incrementAndGet();
@@ -887,6 +903,10 @@ public final class Requests {
                 p.bind();
             }
         }
+    }
+
+    private static IllegalStateException released() {
+        return new IllegalStateException("no execution log on this page context: Lucee released it");
     }
 
     /** Ends an explicit request: false when the id is unknown (never begun, released, expired). The report stays until {@link #release}. */
@@ -1200,6 +1220,11 @@ public final class Requests {
         evict();
         Request r = id == null || id.isEmpty() ? null : REQUESTS.get(id);
         return r == null ? UNKNOWN : new View(r);
+    }
+
+    /** For the tests: the length of the list of finished reports. */
+    static int finishedKept() {
+        return ENDED.size();
     }
 
     /** For the tests: how many reports are kept (live and finished). */

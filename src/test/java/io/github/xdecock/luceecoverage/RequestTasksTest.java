@@ -3,7 +3,9 @@ package io.github.xdecock.luceecoverage;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.AfterEach;
@@ -416,6 +418,64 @@ class RequestTasksTest {
         assertThrows(IllegalStateException.class, () -> Requests.begin("r", page));
         assertEquals(0, Requests.running());
         assertEquals(false, Requests.ids().contains("r"));
+    }
+
+    @Test
+    void aCallOnAReleasedLogEndsNoRequestToMakeRoom() {
+        System.setProperty("lucee.coverage.maxLiveRequests", "1");
+        try {
+            Requests.begin("a", new Page());
+            Requests.Part a = Requests.current();
+            Page released = new Page();
+            Requests.released((Box) released.getExecutionLog());
+            assertThrows(IllegalStateException.class, () -> Requests.begin("b", released));
+            assertEquals(false, a.isEnded());
+        } finally {
+            System.clearProperty("lucee.coverage.maxLiveRequests");
+        }
+    }
+
+    /** What a part does when it folds, it does under the lock start() takes: neither runs inside the other. */
+    @Test
+    void startWaitsForWhoeverReadsOrFoldsTheCapture() throws Exception {
+        Thread start = new Thread(Coverage::start);
+        Requests.lockRead();
+        try {
+            start.start();
+            start.join(300);
+            assertEquals(true, start.isAlive());
+        } finally {
+            Requests.unlockRead();
+        }
+        start.join(5000);
+        assertEquals(false, start.isAlive());
+    }
+
+    /** A race, so tried many times: it cannot fail by chance, only miss. */
+    @Test
+    void aReleaseThatMeetsTheEndOfItsRequestLeavesNoReportBehind() throws Exception {
+        for (int round = 0; round < 3_000; round++) {
+            String id = "r" + round;
+            Box task = outlivingTask(id);
+            CyclicBarrier both = new CyclicBarrier(2);
+            Thread releasing = new Thread(() -> {
+                await(both);
+                Requests.release(id);
+            });
+            releasing.start();
+            await(both);
+            Requests.released(task);
+            releasing.join();
+            assertEquals(0, Requests.finishedKept(), "round " + round + ": a report nobody can reach is kept");
+        }
+    }
+
+    private static void await(CyclicBarrier both) {
+        try {
+            both.await();
+        } catch (InterruptedException | BrokenBarrierException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** A page context as Requests sees one: what gives its execution log. */

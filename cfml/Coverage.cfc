@@ -57,10 +57,14 @@ component {
         if (isObject(variables.java)) {
             try {
                 variables.java.captureId();
+                variables.java.recompileCount(); // the newest method the report calls
             } catch (any e) {
                 if (findNoCase("NoClassDefFoundError", e.type & " " & e.message)) {
                     variables.recorderState = "blocked";
                     variables.java = "";
+                } else {
+                    // a jar of an earlier build still loaded under a newer cfml folder: said now, not as a missing method later
+                    throw(type = "lucee.coverage.recorder", message = "The recorder loaded in Lucee is older than this Coverage.cfc: install the jar of the same version and restart Lucee (" & e.message & ")");
                 }
             }
         }
@@ -638,7 +642,7 @@ component {
      * as it is (a capture in progress, or the last one after stop()), it is not cached and not tied to begin(): see Coverage.fileHits in docs/usage.md.
      * The struct is the recorder's own, with the same keys: this is a thin call so that a CFML caller needs only this component.
      *
-     * @return struct: offsets (struct, ordered), crc32, instrumented
+     * @return struct: offsets (struct, ordered), lines (struct, line number -> hits), crc32, instrumented
      * @throws lucee.coverage.page when the file is not there, is under no mapping, or does not compile
      */
     struct function fileHits(required string path) {

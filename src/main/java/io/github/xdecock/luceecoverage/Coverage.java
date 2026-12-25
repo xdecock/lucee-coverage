@@ -41,12 +41,17 @@ public final class Coverage {
     /** Clears what was recorded and starts recording. */
     public static void start() {
         CAPTURES.incrementAndGet();
-        Recorder.reset(); // first: a request made meanwhile must not be kept with the capture that is going away
-        Requests.reset();
+        Requests.lockReset(); // no request folds into the old capture's jump tables once they are cleared
         try {
-            io.github.xdecock.luceecoverage.agent.Probes.reset();
-        } catch (NoClassDefFoundError e) {
-            // the bundle mode has no agent
+            Recorder.reset(); // first: a request made meanwhile must not be kept with the capture that is going away
+            Requests.reset();
+            try {
+                io.github.xdecock.luceecoverage.agent.Probes.reset();
+            } catch (NoClassDefFoundError e) {
+                // the bundle mode has no agent
+            }
+        } finally {
+            Requests.unlockReset();
         }
         Recorder.active = true;
     }
@@ -300,7 +305,7 @@ public final class Coverage {
 
     /**
      * What the recorder has for one source file, whichever page classes hold it, in one call that needs no page class: the lookup of the
-     * pages (Lucee's mappings, as the calling request sees them) happens inside. A struct, {@code {offsets: {"<offset>": hits, ...}, crc32,
+     * pages (Lucee's mappings, as the calling request sees them) happens inside. A struct, {@code {offsets: {"<offset>": hits, ...}, lines: {"<line>": hits, ...}, crc32,
      * instrumented}}: one key per counted statement (0 when it did not run), the offset in 0-based UTF-16 units from the start of the file with
      * a byte order mark not counted (what {@code pageHitsOf(...).getOffsets()} says), {@code crc32} the 8 lowercase hex digits of the CRC-32 of
      * the raw bytes of the file, a BOM included, and {@code instrumented} false (with {@code offsets} empty) for a file with no statement the
