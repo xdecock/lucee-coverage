@@ -2,7 +2,8 @@
 # The fixtures of expressions/ on every engine: each runs with the agent (-javaagent=expressions), records them and exports offsets.json
 # with the counts of the jumps, then a Lucee 7.1 analyses each export against the sources: the branches inside expressions must be
 # the ones of expressions/expected.txt on 7.1 and later; on the engines before, whose compiled try is not the one 7.1's parse models (see docs/agent.md), the
-# statements that have it are left out, and what is listed must still be the expected figures (the analysis needs the parser of 7.0.0.296+, the counting does not).
+# statements that have it are left out, and what is listed must still be the expected figures (on 5.3 to 6.1, or the figures of the engine's own expected-compiler listing)
+# (the analysis needs the parser of 7.0.0.296+, the counting does not).
 # expressions.sh runs the analysis in each engine itself (Lucee 5.3 to 7.0.0.295 parse with their compiler); this one checks that what an engine exports is counted right.
 # test/shared/run.sh does the two halves apart, as engines.sh does (SHARED_URL of test/branches/expressions on a running engine started with the agent =expressions and COLLECT_DIR to
 # export; SHARED_URL of the same folder on a Lucee 7.1 with the agent =expressions and <dir> as /exports, and ANALYSE_DIR, to analyse).
@@ -69,14 +70,24 @@ for tag in "${tags[@]}"; do
     continue
   fi
   # Not the same listing: that is fine for an engine whose compiled code has jumps the model does not know (a statement with
-  # one is left out, see docs/agent.md), but never with another figure: every decision it lists must be in expected.txt as is.
+  # one is left out, see docs/agent.md), but never with another figure: every decision it lists must be in expected.txt as is (see below for 5.3 to 6.1).
   tagged() { awk '/^== /{file=$2} /^(ternary|and|or|elvis) line /{print file " " $0}' "$1" | LC_ALL=C sort; } # a decision with its file
   echo "${actual}" > "${work}/${tag}.txt"
   # (a function of StaticAccess.cfc that the engine cannot run, a static access before Lucee 6.1 / 6.2, was not executed: its decision says reached=0, which is a fact, not a figure)
-  wrong=$(LC_ALL=C comm -23 <(tagged "${work}/${tag}.txt") <(tagged "${here}/expressions/expected.txt") | grep -v '^src/StaticAccess.cfc .* reached=0 ' || true)
+  # Lucee 5.3 to 6.1 do not give all the figures of 7.1 (Lucee 5 throws on what a left side of ?: throws; a static access to a Java class fails before 6.2): there a figure may also be the
+  # one recorded for that engine in its own listing, expected-compiler-<series>.txt (what expressions.sh checks in the engine). Exact lines, each as many times as the listing that has it most.
+  allowed=$(tagged "${here}/expressions/expected.txt"); listings="expressions/expected.txt"
+  series=$(cut -d. -f1,2 <<< "${exported[${tag}]}")
+  case "${series}" in
+    5.3|5.4|6.0|6.1)
+      own="expressions/expected-compiler-${series}.txt"
+      [ -f "${here}/${own}" ] || { printf '%-6s Lucee %-14s FAIL: no %s\n' "${tag}" "${exported[${tag}]}" "${own}"; failed=1; continue; }
+      allowed=$(LC_ALL=C comm <(printf '%s\n' "${allowed}") <(tagged "${here}/${own}") | sed 's/^\t*//'); listings="${listings} or ${own}" ;;
+  esac
+  wrong=$(LC_ALL=C comm -23 <(tagged "${work}/${tag}.txt") <(printf '%s\n' "${allowed}") | grep -v '^src/StaticAccess.cfc .* reached=0 ' || true)
   found=$(tagged "${work}/${tag}.txt" | wc -l); total=$(tagged "${here}/expressions/expected.txt" | wc -l)
   if [ -n "${wrong}" ]; then
-    printf '%-6s Lucee %-14s FAIL: figures of the export %s.json that are not in expressions/expected.txt:\n%s\n' "${tag}" "${exported[${tag}]}" "${tag}" "${wrong}" | head -20; failed=1
+    printf '%-6s Lucee %-14s FAIL: figures of the export %s.json that are not in %s:\n%s\n' "${tag}" "${exported[${tag}]}" "${tag}" "${listings}" "${wrong}" | head -20; failed=1
   elif [ "${found}" -eq 0 ]; then
     printf '%-6s Lucee %-14s FAIL: nothing measured\n' "${tag}" "${exported[${tag}]}"; failed=1
   else
