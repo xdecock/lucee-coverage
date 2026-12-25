@@ -29,7 +29,7 @@ dependencies {
 
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.0'
     testImplementation 'org.ow2.asm:asm:9.7.1'
-    testImplementation 'org.ow2.asm:asm-util:9.7.1' // CheckClassAdapter: the rewritten class must verify
+    testImplementation 'org.ow2.asm:asm-util:9.11.1' // CheckClassAdapter: the rewritten class must verify
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.0'
 }
 
