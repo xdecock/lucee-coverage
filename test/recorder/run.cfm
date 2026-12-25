@@ -221,6 +221,16 @@ found = arms.branches(tagRoot & "/src/arms.cfm").map(function(d) {
 }).toList(" ");
 check(found == "0/1 0/1" && (lines["3"] ?: -1) == 0 && (lines["7"] ?: -1) == 0 && (lines["9"] ?: 0) == 1,
     "an arm that holds only HTML is measured, a comment before the HTML does not hide its line: arms #found#, lines #serializeJSON(lines)#");
+// 8. A .cfs file is script from its first character: its statements are on their lines, and the wrapper the engine logs around it is not one of them.
+fileWrite(tagRoot & "/src/plain.cfs", arrayToList(["a = 1;", "if (a == 2) {", "    b = 2;", "}", "c = 3;", ""], chr(10)));
+cfs = new luceecoverage.Coverage(root = tagRoot, mapping = "/tagsgen", source = "src", level = "full");
+cfs.begin();
+include "/tagsgen/plain.cfs";
+j.stop();
+lines = cfs.lines(tagRoot & "/src/plain.cfs");
+found = cfs.branches(tagRoot & "/src/plain.cfs").map(function(d) { return d.arms.map(function(a) { return a.measurable ? a.hits : "n/a"; }).toList("/"); }).toList(" ");
+reported = structKeyArray(lines).sort("numeric").map(function(l) { return l & ":" & lines[l]; }).toList(" ");
+check(reported == "1:1 2:1 3:0 5:1" && found == "0/1", "a .cfs file reports its own lines and branches: lines #reported#, arms #found#");
 directoryDelete(tagRoot, true);
 directoryDelete(root, true);
 </cfscript>

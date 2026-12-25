@@ -210,7 +210,22 @@ class CoverageTest {
     }
 
     @Test
-    void theShiftOnlyAppliesToCfcFiles() throws Exception {
+    void aCfsFileIsShiftedLikeAScriptComponentAndTheWrapperIsNotAStatement() throws Exception {
+        String path = source("s.cfs", "a = 1;\nb = 2;\n");
+        Coverage.start();
+
+        // Lucee 6.1 counts from 10 characters before the file, where it also logs the wrapper itself
+        assertEquals(Map.of(0, 0L, 7, 0L), Coverage.offsetHits(PageClasses.page("pages.Cfs61", 0, 10, 17), path, 10));
+        // 6.2 and later count from the file and log the wrapper 10 characters before it
+        Class<?> page = PageClasses.page("pages.Cfs71", -10, 0, 7);
+        Recorder.record(page, -10);
+        Coverage.PageHits hits = Coverage.pageHitsOf(java.util.List.of(page), path, 0);
+        assertEquals(Map.of(0, 0L, 7, 0L), hits.getOffsets());
+        assertEquals(Map.of(1, 0L, 2, 0L), hits.getLines());
+    }
+
+    @Test
+    void theShiftDoesNotApplyToTemplates() throws Exception {
         String path = source("c.cfm", SOURCE);
         Class<?> page = PageClasses.page("pages.Template", 11);
         Coverage.start();

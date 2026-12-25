@@ -327,7 +327,7 @@ public final class Coverage {
      * @param pageClass   the compiled page, compiled while the execution log was on
      * @param path        the source file the page was compiled from
      * @param scriptShift how many characters too far the engine counts the offsets of a script component
-     *                    (a .cfc without tags): Lucee 6.0 and 6.1 count them from an internal "&lt;cfscript&gt;" wrapper, 10 characters
+     *                    (a .cfc without tags) or of a .cfs file: Lucee 6.0 and 6.1 count them from an internal "&lt;cfscript&gt;" wrapper, 10 characters
      *                    before the file. Tag components, templates and script blocks inside templates are exact.
      */
     public static Map<Integer, Long> lineHits(Class<?> pageClass, String path, int scriptShift) throws Exception {
@@ -553,12 +553,12 @@ public final class Coverage {
         Map<Integer, Long> recorded = recordedHits(logging, path, executable, view);
         TreeMap<Integer, Long> offsets = new TreeMap<>();
         for (int offset : executable) {
-            if (!blank.contains(offset)) {
+            if (!blank.contains(offset) && offset >= shift) {
                 offsets.putIfAbsent(visibleAt.getOrDefault(offset, offset) - shift, 0L);
             }
         }
         recorded.forEach((offset, hits) -> {
-            if (!blank.contains(offset)) {
+            if (!blank.contains(offset) && offset >= shift) {
                 offsets.merge(visibleAt.getOrDefault(offset, offset) - shift, hits, Long::sum);
             }
         });
@@ -649,12 +649,14 @@ public final class Coverage {
     }
 
     /**
-     * A component written in script: its first significant character is not the start of a tag. Whitespace and comments before it
+     * A file written in script, whose offsets Lucee 6.0 and 6.1 count from an internal wrapper: a {@code .cfs} file, and a component written
+     * in script, one whose first significant character is not the start of a tag. Whitespace and comments before it
      * do not count (a docblock, a {@code <!--- --->} comment), and what the file says further down does not matter: a script
      * component may well mention {@code <cfcomponent>} in a string or a comment.
      */
     public static boolean isScriptComponent(String path, String source) {
-        return path.toLowerCase().endsWith(".cfc") && firstSignificant(source) != '<';
+        String name = path.toLowerCase();
+        return name.endsWith(".cfs") || (name.endsWith(".cfc") && firstSignificant(source) != '<');
     }
 
     /** The first character that is neither whitespace nor part of a comment, or 0 when there is none. */

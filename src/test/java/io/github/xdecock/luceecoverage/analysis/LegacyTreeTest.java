@@ -106,6 +106,14 @@ class LegacyTreeTest {
     }
 
     @Test
+    void theWrapperOfACfsFileIsCountedTooThoughItIsNoComponent() {
+        Fakes.Page page = new Fakes.Page(false,
+            new Fakes.TagScript(at(1, 0), at(1, 131), body(
+                new Condition(at(2, 30), null, new Pair(new OpOther(at(2, 34)), body(new Return(at(3, 50))))))));
+        assertEquals(Integer.valueOf(20), Decisions.find(LegacyTree.convert(page, 100), logged(40)).get(0).offset);
+    }
+
+    @Test
     void aDefaultInTheMiddleStaysWhereItIsWritten() {
         Fakes.Page page = new Fakes.Page(false,
             new Fakes.Switch(at(2, 50), body(new Return(at(5, 120))),
