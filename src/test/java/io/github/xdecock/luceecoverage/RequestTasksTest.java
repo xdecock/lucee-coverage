@@ -1,6 +1,7 @@
 package io.github.xdecock.luceecoverage;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -313,6 +314,21 @@ class RequestTasksTest {
         assertEquals(false, before == on, "a log that could not attach tries again");
         Coverage.perRequestAuto(true);
         assertEquals(on, Requests.autoGeneration());
+    }
+
+    @Test
+    void releasingAnOpenRequestKeepsItsIdUntilItEnds() {
+        Page page = new Page();
+        Requests.begin("r", page);
+        Requests.current().cell(PATH, 7).inc();
+        Requests.release("r");
+        assertThrows(IllegalStateException.class, () -> Requests.begin("r", new Page()), "the id is still in use");
+        Requests.end("r");
+        assertEquals(false, Requests.view("r").known(), "and no report is kept of it");
+        assertEquals(1, global(7), "what it ran still counts");
+        Requests.begin("r", new Page());
+        Requests.end("r");
+        assertEquals(true, Requests.view("r").known());
     }
 
     /** A page context as Requests sees one: what gives its execution log. */

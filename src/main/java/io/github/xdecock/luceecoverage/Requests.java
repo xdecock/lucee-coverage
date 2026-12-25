@@ -562,6 +562,8 @@ public final class Requests {
         volatile Part root;
         volatile long endedAt;
         volatile boolean released;
+        /** release() was called while the request was open: no report is kept. */
+        volatile boolean releaseWanted;
         private boolean counted;
 
         Request(String id, boolean automatic) {
@@ -640,6 +642,10 @@ public final class Requests {
     private static synchronized void retain(Request r) {
         if (REQUESTS.get(r.id) != r) {
             return; // released meanwhile, or a capture ago
+        }
+        if (r.releaseWanted) {
+            drop(r);
+            return;
         }
         ENDED.addLast(r);
         evict();
@@ -890,13 +896,30 @@ public final class Requests {
         return p;
     }
 
-    /** Frees the report of an id (and everything it holds). Unknown ids are ignored. */
+    /**
+     * Frees the report of an id (and everything it holds). Unknown ids are ignored. A request that is still open keeps its id, so that no other
+     * one takes it over, and is let go when it is over.
+     */
     public static void release(String id) {
-        Request r = REQUESTS.remove(id);
-        if (r != null) {
-            r.released = true;
-            ENDED.remove(r);
+        synchronized (ADMISSION) { // or begin() could put a new request under the id between the look and the removal
+            Request r = REQUESTS.get(id);
+            if (r == null) {
+                return;
+            }
+            synchronized (r) { // against the end of its last part, which would retain it
+                if (r.isOpen()) {
+                    r.releaseWanted = true;
+                    return;
+                }
+                drop(r);
+            }
         }
+    }
+
+    private static void drop(Request r) {
+        REQUESTS.remove(r.id, r);
+        r.released = true;
+        ENDED.remove(r);
     }
 
     /** What a log does when Lucee releases it: the parts it holds end, whether the request ended well, was aborted, or timed out. */
