@@ -23,7 +23,7 @@ dependencies {
     implementation 'org.ow2.asm:asm:9.7.1'
 
     // Provided by the engine at runtime. PageContext extends the JSP one, so javac needs both.
-    compileOnly 'org.lucee:lucee:6.2.3.35'
+    compileOnly 'org.lucee:lucee:8.0.0.310'
     compileOnly 'javax.servlet:javax.servlet-api:4.0.1'
     compileOnly 'javax.servlet.jsp:javax.servlet.jsp-api:2.3.3'
 
