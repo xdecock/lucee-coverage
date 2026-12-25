@@ -603,17 +603,23 @@ first (see [how it works](how-it-works.md#limits)).
 ## What a line report contains: tags, islands, script
 
 Lucee reports statements, at the offset where they start, and the line report puts each on the line of that offset. A line ends at a line feed, a carriage return or both. A source is read as UTF-8, or as its byte order mark says (UTF-8, UTF-16). `pageencoding` and the template charset of the server are not read: a file that Lucee decodes in another charset, such as a UTF-8 file declared `pageencoding="iso-8859-1"`, has more characters for Lucee than for the report when it holds non-ASCII text, and its lines can drift from there on. `test/recorder` checks what follows on Lucee 6.1,
-6.2 and 7.1 (76 tag and script snippets, three components, tag islands, and tag, script, island, script, island, script nested). The three agree, but for the points marked.
+6.2 and 7.1 (78 tag and script snippets, three components, tag islands, and tag, script, island, script, island, script nested). The three agree, but for the points marked.
 
 **The text between two tags is a statement for Lucee, and the report treats it as text, not as code.** A newline or a space between `</cfif>` and the next tag is output, and Lucee logs
 it at its first character, right after the `>` of the tag before it. So:
 
 - Whitespace-only text is left out: a `<cfset a = 1>` followed by a newline reports 1 hit for one run, and a closing `</cfif>`, `</cfloop>` or `</cfscript>` is **not** a line of the report
-  (nothing on it runs). The same goes for `<cfelse>`, `<cfcase>` and the like: a line is reported when something on it is code.
+  (nothing on it runs). A line is reported when Lucee logs a statement on it, and it logs none for `<cfelseif>` (whatever its condition), `<cfelse>`, `<cfcase>`,
+  `<cfdefaultcase>`, `<cfcatch>` and `<cffinally>`.
 - A blank constant written through `#...#` (`#" "#`, `#""#`) is a statement of the page, not layout: skipped, it is an uncovered line. When Lucee makes one text of it and of the
   whitespace around it (`constant-output-merged`: in a `<cfoutput>` block, on lines of their own), that text is blank and is left out.
 - Text with something to read (a line of HTML) is counted on the line of its first visible character (a `<!--- --->` comment before it is not part of it), so **a block of HTML skipped by a `<cfif>` is an uncovered
   line**. The expression text of `<cfoutput>#x#</cfoutput>` is a statement of its own and is reported where it is.
+  A run of text is one statement: it is on the line of its first visible character only.
+- **Some HTML is never logged**, because Lucee gives no position to a text that starts with a `</` right against a tag (`<cfelse></td>`, `<cfcase value="1"></li>`,
+  `<cfcatch></p>`), against an `#expr#` (`#x#</b>`) or at the start of a file or of a body. That text, with what follows it up to the next tag or `#expr#`, is in no
+  figure: a skipped branch can leave nothing uncovered, and an included file that starts with `</div>` and holds only HTML has no executable line, so it reads 100% whether it
+  ran or not.
 - In `offsets.json`, whitespace-only text is not a statement, and a text statement is at the offset of its first visible character; a branch arm that holds only HTML starts there.
 - Keep Lucee's *externalize strings* setting off (`externalizeStringGte`, off by default) while recording: with it, the compiled page no longer holds the texts of that length
   and over, so each is reported where Lucee logs it, on the line of the tag before it: a line of HTML can vanish from the report and lines between tags come back.
@@ -625,8 +631,9 @@ it at its first character, right after the `>` of the tag before it. So:
 **A component's own statements are not measured.** What sits in a component outside its functions (`pc = 1;` in a script component, a `<cfset>` or a `<cfproperty>` straight inside
 `<cfcomponent>`) is not reported, neither as executable nor as covered, on every engine tested. Code after a `<cfcontinue>` in a loop is not reported either (the compiler drops it).
 
-**Tag islands** (a fenced tag island in a script component) and script inside tags, at any depth, follow the same rules: the opening fence is a reported line (2 hits on Lucee 7.1,
-1 on 6.1 and 6.2), the closing fence is not.
+**Tag islands** (a fenced tag island in a script component) and script inside tags, at any depth, follow the same rules. A fence on a line of its own is not a reported line,
+opening or closing; on Lucee 7 the line of HTML that follows an opening fence shows 2 hits for one run. On Lucee 6.x, two islands with no script between them are one
+statement of text, so HTML in the second one is not on its own line.
 
 **Not checked.** The tags that need an extension or a service the stock image has not (`cfchart`, `cfform`, `cfftp`, `cfcachecontent` are not defined in it; `cfstoredproc`, `cfpdf` need
 a datasource or a file), and the tags that end or rewrite the response (`cfabort`, `cflocation`, `cfcontent`, `cfhtmlhead`). Branch coverage was not checked on islands.
