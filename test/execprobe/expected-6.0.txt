@@ -19,7 +19,7 @@ NOT JSON: nbsp; at java.base/java.lang.reflect.Method.invoke(Unknown Source) &nb
 == nopseudo boot
 {"first": {"default-arguments-unlogged": "true", "do-statement-logged": "true", "static-blocks-unlogged": "true", "try-finally-return": "unknown"}, "recorder": true, "scenario": "boot", "second": {"default-arguments-unlogged": "true", "do-statement-logged": "true", "static-blocks-unlogged": "true", "try-finally-return": "unknown"}}
 == nopseudo caps
-{"limits": ["try-finally-return"], "pseudoConstructorLogged": false, "quirks": ["default-arguments-unlogged", "do-statement-logged", "static-blocks-unlogged"], "recorder": "ok", "scenario": "caps"}
+{"limits": ["try-finally-return"], "pseudoConstructorLogged": false, "quirks": ["default-arguments-unlogged", "do-statement-logged", "log-compile-failure", "static-blocks-unlogged"], "recorder": "ok", "scenario": "caps"}
 == nopseudo concurrent
 {"distinctAnswers": 1, "ok": true, "probedOnce": true, "recorder": true, "scenario": "concurrent", "threads": 4}
 == nopseudo live
@@ -33,7 +33,7 @@ NOT JSON: nbsp; at java.base/java.lang.reflect.Method.invoke(Unknown Source) &nb
 == nopseudo force
 {"first": {"default-arguments-unlogged": "true", "do-statement-logged": "true", "static-blocks-unlogged": "true", "try-finally-return": "unknown"}, "forced1": {"default-arguments-unlogged": "true", "do-statement-logged": "true", "static-blocks-unlogged": "unknown", "try-finally-return": "unknown"}, "forced2": {"default-arguments-unlogged": "true", "do-statement-logged": "true", "static-blocks-unlogged": "unknown", "try-finally-return": "unknown"}, "recorder": true, "scenario": "force"}
 == nopseudo twice
-{"astQuirks": ["ast-call-extent-before-semicolon", "ast-child-before-parent", "ast-do-while-without-start", "ast-extent-trailing-whitespace", "ast-member-first-part-only", "ast-new-and-closure-span", "ast-node-without-position", "ast-parenthesis-not-in-extent", "ast-statement-starts-after-keyword", "ast-unary-plus-without-node"], "equal": true, "noSecondProbe": true, "probed": true, "quirks": ["default-arguments-unlogged", "do-statement-logged", "static-blocks-unlogged"], "recorder": true, "scenario": "twice"}
+{"astQuirks": ["ast-call-extent-before-semicolon", "ast-child-before-parent", "ast-do-while-without-start", "ast-extent-trailing-whitespace", "ast-member-first-part-only", "ast-new-and-closure-span", "ast-node-without-position", "ast-parenthesis-not-in-extent", "ast-statement-starts-after-keyword", "ast-unary-plus-without-node"], "equal": true, "noSecondProbe": true, "probed": true, "quirks": ["default-arguments-unlogged", "do-statement-logged", "log-compile-failure", "static-blocks-unlogged"], "recorder": true, "scenario": "twice"}
 == nofresh boot
 {"first": {"default-arguments-unlogged": "true", "do-statement-logged": "true", "static-blocks-unlogged": "false", "try-finally-return": "unknown"}, "recorder": true, "scenario": "boot", "second": {"default-arguments-unlogged": "true", "do-statement-logged": "true", "static-blocks-unlogged": "false", "try-finally-return": "unknown"}}
 == nofresh caps
@@ -55,7 +55,7 @@ NOT JSON: nbsp; at java.base/java.lang.reflect.Method.invoke(Unknown Source) &nb
 == agent boot
 {"first": {"default-arguments-unlogged": "true", "do-statement-logged": "true", "static-blocks-unlogged": "false", "try-finally-return": "unknown"}, "recorder": true, "scenario": "boot", "second": {"default-arguments-unlogged": "true", "do-statement-logged": "true", "static-blocks-unlogged": "false", "try-finally-return": "unknown"}}
 == agent caps
-{"limits": ["try-finally-return"], "pseudoConstructorLogged": true, "quirks": ["default-arguments-unlogged", "do-statement-logged"], "recorder": "ok", "scenario": "caps"}
+{"limits": ["try-finally-return"], "pseudoConstructorLogged": true, "quirks": ["default-arguments-unlogged", "do-statement-logged", "log-compile-failure"], "recorder": "ok", "scenario": "caps"}
 == agent concurrent
 {"distinctAnswers": 1, "ok": true, "probedOnce": true, "recorder": true, "scenario": "concurrent", "threads": 4}
 == agent live
@@ -69,11 +69,11 @@ NOT JSON: nbsp; at java.base/java.lang.reflect.Method.invoke(Unknown Source) &nb
 == agent force
 {"first": {"default-arguments-unlogged": "true", "do-statement-logged": "true", "static-blocks-unlogged": "false", "try-finally-return": "unknown"}, "forced1": {"default-arguments-unlogged": "true", "do-statement-logged": "true", "static-blocks-unlogged": "unknown", "try-finally-return": "unknown"}, "forced2": {"default-arguments-unlogged": "true", "do-statement-logged": "true", "static-blocks-unlogged": "unknown", "try-finally-return": "unknown"}, "recorder": true, "scenario": "force"}
 == agent twice
-{"astQuirks": ["ast-call-extent-before-semicolon", "ast-child-before-parent", "ast-do-while-without-start", "ast-extent-trailing-whitespace", "ast-member-first-part-only", "ast-new-and-closure-span", "ast-node-without-position", "ast-parenthesis-not-in-extent", "ast-statement-starts-after-keyword", "ast-unary-plus-without-node"], "equal": true, "noSecondProbe": true, "probed": true, "quirks": ["default-arguments-unlogged", "do-statement-logged", "static-blocks-unlogged"], "recorder": true, "scenario": "twice"}
+{"astQuirks": ["ast-call-extent-before-semicolon", "ast-child-before-parent", "ast-do-while-without-start", "ast-extent-trailing-whitespace", "ast-member-first-part-only", "ast-new-and-closure-span", "ast-node-without-position", "ast-parenthesis-not-in-extent", "ast-statement-starts-after-keyword", "ast-unary-plus-without-node"], "equal": true, "noSecondProbe": true, "probed": true, "quirks": ["default-arguments-unlogged", "do-statement-logged", "log-compile-failure", "static-blocks-unlogged"], "recorder": true, "scenario": "twice"}
 == expressions boot
 {"first": {"default-arguments-unlogged": "true", "do-statement-logged": "true", "static-blocks-unlogged": "false", "try-finally-return": "true"}, "recorder": true, "scenario": "boot", "second": {"default-arguments-unlogged": "true", "do-statement-logged": "true", "static-blocks-unlogged": "false", "try-finally-return": "true"}}
 == expressions caps
-{"limits": ["try-finally-return"], "pseudoConstructorLogged": true, "quirks": ["default-arguments-unlogged", "do-statement-logged"], "recorder": "ok", "scenario": "caps"}
+{"limits": ["try-finally-return"], "pseudoConstructorLogged": true, "quirks": ["default-arguments-unlogged", "do-statement-logged", "log-compile-failure"], "recorder": "ok", "scenario": "caps"}
 == expressions concurrent
 {"distinctAnswers": 1, "ok": true, "probedOnce": true, "recorder": true, "scenario": "concurrent", "threads": 4}
 == expressions live
@@ -87,7 +87,7 @@ NOT JSON: nbsp; at java.base/java.lang.reflect.Method.invoke(Unknown Source) &nb
 == expressions force
 {"first": {"default-arguments-unlogged": "true", "do-statement-logged": "true", "static-blocks-unlogged": "false", "try-finally-return": "true"}, "forced1": {"default-arguments-unlogged": "true", "do-statement-logged": "true", "static-blocks-unlogged": "unknown", "try-finally-return": "true"}, "forced2": {"default-arguments-unlogged": "true", "do-statement-logged": "true", "static-blocks-unlogged": "unknown", "try-finally-return": "true"}, "recorder": true, "scenario": "force"}
 == expressions twice
-{"astQuirks": ["ast-call-extent-before-semicolon", "ast-child-before-parent", "ast-do-while-without-start", "ast-extent-trailing-whitespace", "ast-member-first-part-only", "ast-new-and-closure-span", "ast-node-without-position", "ast-parenthesis-not-in-extent", "ast-statement-starts-after-keyword", "ast-unary-plus-without-node"], "equal": true, "noSecondProbe": true, "probed": true, "quirks": ["default-arguments-unlogged", "do-statement-logged", "static-blocks-unlogged"], "recorder": true, "scenario": "twice"}
+{"astQuirks": ["ast-call-extent-before-semicolon", "ast-child-before-parent", "ast-do-while-without-start", "ast-extent-trailing-whitespace", "ast-member-first-part-only", "ast-new-and-closure-span", "ast-node-without-position", "ast-parenthesis-not-in-extent", "ast-statement-starts-after-keyword", "ast-unary-plus-without-node"], "equal": true, "noSecondProbe": true, "probed": true, "quirks": ["default-arguments-unlogged", "do-statement-logged", "log-compile-failure", "static-blocks-unlogged"], "recorder": true, "scenario": "twice"}
 == bundle boot
 {"first": {"default-arguments-unlogged": "true", "do-statement-logged": "true", "static-blocks-unlogged": "true", "try-finally-return": "unknown"}, "recorder": true, "scenario": "boot", "second": {"default-arguments-unlogged": "true", "do-statement-logged": "true", "static-blocks-unlogged": "true", "try-finally-return": "unknown"}}
 == bundle caps
