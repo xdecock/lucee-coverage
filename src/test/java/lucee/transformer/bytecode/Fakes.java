@@ -235,6 +235,44 @@ public final class Fakes {
         }
     }
 
+    /** a call: the member of a variable that has arguments */
+    public static final class Call {
+        private final Object[] arguments;
+
+        public Call(Object... arguments) {
+            this.arguments = arguments;
+        }
+    }
+
+    public static final class VariableImpl extends Operand {
+        private final List<Object> members;
+
+        public VariableImpl(Position start, Object... members) {
+            super(start, 3);
+            this.members = Arrays.asList(members);
+        }
+    }
+
+    public static final class Closure extends Node {
+        private final Object name;
+        private final Body body;
+
+        public Closure(Position start, Body body) {
+            super(start);
+            this.name = new LitStringImpl("closure", start);
+            this.body = body;
+        }
+    }
+
+    public static final class ClosureAsExpression extends Operand {
+        private final Closure closure;
+
+        public ClosureAsExpression(Closure closure) {
+            super(closure.getStart(), 1);
+            this.closure = closure;
+        }
+    }
+
     public static final class ExpressionAsStatement extends Node {
         private final Object expr;
 
