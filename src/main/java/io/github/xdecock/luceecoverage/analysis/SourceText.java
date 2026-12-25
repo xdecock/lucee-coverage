@@ -1,9 +1,22 @@
 package io.github.xdecock.luceecoverage.analysis;
 
+import java.nio.charset.StandardCharsets;
+
 /** What the recorder and the analysis both need to know of a source text: where its comments end, its lines and its first visible character. */
 public final class SourceText {
 
     private SourceText() {
+    }
+
+    /**
+     * The text of a source file as Lucee's offsets count it: a byte order mark is not part of it.
+     */
+    public static String decode(byte[] bytes) {
+        return withoutByteOrderMark(new String(bytes, StandardCharsets.UTF_8));
+    }
+
+    public static String withoutByteOrderMark(String text) {
+        return !text.isEmpty() && text.charAt(0) == '\uFEFF' ? text.substring(1) : text;
     }
 
     /**

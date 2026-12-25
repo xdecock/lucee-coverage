@@ -1,6 +1,5 @@
 package io.github.xdecock.luceecoverage;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.Arrays;
@@ -469,7 +468,7 @@ public final class Coverage {
     /** The same, from the counters of a view (a request's, a scratch request's), or the global ones when it is null. */
     static PageHits pageHitsOf(java.util.List<Class<?>> pageClasses, String path, int scriptShift, Requests.View view) throws Exception {
         byte[] bytes = Files.readAllBytes(Paths.get(path));
-        String source = new String(bytes, StandardCharsets.UTF_8);
+        String source = SourceText.decode(bytes);
         java.util.zip.CRC32 crc = new java.util.zip.CRC32();
         crc.update(bytes);
         Measured page = measure(pageClasses, path, source, scriptShift, view);
@@ -566,7 +565,7 @@ public final class Coverage {
     }
 
     private static String read(String path) throws Exception {
-        return new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8);
+        return SourceText.decode(Files.readAllBytes(Paths.get(path)));
     }
 
     /**

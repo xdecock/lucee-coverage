@@ -225,6 +225,25 @@ class CoverageTest {
     }
 
     @Test
+    void theOffsetsOfAFileWithAByteOrderMarkDoNotCountIt() throws Exception {
+        String path = source("bom.cfm", "\uFEFF<cfset a = 1>\n<cfset b = 2>\n");
+        Class<?> page = PageClasses.page("pages.Bom", 0, 14);
+        Coverage.start();
+
+        assertEquals(Map.of(1, 0L, 2, 0L), Coverage.pageHitsOf(java.util.List.of(page), path, 0).getLines());
+        assertEquals(Map.of(0, 0L, 14, 0L), Coverage.offsetHits(page, path, 0));
+    }
+
+    @Test
+    void htmlIsMovedToItsLineInAFileWithAByteOrderMark() throws Exception {
+        String path = source("bomh.cfm", "\uFEFF<cfif x>\n<p>a</p>\n</cfif>\n");
+        Class<?> page = PageClasses.pageWithTexts("pages.BomHtml", 0, null, 8, "\n<p>a</p>\n");
+        Coverage.start();
+
+        assertEquals(Map.of(1, 0L, 2, 0L), Coverage.pageHitsOf(java.util.List.of(page), path, 0).getLines());
+    }
+
+    @Test
     void theShiftDoesNotApplyToTemplates() throws Exception {
         String path = source("c.cfm", SOURCE);
         Class<?> page = PageClasses.page("pages.Template", 11);

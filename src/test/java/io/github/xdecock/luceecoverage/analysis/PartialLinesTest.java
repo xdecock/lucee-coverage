@@ -23,6 +23,13 @@ class PartialLinesTest {
     }
 
     @Test
+    void aByteOrderMarkIsNotCountedByTheOffsets() {
+        // offset 14 is the start of line 2 in the text without the mark
+        assertEquals(1, PartialLines.find(offsets(14, 0L, 15, 1L), "\uFEFF<cfset a = 1>\n<cfset b = 2>\n").size());
+        assertEquals(2, PartialLines.find(offsets(14, 0L, 15, 1L), "\uFEFF<cfset a = 1>\n<cfset b = 2>\n").get(0).get("line"));
+    }
+
+    @Test
     void aStatementThatDidNotRunNextToOneThatDidIsAPartialLine() {
         // the assignment ran, the body of the function did not
         List<Map<String, Object>> found = PartialLines.find(offsets(0, 1L, 21, 0L, 34, 2L), SOURCE);

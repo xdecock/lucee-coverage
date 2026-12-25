@@ -231,6 +231,18 @@ lines = cfs.lines(tagRoot & "/src/plain.cfs");
 found = cfs.branches(tagRoot & "/src/plain.cfs").map(function(d) { return d.arms.map(function(a) { return a.measurable ? a.hits : "n/a"; }).toList("/"); }).toList(" ");
 reported = structKeyArray(lines).sort("numeric").map(function(l) { return l & ":" & lines[l]; }).toList(" ");
 check(reported == "1:1 2:1 3:0 5:1" && found == "0/1", "a .cfs file reports its own lines and branches: lines #reported#, arms #found#");
+// 9. A byte order mark is not counted by the engine's offsets: every statement is on its line, live and from an offsets.json.
+fileWrite(tagRoot & "/src/bom.cfm", chr(65279) & arrayToList(["<cfset a = 1>", "<cfset b = 2>", "<cfif a eq 2>", "<p>x</p>", "</cfif>", ""], chr(10)), "utf-8");
+bom = new luceecoverage.Coverage(root = tagRoot, mapping = "/tagsgen", source = "src");
+bom.begin();
+savecontent variable="local.ignored" { include "/tagsgen/bom.cfm"; }
+j.stop();
+function lineList(lines) { return structKeyArray(lines).sort("numeric").map(function(l) { return l & ":" & lines[l]; }).toList(" "); }
+reported = lineList(bom.lines(tagRoot & "/src/bom.cfm"));
+bom.report(tagRoot & "/bomout", true);
+again = bom.filesFromOffsets(tagRoot & "/bomout/offsets.json").filter(function(f) { return f.file == "src/bom.cfm"; });
+fromExport = arrayLen(again) ? lineList(again[1].lines) : "not there";
+check(reported == "1:1 2:1 3:1 4:0" && fromExport == reported, "a file with a byte order mark reports its own lines: live #reported#, from offsets.json #fromExport#");
 directoryDelete(tagRoot, true);
 directoryDelete(root, true);
 </cfscript>

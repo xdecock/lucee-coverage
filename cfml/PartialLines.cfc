@@ -12,12 +12,15 @@ component {
 
     /**
      * @offsets struct: statement offset (0-based, as a string key) -> hits, as lines() reads them
-     * @source  the text of the file as the recorder reads it (UTF-8, a byte order mark and all: what the line of an offset is counted in)
+     * @source  the text of the file as the recorder reads it (UTF-8; a byte order mark, which the offsets do not count, is left out)
      * @return array of {line, reason: "statements-not-run", statements, notRun}, by line
      */
     array function find(required struct offsets, required string source) {
         var starts = [0]; // 0-based offset of the start of each line
         var text = createObject("java", "java.lang.String").init(arguments.source);
+        if (text.startsWith(chr(65279))) {
+            text = text.substring(1);
+        }
         var at = text.indexOf(chr(10)); // 0-based, -1 when there is none
         while (at >= 0) {
             starts.append(at + 1);

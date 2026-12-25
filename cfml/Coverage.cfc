@@ -1331,8 +1331,11 @@ component {
                 skipped.append({"file": name, "reason": "the source is not the one that was recorded (CRC-32 " & sourceHash(binary) & ", the export has " & export.crc32 & ")"});
                 continue;
             }
-            // decoded the way the recorder read it (a byte order mark is a character, and counts)
+            // decoded the way the recorder read it (a byte order mark is not counted by the offsets)
             var source = charsetEncode(binary, "utf-8");
+            if (len(source) && asc(left(source, 1)) == 65279) {
+                source = mid(source, 2, len(source));
+            }
             // where each line starts (the offsets count characters of the file, a line ends at a line feed)
             var starts = [0];
             var at = source.indexOf(chr(10));
