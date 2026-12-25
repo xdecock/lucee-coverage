@@ -63,7 +63,7 @@ final class PageClasses {
 
     /**
      * A page whose statements are given as {@code offset, text} pairs: a text is a statement that writes a literal, the way Lucee compiles
-     * the text between two tags (exeLogStart, then {@code PageContext.write("...")}); a null text is a statement of another kind.
+     * the text between two tags (exeLogStart, then {@code PageContext.write("...")}); a null text is a statement of another kind, a String[] a text compiled in concatenated pieces.
      */
     static Class<?> pageWithTexts(String name, Object... offsetsAndTexts) {
         ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
@@ -75,10 +75,24 @@ final class PageClasses {
             push(mv, (Integer) offsetsAndTexts[i]);
             mv.visitLdcInsn("id" + i);
             mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "lucee/runtime/PageContext", "exeLogStart", "(ILjava/lang/String;)V", false);
-            String text = (String) offsetsAndTexts[i + 1];
-            if (text != null) {
+            Object given = offsetsAndTexts[i + 1];
+            if (given != null) {
                 mv.visitVarInsn(Opcodes.ALOAD, 0);
-                mv.visitLdcInsn(text);
+                if (given instanceof String[]) {
+                    // a very long literal: Lucee compiles it in pieces, joined pair by pair with String.concat
+                    String[] pieces = (String[]) given;
+                    mv.visitLdcInsn(pieces[0]);
+                    mv.visitLdcInsn(pieces[1]);
+                    concat(mv);
+                    for (int p = 2; p < pieces.length; p += 2) {
+                        mv.visitLdcInsn(pieces[p]);
+                        mv.visitLdcInsn(pieces[p + 1]);
+                        concat(mv);
+                        concat(mv);
+                    }
+                } else {
+                    mv.visitLdcInsn(given);
+                }
                 mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "lucee/runtime/PageContext", "write", "(Ljava/lang/String;)V", false);
             }
         }
@@ -87,6 +101,10 @@ final class PageClasses {
         mv.visitEnd();
         cw.visitEnd();
         return new Loader(name, cw.toByteArray()).define();
+    }
+
+    private static void concat(MethodVisitor mv) {
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/String", "concat", "(Ljava/lang/String;)Ljava/lang/String;", false);
     }
 
     static void push(MethodVisitor mv, int value) {

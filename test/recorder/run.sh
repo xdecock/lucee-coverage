@@ -29,5 +29,5 @@ echo "${actual}"
 if echo "${actual}" | grep -q '^FAIL' || ! echo "${actual}" | grep -q '^PASS'; then
   echo "recorder: FAILED"; exit 1
 fi
-[ "$(echo "${actual}" | grep -c '^PASS')" = 26 ] || { echo "recorder: unexpected output (expected 26 checks)"; exit 1; }
+[ "$(echo "${actual}" | grep -c '^PASS')" = 27 ] || { echo "recorder: unexpected output (expected 27 checks)"; exit 1; }
 echo "recorder: ok"

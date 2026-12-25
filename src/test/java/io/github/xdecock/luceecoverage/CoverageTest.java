@@ -266,6 +266,15 @@ class CoverageTest {
     }
 
     @Test
+    void aTextCompiledInConcatenatedPiecesIsStillText() throws Exception {
+        String path = source("long.cfm", "<cfif x>\n<p>a</p>\n</cfif>\n");
+        Class<?> page = PageClasses.pageWithTexts("pages.Concat", 0, null, 8, new String[] {"\n<p", ">a", "</p", ">\n"}, 27, new String[] {" ", "\n"});
+        Coverage.start();
+
+        assertEquals(Map.of(1, 0L, 2, 0L), Coverage.pageHitsOf(java.util.List.of(page), path, 0).getLines());
+    }
+
+    @Test
     void theShiftDoesNotApplyToTemplates() throws Exception {
         String path = source("c.cfm", SOURCE);
         Class<?> page = PageClasses.page("pages.Template", 11);

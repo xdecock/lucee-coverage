@@ -31,7 +31,13 @@ final class ExecutableLines {
      * What a page logs: every offset, and for the statements that only write a literal text (the text between two tags, a newline, a
      * space, a line of HTML) that text, by offset. Lucee compiles such a statement as exeLogStart(offset, id), then
      * the load of the page context, the ldc of the text and {@code invokevirtual PageContext.write(String)} (Lucee 5.3 to 8.0 compile it so), with
-     * nothing else in between.
+     * nothing else in between, with two exceptions for a very long text or an externalized one:
+     * <ul>
+     * <li>a literal of 32767 characters or more, or of over 65535 bytes in UTF-8, is several ldc joined by {@code String.concat}: they are
+     * joined here the same way;</li>
+     * <li>with Lucee's externalize-strings setting on, a text of at least {@code externalizeStringGte} characters is read back with a call to
+     * {@code str(pc, from, length)}: the class does not hold it, so it is not in the texts and is reported like any other statement.</li>
+     * </ul>
      */
     static final class Statements {
         private final Set<Integer> offsets;
@@ -78,11 +84,12 @@ final class ExecutableLines {
                     private Integer lastInt;
                     /*
                      * A text statement is exeLogStart, the load of the page context, the ldc of the text and the write, with no other instruction
-                     * in between: how far the code is in that sequence (0: not in it), and for which offset.
+                     * in between (a very long text is several ldc joined by String.concat): how far the code is in that sequence (0: not in it),
+                     * and for which offset.
                      */
                     private int step;
                     private int pending;
-                    private String pendingText;
+                    private final java.util.Deque<String> pieces = new java.util.ArrayDeque<>(); // the constants of the text, joined as they are concatenated
 
                     /** An instruction that is not part of the sequence. */
                     private void other() {
@@ -108,8 +115,11 @@ final class ExecutableLines {
                         if (value instanceof Integer) {
                             lastInt = (Integer) value;
                             step = 0;
-                        } else if (value instanceof String && step == 2) {
-                            pendingText = (String) value;
+                        } else if (value instanceof String && (step == 2 || step == 3)) {
+                            if (step == 2) {
+                                pieces.clear();
+                            }
+                            pieces.push((String) value);
                             step = 3;
                         } else {
                             step = 0;
@@ -168,10 +178,13 @@ final class ExecutableLines {
                             offsets.add(lastInt);
                             pending = lastInt;
                             step = 1;
+                        } else if (step == 3 && "java/lang/String".equals(owner) && "concat".equals(name) && pieces.size() > 1) {
+                            String last = pieces.pop();
+                            pieces.push(pieces.pop() + last);
                         } else {
-                            if (step == 3 && opcode == Opcodes.INVOKEVIRTUAL && "lucee/runtime/PageContext".equals(owner)
+                            if (step == 3 && pieces.size() == 1 && opcode == Opcodes.INVOKEVIRTUAL && "lucee/runtime/PageContext".equals(owner)
                                 && "write".equals(name) && "(Ljava/lang/String;)V".equals(desc)) {
-                                texts.put(pending, pendingText);
+                                texts.put(pending, pieces.peek());
                             }
                             step = 0;
                         }

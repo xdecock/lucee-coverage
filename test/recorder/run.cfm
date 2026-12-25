@@ -267,6 +267,14 @@ wide.report(tagRoot & "/wideout", true);
 again = wide.filesFromOffsets(tagRoot & "/wideout/offsets.json").filter(function(f) { return f.file == "src/wide.cfm"; });
 fromExport = arrayLen(again) ? lineList(again[1].lines) : "not there";
 check(reported == "1:1 2:1 3:0 5:1" && fromExport == reported && found == "0/1", "a UTF-16 file reports its own lines and branches: live #reported#, from offsets.json #fromExport#, arms #found#");
+// 12. A very long run of text is compiled in pieces (String.concat): it is still text, on the line of its first visible character.
+fileWrite(tagRoot & "/src/long.cfm", arrayToList(["<cfset x = false>", "<cfif x>", repeatString("a", 200000), "</cfif>", "<cfif x>", repeatString(chr(233), 40000), "</cfif>", ""], chr(10)), "utf-8");
+long = new luceecoverage.Coverage(root = tagRoot, mapping = "/tagsgen", source = "src");
+long.begin();
+savecontent variable="local.ignored" { include "/tagsgen/long.cfm"; }
+j.stop();
+reported = lineList(long.lines(tagRoot & "/src/long.cfm"));
+check(reported == "1:1 2:1 3:0 5:1 6:0", "a very long text that is skipped is an uncovered line: #reported#");
 directoryDelete(tagRoot, true);
 directoryDelete(root, true);
 </cfscript>
