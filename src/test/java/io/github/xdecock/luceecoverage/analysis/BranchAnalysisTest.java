@@ -136,12 +136,16 @@ class BranchAnalysisTest {
                 node("CFMLTag", "name", "set"), node("CFMLTag", "name", "if"), node("CFMLTag", "name", "property")}) {
             assertTrue(LoggedStatements.has(program(componentOf(statement)), true), statement.toString());
         }
-        // what stays unlogged: functions, the whitespace between tags, import, static { }
+        // what stays unlogged: functions, the whitespace between tags, import, an empty static { }
         Map<String, Object> blank = node("ExpressionStatement", "expression", node("StringLiteral", "value", "\n\t"));
-        Map<String, Object> staticBlock = block(node("AssignmentExpression"));
+        Map<String, Object> emptyStatic = block(blank);
         Map<String, Object> tagFunction = node("CFMLTag", "name", "function", "body", block());
         Map<String, Object> importTag = node("CFMLTag", "name", "import");
-        assertFalse(LoggedStatements.has(program(componentOf(blank, hollowFunction, tagFunction, importTag, staticBlock, blank)), true));
+        assertFalse(LoggedStatements.has(program(componentOf(blank, hollowFunction, tagFunction, importTag, emptyStatic, blank)), true));
+        // a static { } block with a statement is logged by the agent (once per class initialisation), not by the bundle
+        Map<String, Object> staticBlock = block(node("AssignmentExpression"));
+        assertTrue(LoggedStatements.has(program(componentOf(importTag, staticBlock, hollowFunction)), true));
+        assertFalse(LoggedStatements.has(program(componentOf(importTag, staticBlock, hollowFunction)), false));
         // text in a component is a statement of its pseudo-constructor
         Map<String, Object> text = node("ExpressionStatement", "expression", node("StringLiteral", "value", "hello"));
         assertTrue(LoggedStatements.has(program(componentOf(text)), true));

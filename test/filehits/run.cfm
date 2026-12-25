@@ -60,7 +60,7 @@ function errorOf(fn) {
 }
 function caps() { return new luceecoverage.Coverage(root = root, mapping = "/viaA", source = "src").capabilities(); }
 
-writeOutput("EXPECT 79" & chr(10));
+writeOutput("EXPECT " & (79 + (j.pseudoConstructorLogged() ? 6 : 0)) & chr(10));
 try {
 note("Lucee " & server.lucee.version & ", recorder " & j.version());
 
@@ -283,6 +283,53 @@ new viaB.Script().greet("b");
 viaB = j.fileHits(scriptPath);
 check(totalHits(viaB) > 0 && structCount(viaB.offsets) == 5, "a page loaded through a third mapping (/viaB, same folder as /viaA) is found too (" & totalHits(viaB) & " hits)");
 j.stop();
+
+// 10. recompile of a page with a static { } block (the agent logs the block once per initialisation of the class: pseudoConstructorLogged; the bundle does not)
+staticLogged = c.pseudoConstructorLogged === true;
+if (staticLogged) {
+    function staticSource(n) {
+        var body = "";
+        for (var i = 1; i <= n; i++) body &= chr(10) & chr(9) & chr(9) & "v" & i & " = " & i & ";";
+        return "component {" & chr(10) & chr(9) & "static {" & body & chr(10) & chr(9) & "}" & chr(10) & chr(9) & "function run() { return static.v1; }" & chr(10) & "}" & chr(10);
+    }
+    // the hits by line: a static statement on line 3 + i
+    function staticLines(path) {
+        var src = fileRead(path);
+        var by = {};
+        var fh = j.fileHits(path);
+        for (var k in fh.offsets) {
+            var ln = 1;
+            for (var ch = 1; ch <= int(k); ch++) if (mid(src, ch, 1) == chr(10)) ln++;
+            by[ln] = fh.offsets[k];
+        }
+        var parts = [];
+        for (var key in structKeyArray(by).sort("numeric")) parts.append(key & "=" & by[key]);
+        return arrayToList(parts, " ");
+    }
+    sp = root & "gen/S.cfc";
+    put(sp, staticSource(2));
+    j.start();
+    new genN.S();
+    new genN.S();
+    note("static block, first load, two instances: " & staticLines(sp));
+    check(serializeJSON(j.fileHits(sp).lines) == '{"3":1,"4":1,"6":0}', "static block: fileHits().lines is the same as the lines computed from the offsets: " & serializeJSON(j.fileHits(sp).lines));
+    check(staticLines(sp) == "3=1 4=1 6=0", "a static block runs once per class initialisation: its lines have 1 hit after two instances");
+    j.recompile(sp);
+    note("static block, after recompile, no instance yet: " & staticLines(sp));
+    check(staticLines(sp) == "3=0 4=0 6=0", "recompile() while the block already ran in the capture: its lines stay, with 0 hits (the hits of the old class are dropped)");
+    new genN.S();
+    new genN.S();
+    note("static block, after recompile, two instances: " & staticLines(sp));
+    check(staticLines(sp) == "3=1 4=1 6=0", "after recompile(), the new class initialises again and its lines count 1, not 2 (no stale registry of the old class)");
+    j.recompile(sp);
+    new genN.S();
+    check(staticLines(sp) == "3=1 4=1 6=0", "a second recompile: the same");
+    put(sp, staticSource(3));
+    j.recompile(sp);
+    new genN.S();
+    check(staticLines(sp) == "3=1 4=1 5=1 7=0", "a rewrite with one more static statement and recompile(): the three lines have 1 hit, the old keys are gone");
+    j.stop();
+}
 } catch (any e) {
     writeOutput("FAIL: the run stopped with " & e.type & ": " & e.message & " at line " & (arrayLen(e.tagContext) ? e.tagContext[1].line : "?") & chr(10));
 }

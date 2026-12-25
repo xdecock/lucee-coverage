@@ -124,6 +124,8 @@ fileHits instrumented=true
 if line 7 condition 7:7-7:26 @255-274 [variables.mode == 1]
 loop line 12 condition 12:25-12:41 @364-380 [variables.i <= 3]
 switch line 15 condition 15:11-15:25 @447-461 [variables.mode]
+== src/PseudoStatic.cfc
+== src/PseudoStaticChild.cfc
 == src/PseudoTag.cfc
 if line 4 condition 4:8-4:27 @96-115 [variables.mode EQ 1]
 == src/oneline.cfm

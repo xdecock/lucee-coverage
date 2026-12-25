@@ -361,7 +361,19 @@ component {
 
     /** Whether the engine's sources can be parsed: with astFromPath (Lucee 7.0.1.100+), or by the Java analysis from the engine's compiler (Lucee 5.3 to 7.0.1.50). */
     private boolean function canParse() {
-        return variables.compilerParse || (structKeyExists(getFunctionList(), "astFromPath") && engineProbe().positions);
+        // a fact of the engine, constant once the probe has run: asked a dozen times by capabilities() (getFunctionList() builds a struct of every function each time)
+        if (!structKeyExists(variables, "canParseFound")) {
+            variables.canParseFound = variables.compilerParse || (hasAstFromPath() && engineProbe().positions);
+        }
+        return variables.canParseFound;
+    }
+
+    /** Whether the engine has the astFromPath function (found once per instance: getFunctionList() is costly). */
+    private boolean function hasAstFromPath() {
+        if (!structKeyExists(variables, "astFromPathFound")) {
+            variables.astFromPathFound = structKeyExists(getFunctionList(), "astFromPath");
+        }
+        return variables.astFromPathFound;
     }
 
     /**
@@ -565,17 +577,20 @@ component {
      *         the abort check of a try / finally with the line of the body's last statement, so the decisions of an expression in a return in the try of a try / finally
      *         are not measured, jump-count-mismatch: Lucee before 7.1.2.81), and
      *         quirks (array of fixed words, informational and additive: what the engine does that explains a surprising figure without making one wrong, see docs/usage.md:
-     *         default-arguments-unlogged, do-statement-logged, log-compile-failure, static-blocks-unlogged; a table of builds, EngineTraits).
+     *         default-arguments-unlogged, do-statement-logged, log-compile-failure, static-blocks-unlogged; a table of builds, EngineTraits, except static-blocks-unlogged: present unless the execution probe saw the static block logged).
      *         How each is found: branches, parser, recorder and the "ternary-spans" limit are FEATURE tests (the engine parses a tiny source of ours, EngineProbe:
      *         positions on its tree and a ternary whose alternate is its consequent; the recorder's first call), never a version number. The only
      *         version cutoffs are in the messages: the recorder is blocked on Lucee 7.0.0.294 to 7.0.2.97 (an agent jar without the boot delegation), the AST has no usable positions on 7.0.0.296 to 7.0.1.50 (the compiler's tree is used there),
      *         the ternary is wrong before 7.1.2.130 (LDEV-5977). The two exceptions are a table of builds (EngineTraits), because what they tell is how a build compiles, which no probe of ours asks: the limit try-finally-return and the quirks.
+     *         astQuirks (array of labels, sorted, informational and additive: the quirks of the position of Lucee's own AST that a static probe found PRESENT on this engine, e.g. ast-extent-trailing-whitespace (fifteen words: the ten of the first probe and ast-else-if-spans-chain, ast-unary-plus-without-node, ast-lowered-tag-shares-extent, ast-parenthesis-not-in-extent, ast-index-literal-as-string);
+     *         one that is absent or unknown is left out, an empty array means none found; it explains an AST extent, it never makes a figure wrong, spans and conditions are completed and
+     *         trimmed from the text. Present whenever the probe could run (branches true: the tree of astFromPath or of the compiler), absent otherwise; a consumer ignores unknown labels. AstQuirks.labels() / analysis/AstQuirks.java; docs/usage.md).
      *         On Lucee before 7.0.1.100 (no astFromPath, or one whose tree has no usable positions, 7.0.0.296 to 7.0.1.50; the Java analysis parses with the
      *         engine's compiler): branches, spans, offsets and, with the agent started with =expressions, expressions are true as on 7.1, parser is "compiler"
      *         and analysis is "java"; limits has try-finally-return (the one shape that differs from 7.1, a return in the try of a try / finally, is left out per statement, see getBranchesNotMeasured())
      */
     struct function capabilities() {
-        return {
+        var found = {
             "apiVersion": 1,
             "branches": canParse(),
             // a decision inside an expression needs the jumps the agent counts (=expressions) and a tree: astFromPath's, or the compiler's on the engines before it
@@ -586,7 +601,7 @@ component {
             // the counts of the arms of an expression (and, or, ternary, elvis) are plain stores: hits > 0 is exact, the number may be low under concurrency
             "exactCounts": false,
             "lucee": server.lucee.version,
-            "astFromPath": structKeyExists(getFunctionList(), "astFromPath"),
+            "astFromPath": hasAstFromPath(),
             // where the tree of the analysis comes from: "compiler" (the engine's own compiler: Lucee 5.3 to 7.0.1.50, whose astFromPath, if any, has no usable positions), "astFromPath" (7.0.1.100 and later), "none" (branches is false)
             "parser": variables.compilerParse ? "compiler" : (canParse() ? "astFromPath" : "none"),
             "analysis": isObject(variables.javaAnalysis) ? "java" : "cfml",
@@ -608,15 +623,79 @@ component {
             "recorder": variables.recorderState,
             "limits": limits(),
             // what the engine does that explains a surprising figure without making one wrong: informational, additive (a table of builds, EngineTraits)
-            "quirks": new EngineTraits().quirks(server.lucee.version)
+            // static-blocks-unlogged is a feature test (the execution probe), the other words a table of builds
+            "quirks": traits().quirks(server.lucee.version, execProbe())
         };
+        // the AST quirks the probe found (informational, additive): only where the probe could run
+        var astQuirks = astQuirkLabels();
+        if (!isNull(astQuirks)) {
+            found["astQuirks"] = astQuirks;
+        }
+        return found;
+    }
+
+    /**
+     * The labels of the AST position quirks that the static probe found on this engine (AstQuirks): sorted, empty when none was found. Null (so: no astQuirks in
+     * capabilities()) when branches is false or the probe could not run (no tree, the parse failed). The probe parses a small source of ours once per JVM
+     * (the Java analysis keeps the answer per class loader, the CFML one in the server scope); never throws, never touches another field.
+     */
+    private any function astQuirkLabels() {
+        try {
+            if (!canParse()) {
+                return;
+            }
+            if (isObject(variables.javaAnalysis)) {
+                var labels = variables.javaAnalysis.astQuirkLabels(variables.hint);
+                return isNull(labels) ? javaCast("null", "") : listToArray(arrayToList(labels));
+            }
+            if (!structKeyExists(server, "luceeCoverageAstQuirks")) {
+                var probe = new AstQuirks();
+                var run = probe.run();
+                server["luceeCoverageAstQuirks"] = structKeyExists(run, "error") ? "" : probe.labels(run);
+            }
+            return isArray(server.luceeCoverageAstQuirks) ? server.luceeCoverageAstQuirks : javaCast("null", "");
+        } catch (any e) {
+            return;
+        }
+    }
+
+    /**
+     * What the execution probe (ExecQuirks) found out about the log of this engine: word -> "true" | "false" | "unknown". Empty when there is no recorder
+     * to ask (the words then keep what the table of builds says). The first call in a JVM runs the probe once, in a scratch request that is in no capture
+     * (see ExecQuirks); the answer is kept for the JVM.
+     */
+    private struct function execProbe() {
+        if (!isObject(variables.java)) {
+            return {};
+        }
+        // kept per instance once the JVM holds the answer (a probe that could not run is asked again, as before)
+        if (structKeyExists(variables, "execProbeFound")) {
+            return variables.execProbeFound;
+        }
+        try {
+            var found = new ExecQuirks().run();
+            if (!isNull(createObject("java", "io.github.xdecock.luceecoverage.ExecQuirks").cached())) {
+                variables.execProbeFound = found;
+            }
+            return found;
+        } catch (any e) {
+            return {};
+        }
+    }
+
+    /** The table of builds (EngineTraits), loaded once per instance: capabilities() asks it twice. */
+    private any function traits() {
+        if (!structKeyExists(variables, "traitsTable")) {
+            variables.traitsTable = new EngineTraits();
+        }
+        return variables.traitsTable;
     }
 
     /** What the figures cannot show on this engine, as fixed words (see capabilities() and EngineTraits). */
     private array function limits() {
         // ternary-spans is a feature test (the probe, no version); try-finally-return is a table of builds (EngineTraits)
         var ternaryDuplicated = !variables.compilerParse && canParse() && engineProbe().ternaryDuplicated;
-        return new EngineTraits().limits(server.lucee.version, canParse(), ternaryDuplicated);
+        return traits().limits(server.lucee.version, canParse(), ternaryDuplicated);
     }
 
     /**
@@ -778,7 +857,7 @@ component {
      * function, a closure, a lambda, a cffunction), or, in a page that is not a component or an interface, any content that is not whitespace.
      * The statements of a component outside its functions (the pseudo-constructor: this.name = "x") count only when the agent logs them
      * (capabilities().pseudoConstructorLogged: the bundle and an agent started with pseudoconstructor=off do not), except functions, the
-     * whitespace between tags, import and static { } blocks, which stay unlogged.
+     * whitespace between tags and import, which stay unlogged; a static { } block with a statement counts (the agent logs it too).
      * When the page cannot be parsed (or the engine cannot parse), true: nothing proves that it is empty.
      */
     private boolean function hasLoggedStatements(required string path) {
@@ -801,13 +880,17 @@ component {
         return isClass ? containsFunctionBody(ast) : hasContent(ast.body);
     }
 
-    // Whether a component has, directly in its body, a statement the agent logs: anything but a function, whitespace between tags, import and a static { } block.
+    // Whether a component has, directly in its body, a statement the agent logs: anything but a function, whitespace between tags, and import; a static { } block counts when it has a statement.
     private boolean function hasPseudoConstructorStatement(required struct component) {
         var block = arguments.component.body ?: {};
         var statements = isStruct(block) && (block.type ?: "") != "BlockStatement" ? [block] : (isStruct(block) ? block.body ?: [] : []);
         for (var statement in statements) {
             var type = statement.type ?: "";
-            if (type == "FunctionDeclaration" || type == "BlockStatement") continue;
+            if (type == "FunctionDeclaration") continue;
+            if (type == "BlockStatement") {
+                if (hasContent(statement.body ?: [])) return true;
+                continue;
+            }
             if (type == "CFMLTag" && listFindNoCase("function,import", statement.name ?: "")) continue;
             if (hasContent([statement])) return true;
         }

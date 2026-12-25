@@ -31,10 +31,15 @@ component {
     }
 
     /**
+     * The words of quirks. A word that the execution probe (ExecQuirks, the same word) answers is the probe's: "true" puts it in, "false" leaves it out,
+     * "unknown", a missing key or no probe at all (the default) keep what the table of builds says. Only static-blocks-unlogged is conditional so far:
+     * the others go through probed() the same way when they become so.
+     *
      * @version server.lucee.version
+     * @probe struct: word -> "true" | "false" | "unknown" (what ExecQuirks.run() answers; other keys are ignored), empty when no probe ran
      * @return array of the words of quirks, sorted
      */
-    array function quirks(required string version) {
+    array function quirks(required string version, struct probe = {}) {
         var found = [];
         if (isNull(parse(arguments.version))) {
             return found;
@@ -46,8 +51,22 @@ component {
         if (before(arguments.version, variables.logCompileFixed)) {
             found.append("log-compile-failure");
         }
-        found.append("static-blocks-unlogged");
+        // a static { } block is logged where the agent rewrites Lucee's ExpressionUtil, not with the bundle (no ASM) or pseudoconstructor=off: found by running it, not assumed
+        if (probed("static-blocks-unlogged", true, arguments.probe)) {
+            found.append("static-blocks-unlogged");
+        }
         return found;
+    }
+
+    /** What the probe says of the word ("true" / "false"), else the fallback (the answer of the table of builds, or the unconditional one). */
+    boolean function probed(required string word, required boolean fallback, struct probe = {}) {
+        if (structKeyExists(arguments.probe, arguments.word)) {
+            var answer = arguments.probe[arguments.word];
+            if (isSimpleValue(answer) && (answer == "true" || answer == "false")) {
+                return answer == "true";
+            }
+        }
+        return arguments.fallback;
     }
 
     /** Whether the version is readable and smaller than the cutoff. */

@@ -13,6 +13,7 @@ import java.util.Set;
 import io.github.xdecock.luceecoverage.analysis.Ast;
 import io.github.xdecock.luceecoverage.analysis.Branches;
 import io.github.xdecock.luceecoverage.analysis.Decisions;
+import io.github.xdecock.luceecoverage.analysis.AstQuirks;
 import io.github.xdecock.luceecoverage.analysis.EngineProbe;
 import io.github.xdecock.luceecoverage.analysis.Expressions;
 import io.github.xdecock.luceecoverage.analysis.LegacyParser;
@@ -132,6 +133,89 @@ public final class BranchAnalysis {
             }
         }
         return found;
+    }
+
+    private static final Map<ClassLoader, Map<String, Object>> QUIRKS = new java.util.WeakHashMap<>();
+
+    /**
+     * PROTOTYPE, internal (not part of capabilities()): which position quirks of the parse of this engine are present, found by parsing a
+     * small source of ours with the parser the analysis uses (astFromPath, or the compiler's tree) and comparing it with its text: see
+     * {@link io.github.xdecock.luceecoverage.analysis.AstQuirks}. Kept for the engine, like {@link #probe}: one parse per class loader.
+     *
+     * @param hint a class of the engine
+     * @return q1 .. q7 ("true", "false", "unknown"), parts, evidence, parser ("astFromPath" or "compiler"), error (only when the parse failed)
+     */
+    public static Map<String, Object> astQuirks(Class<?> hint) {
+        ClassLoader key = hint == null ? null : hint.getClassLoader();
+        synchronized (QUIRKS) {
+            Map<String, Object> known = key == null ? null : QUIRKS.get(key);
+            if (known != null) {
+                return known;
+            }
+        }
+        // concurrent first calls: one parses, the others wait for its answer (two parses at once would only repeat the work, on the engine's own compiler)
+        synchronized (QUIRKS_RUN) {
+            synchronized (QUIRKS) {
+                Map<String, Object> known = key == null ? null : QUIRKS.get(key);
+                if (known != null) {
+                    return known;
+                }
+            }
+            return findAstQuirks(hint, key);
+        }
+    }
+
+    private static final Object QUIRKS_RUN = new Object();
+
+    private static Map<String, Object> findAstQuirks(Class<?> hint, ClassLoader key) {
+        String parser = "none";
+        Object tree = null;
+        String error = null;
+        java.io.File file = null;
+        try {
+            if (!available(hint)) {
+                error = "no parser";
+            } else {
+                parser = compilerParse(hint) ? "compiler" : "astFromPath";
+                file = java.io.File.createTempFile("lucee-coverage-quirks", ".cfc");
+                java.nio.file.Files.write(file.toPath(), AstQuirks.SOURCE.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                tree = parse(hint, file.getPath());
+            }
+        } catch (java.io.IOException | RuntimeException | StackOverflowError e) {
+            error = message(e);
+        } finally {
+            if (file != null) {
+                file.delete();
+            }
+        }
+        Map<String, Object> found = new LinkedHashMap<>();
+        try {
+            found.putAll(AstQuirks.inspect(tree, AstQuirks.SOURCE, error));
+        } catch (RuntimeException | StackOverflowError e) { // a tree of a shape the probe does not expect: unknown, never an exception
+            found.putAll(AstQuirks.inspect(null, AstQuirks.SOURCE, "the tree could not be inspected: " + message(e)));
+        }
+        found.put("parser", parser);
+        if (key != null) {
+            synchronized (QUIRKS) {
+                QUIRKS.put(key, found);
+            }
+        }
+        return found;
+    }
+
+    /**
+     * What {@code capabilities().astQuirks} says: the sorted labels of the AST quirks that {@link #astQuirks} found present, null when the probe could not
+     * run (no parser, the parse failed, the tree could not be inspected): the field is then left out. Never throws.
+     *
+     * @param hint a class of the engine
+     */
+    public static List<String> astQuirkLabels(Class<?> hint) {
+        try {
+            Map<String, Object> found = astQuirks(hint);
+            return found.containsKey("error") ? null : AstQuirks.labels(found);
+        } catch (RuntimeException | StackOverflowError e) {
+            return null;
+        }
     }
 
     /** The parse of a source, copied into maps and lists. */

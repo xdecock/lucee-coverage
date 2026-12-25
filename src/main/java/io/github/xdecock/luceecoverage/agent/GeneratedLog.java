@@ -245,7 +245,7 @@ final class GeneratedLog {
 
     /**
      * <pre>
-     * if (!Recorder.active) return;
+     * if (!Recorder.active && !Recorder.scratch) return;
      * try { log.hit(pc.getCurrentTemplatePageSource(), position, id); } catch (Throwable t) { }
      * </pre>
      * (the page source is checked for null by {@code hit}).
@@ -257,8 +257,12 @@ final class GeneratedLog {
         Label to = new Label();
         Label handler = new Label();
         Label out = new Label();
+        Label go = new Label();
         m.visitFieldInsn(Opcodes.GETSTATIC, RECORDER, "active", "Z");
+        m.visitJumpInsn(Opcodes.IFNE, go);
+        m.visitFieldInsn(Opcodes.GETSTATIC, RECORDER, "scratch", "Z");
         m.visitJumpInsn(Opcodes.IFEQ, out);
+        m.visitLabel(go);
         m.visitTryCatchBlock(from, to, handler, "java/lang/Throwable");
         m.visitLabel(from);
         m.visitVarInsn(Opcodes.ALOAD, 0);

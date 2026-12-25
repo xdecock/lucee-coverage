@@ -337,13 +337,17 @@ public final class Probes {
     }
 
     private static void count(int id, boolean taken) {
-        if (Recorder.active) {
+        if (Recorder.active || Recorder.scratch) {
             // A request in progress (per-request coverage) counts the jump in its own cells, which only this thread writes: see Requests.
-            if (Requests.on) {
+            // A scratch part (a probe of ours) is the thread's part whatever the capture does, and takes no jump while nothing records.
+            if (Requests.on || Recorder.scratch) {
                 Requests.Part part = Requests.current();
-                if (part != null && part.jump(id, taken)) {
+                if (part != null && (Recorder.active || part.isScratch()) && part.jump(id, taken)) {
                     return;
                 }
+            }
+            if (!Recorder.active) {
+                return;
             }
             // Never throws into the page: an id that is not here (a table that grew meanwhile) is not counted.
             long[][] all = chunks;

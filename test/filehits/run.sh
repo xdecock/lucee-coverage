@@ -1,6 +1,7 @@
 #!/bin/bash
 # Checks Coverage.fileHits(path) and Coverage.recompile(path) (the recorder's calls that need no page class) on a real Lucee in Docker: fileHits equals
-# pageHitsOf(...).getOffsets()/getCrc32()/isInstrumented() on a set of fixtures, and recompile makes the next request read the file again.
+# pageHitsOf(...).getOffsets()/getCrc32()/isInstrumented() on a set of fixtures, and recompile makes the next request read the file again. With the agent (it logs a static { } block) a page with one is recompiled too:
+# the lines count once per class initialisation, the new class counts again, and the hits of the old one are dropped.
 # Usage: [MODE=bundle|agent] test/filehits/run.sh [image]   (default lucee/lucee:7.1; 5.3 and later in both modes (bundle: the log is configured by test/lib/config.sh, in lucee-server.xml on Lucee 5);
 #   needs docker and the jars: gradle dist). bundle (default) is the execution log, agent the Java agent.
 #   EXPECT_FAIL=1 only prints.

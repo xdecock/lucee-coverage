@@ -68,11 +68,52 @@ function capabilities(required string caps, required string probe) {
     var want = deserializeJSON('{"apiVersion": 1, "branches": true, "expressions": false, "spans": true, "offsets": true, "analysis": "java", "pseudoConstructorLogged": true,
         "partialLines": true, "expressionsReason": "agent-not-started-with-expressions", "recorder": "ok"}');
     if (compareVersionBefore(c.lucee)) arrayAppend(quirks, "log-compile-failure");
-    arrayAppend(quirks, "static-blocks-unlogged");
     want["limits"] = limits;
     want["quirks"] = quirks;
     var bad = {};
     for (var k in want) pair(bad, k, structKeyExists(c, k) ? c[k] : nullValue(), want[k]);
+    // astQuirks (the labels of the AST quirks the static probe found, sorted): the facts of the committed probe on the builds it was run on (contract 3.7), in
+    // astquirks-expected.txt (written there, not read from the implementation under test; the same file gives the contract its "known absent on" column, see
+    // astquirks-table.sh): present, absent or unknown per word, checked against the raw answer of the probe too; another build is only checked for a sorted list of known labels
+    var all = [];
+    var known = {};
+    for (var line in listToArray(fileRead(getDirectoryFromPath(getCurrentTemplatePath()) & "astquirks-expected.txt", "utf-8"), chr(10))) {
+        var parts = listToArray(trim(line), " " & chr(9) & chr(13));
+        if (!arrayLen(parts) || left(parts[1], 1) == "##") continue;
+        if (parts[1] == "words") { all = parts; arrayDeleteAt(all, 1); continue; }
+        var state = {};
+        for (var i = 2; i <= arrayLen(parts); i++) {
+            var words = listRest(parts[i], ":");
+            state[listFirst(parts[i], ":")] = words == "-" ? [] : listToArray(words);
+        }
+        known[parts[1]] = state;
+    }
+    var raw = {};
+    try { raw = json(arguments.probe); } catch (any e) {}
+    var got = structKeyExists(c, "astQuirks") ? c.astQuirks : nullValue();
+    if (structKeyExists(known, c.lucee)) {
+        var pins = known[c.lucee];
+        pair(bad, "astQuirks", isNull(got) ? nullValue() : got, sortedWords(pins.present));
+        var pinned = {};
+        for (var kind in ["present", "absent", "unknown"]) for (var word in pins[kind]) pinned[word] = kind;
+        var said = {"true": "present", "false": "absent", "unknown": "unknown"};
+        var differing = {};
+        for (var n = 1; n <= arrayLen(all); n++) {
+            var label = all[n];
+            var answer = structKeyExists(raw, "q" & n) ? raw["q" & n] : "";
+            var seen = isInstanceOf(answer, "java.lang.String") && listFind("true,false,unknown", answer) ? said[answer] : "?";
+            var expected = structKeyExists(pinned, label) ? pinned[label] : "";
+            if (compare(seen, expected) != 0) differing[label] = [seen, expected];
+        }
+        if (structCount(differing) || structCount(pinned) != arrayLen(all)) bad["astProbe"] = differing;
+    } else {
+        var ok = !isNull(got) && isArray(got);
+        if (ok) {
+            ok = !differs(got, sortedWords(got));
+            for (var word in got) if (!arrayFind(all, word)) ok = false;
+        }
+        if (!ok) bad["astQuirks"] = [got ?: nullValue(), "a sorted list of known labels"];
+    }
     // where the tree comes from: an engine without astFromPath has the compiler (7.0.0.296 to 7.0.1.50 have astFromPath but use the compiler too: the probe found no positions)
     if ((!astPath && compare(c.parser, "compiler") != 0) || (!c.astFromPath && compare(c.parser, "compiler") != 0)) bad["parser"] = [c.parser, "compiler, or astFromPath on an engine that has it"];
     return "lucee " & c.lucee & " astFromPath=" & yesNo(c.astFromPath) & " expressionsReason=" & c.expressionsReason & wrong(bad);
@@ -93,7 +134,7 @@ function engine(required string page, required boolean wantBranches, required st
     // (and try-finally-return on every build here: they are all before Lucee 7.1.2.81; the quirks: the table of docs/usage.md)
     var limits = arguments.wantParser == "astFromPath" ? ["ternary-spans", "try-finally-return"] : ["try-finally-return"];
     expect(bad, "limits", c.limits ?: nullValue(), limits);
-    expect(bad, "quirks", c.quirks ?: nullValue(), ["default-arguments-unlogged", "do-statement-logged", "static-blocks-unlogged"]); // the probe saw the static block logged (the agent rewrites ExpressionUtil)
+    expect(bad, "quirks", c.quirks ?: nullValue(), ["default-arguments-unlogged", "do-statement-logged"]); // the probe saw the static block logged (the agent rewrites ExpressionUtil)
     var want = deserializeJSON('{"analysis": "java", "partialLines": true, "pseudoConstructorLogged": true, "expressions": false}');
     want["apiVersion"] = one[1];
     want["branches"] = deserializeJSON(arguments.wantBranches ? "true" : "false");

@@ -11,10 +11,11 @@ image="${1:-lucee/lucee:7.1}"
 tb="${2:-}"
 agent="${repo}/build/libs/lucee-coverage-agent.jar"
 [ -f "${agent}" ] || { echo "ERROR: ${agent} not found: run gradle dist" >&2; exit 1; }
-corpora=(branches expressions edge traits); [ -z "${tb}" ] || corpora+=(testbox)
+corpora=(branches expressions edge traits astquirks); [ -z "${tb}" ] || corpora+=(testbox)
+if [ -n "${CORPORA:-}" ]; then corpora=(${CORPORA}); else corpora+=("branches&nsc=1"); fi # e.g. CORPORA="traits astquirks": only those
 names=(); trap 'for n in "${names[@]}"; do docker rm -f "$n" > /dev/null 2>&1; done' EXIT
 failed=0
-for corpus in "${corpora[@]}" "branches&nsc=1"; do
+for corpus in "${corpora[@]}"; do
   name="${NAME_PREFIX:-lucee-coverage-equivalence}-$$-${#names[@]}"; names+=("${name}"); port=$(shuf -i 20000-29999 -n 1)
   mounts=(-v "${repo}/cfml:/cfml:ro" -v "${here}:/var/www:ro" -v "${repo}/test/branches:/fx/branches:ro" -v "${repo}/test/branches/expressions:/fx/expressions:ro" -v "${here}/edge:/fx/edge:ro" -v "$(dirname "${agent}"):/agent:ro")
   [ -z "${tb}" ] || mounts+=(-v "${tb}:/fx/tb:ro")

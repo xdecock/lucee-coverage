@@ -67,6 +67,26 @@ class HookLogTest {
     }
 
     @Test
+    void aScratchRequestRecordsThroughTheLogWhileNothingRecordsAndNobodyElseDoes() {
+        PageContext probePc = new PageContext(new PageSource(path("probe.cfm"), new PageA()));
+        ExecutionLog probe = (ExecutionLog) Hook.log(probePc, loader);
+        probePc.setExecutionLog(probe);
+        ExecutionLog other = logFor(new PageSource(path("other.cfm"), new PageA()));
+        Recorder.active = false;
+
+        io.github.xdecock.luceecoverage.Requests.Scratch scratch = io.github.xdecock.luceecoverage.Requests.scratch(probePc);
+        new PageA().statement(probe, 5, "p");
+        new PageA().statement(other, 5, "o"); // the gate is open for everybody, the recording is not
+        scratch.close();
+        new PageA().statement(probe, 6, "p");
+
+        assertEquals(1, scratch.view().byPath(path("probe.cfm")).get(5));
+        assertEquals(0, hits(path("probe.cfm"), 5), "nothing of it in the capture");
+        assertEquals(0, hits(path("other.cfm"), 5));
+        assertEquals(0, hits(path("probe.cfm"), 6), "closed: not recording again");
+    }
+
+    @Test
     void theFactoryIsAnExecutionLogFactoryAndIsBuiltOnce() {
         Object factory = Hook.factory(loader);
 

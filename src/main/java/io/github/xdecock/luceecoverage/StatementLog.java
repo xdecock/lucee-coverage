@@ -145,16 +145,20 @@ public abstract class StatementLog implements Requests.Holder {
     }
 
     private void record(Object source, int position, String id) throws Exception {
-        if (!Recorder.active || source == null) {
+        if (source == null) {
             return;
         }
         Requests.Part request = part;
+        // Not recording: only a scratch part (a probe of ours, see Requests#scratch) takes an event then, never the capture
+        if (!Recorder.active && (request == null || !request.isScratch())) {
+            return;
+        }
         if (request == null && Requests.on && attachTried != Requests.autoGeneration()) {
             attachTried = Requests.autoGeneration();
             request = Requests.attach(this);
         }
         if (request != null && request.isEnded()) {
-            // ended under this log (from another thread): what it counts now is never folded
+            // ended under this log (another thread, or a scratch request that handed it back): what it counts now is never folded
             request = Requests.unended(request.prev);
             part = request;
         }

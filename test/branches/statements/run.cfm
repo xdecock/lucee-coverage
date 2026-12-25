@@ -37,6 +37,13 @@ for (mode in [1, 2, 2]) {
     request.pseudoMode = mode;
     savecontent variable="ignored" { new extra.PseudoScript(); new extra.PseudoTag(); new extra.PseudoChild(); new extra.PseudoOnly(); } // a tag component writes its whitespace
 }
+// the statements of a static { } block: once per class, however many instances (3 of each; a child runs its own block and, the base being the same, not its parent's again), the static function as before
+for (i in [1, 2, 3]) {
+    ps = new extra.PseudoStatic(); ps.run(); extra.PseudoStatic::sf();
+}
+for (i in [1, 2]) {
+    pc = new extra.PseudoStaticChild(); pc.runChild();
+}
 // the property declarations (PseudoProp*): 2 instances of each, url.x is the dynamic default; the getters are called on the instances that have one
 url.x = "dyn";
 for (i in [1, 2]) {
@@ -57,6 +64,14 @@ createObject("java", "io.github.xdecock.luceecoverage.Coverage").stop();
 if (url.keyExists("capabilities")) {
     // what differs per engine: not part of the common listing (statements.sh checks it)
     writeOutput(serializeJSON(roots[1].cov.capabilities()));
+    abort;
+}
+if (url.keyExists("astprobe")) {
+    // the raw answer of the AST probe (q1 .. q15: "true", "false" or "unknown"), which astquirks-expected.txt pins; capabilities().astQuirks has the present words only
+    raw = createObject("java", "io.github.xdecock.luceecoverage.BranchAnalysis").astQuirks(getPageContext().getClass());
+    answer = {};
+    for (n = 1; n <= 15; n++) answer["q" & n] = raw.get("q" & n);
+    writeOutput(serializeJSON(answer));
     abort;
 }
 if (url.keyExists("offsets")) {
