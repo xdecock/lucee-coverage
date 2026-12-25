@@ -511,6 +511,7 @@ public final class Requests {
                     }
                 }
                 state.addDropped(overflow.get());
+                request.sources.forEach(state::keepSource);
                 // the jump cells are the JVM's, not the capture's: a part of an earlier capture must not leak into this one
                 if (state == Recorder.state()) {
                     try {
@@ -614,6 +615,8 @@ public final class Requests {
         final long seq = SEQ.incrementAndGet();
         final Recorder.State state;
         final boolean automatic;
+        /** The files the request recorded -> their source as the capture had it then: kept when a recompile drops the capture's. */
+        final Map<String, Recorder.State.Source> sources = new ConcurrentHashMap<>();
         /** what the parts that ended added up to */
         final Part report;
         final Set<Part> live = ConcurrentHashMap.newKeySet();
@@ -1253,6 +1256,17 @@ public final class Requests {
 
         private View(Request request) {
             this.request = request;
+        }
+
+        /** The capture the request recorded in, null for an unknown request. */
+        Recorder.State capture() {
+            return request == null ? null : request.state;
+        }
+
+        /** The CRC-32 of the file as the request recorded it, null when it recorded nothing of it. */
+        String source(String canonicalPath) {
+            Recorder.State.Source source = request == null ? null : request.sources.get(canonicalPath);
+            return source == null ? null : source.crc32();
         }
 
         public boolean known() {

@@ -734,14 +734,15 @@ component {
         }
         if (changedSince(found)) {
             var now = fileExists(found.file.path) ? sourceHash(fileReadBinary(found.file.path)) : "none: the file is not there";
-            throw(type = "lucee.coverage.page", message = "The source is not the one that was recorded (CRC-32 " & now & ", the recording has " & found.file.crc32 & "): " & found.file.path);
+            throw(type = "lucee.coverage.page", message = "The source is not the one that was recorded (CRC-32 " & now & ", the recording has " & (len(found.file.crc32) ? found.file.crc32 : "none: the file could not be read") & "): " & found.file.path);
         }
         return duplicate(found.file.lines);
     }
 
     /**
      * What the recorder has for one file, from the pages Lucee holds for it, with no page class to give: {offsets: {"<0-based UTF-16 offset, a BOM not
-     * counted>": hits}, crc32 (8 lowercase hex of the raw bytes, BOM included), instrumented}. One key per counted statement, 0 when it did not run;
+     * counted>": hits}, crc32 (8 lowercase hex of the raw bytes, BOM included, as they were when the capture first recorded the file; "" when
+     * they could not be read then; those on disk now when nothing was recorded), instrumented}. One key per counted statement, 0 when it did not run;
      * the hits of every page class of the file are added (several mappings, an inherited component's and a closure's statements). It reads the recorder
      * as it is (a capture in progress, or the last one after stop()), it is not cached and not tied to begin(): see Coverage.fileHits in docs/usage.md.
      * The struct is the recorder's own, with the same keys: this is a thin call so that a CFML caller needs only this component.
@@ -856,13 +857,18 @@ component {
             variables.analysedCapture = stamp;
         }
         var canonical = normalize(createObject("java", "java.io.File").init(arguments.path).getCanonicalPath());
-        if (!structKeyExists(variables.analysed, canonical)) {
-            variables.analysed[canonical] = analyseFile(canonical);
+        if (structKeyExists(variables.analysed, canonical)) {
+            return variables.analysed[canonical];
         }
-        return variables.analysed[canonical];
+        var made = analyseFile(canonical);
+        // Made from a source that is not the recorded one: not kept, so that a file put back as it was is analysed from that source.
+        if (!changedSince(made)) {
+            variables.analysed[canonical] = made;
+        }
+        return made;
     }
 
-    // Whether the source is no longer the one the analysis was made from: its CRC-32 is not the one the recording was read with.
+    // Whether the source on disk is not the recorded one: its CRC-32 is not the one the capture noted when it first recorded the file.
     private boolean function changedSince(required struct found) {
         return structKeyExists(arguments.found, "file") && arguments.found.file.instrumented
             && (!fileExists(arguments.found.file.path) || sourceHash(fileReadBinary(arguments.found.file.path)) != arguments.found.file.crc32);

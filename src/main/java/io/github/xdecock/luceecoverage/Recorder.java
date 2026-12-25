@@ -1,13 +1,16 @@
 package io.github.xdecock.luceecoverage;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
+import java.util.zip.CRC32;
 
 /**
  * What was recorded, with no reference to Lucee's classes so that the Java agent (which lives outside Lucee's class
@@ -23,6 +26,14 @@ public final class Recorder {
     public static final class State {
         /** canonical file path -> (char offset -> hits) */
         final Map<String, Map<Integer, LongAdder>> hits = new ConcurrentHashMap<>();
+
+        /**
+         * canonical file path -> the CRC-32 of its source, read when this capture first recorded a statement of the file: what the figures
+         * belong to (the stale-source rule).
+         */
+        private final Map<String, Source> sources = new ConcurrentHashMap<>();
+        /** Page classes of statements kept by class -> the path of their source, "" while it could not be told. */
+        private final Map<Class<?>, String> classPaths = new ConcurrentHashMap<>();
 
         /**
          * Compiled page class -> (char offset -> hits). The class that calls {@code exeLogStart} is the page of the file that
@@ -73,6 +84,46 @@ public final class Recorder {
         /** Whether the counter is the one that counts what has no room: a log never remembers it (a statement without a counter may get one later). */
         boolean isOverflow(LongAdder counter) {
             return counter == overflow;
+        }
+
+        /**
+         * Reads and keeps the CRC-32 of the file, the first time only: called when a statement is worked out, never on a remembered one. No more
+         * files are kept than the budget has statements (a mutation run generates them without end): past that a file has no counter either.
+         *
+         * @return the file's entry, which a request keeps for its own report; null past that bound
+         */
+        Source noteSource(String canonicalPath) {
+            Source source = sources.get(canonicalPath);
+            if (source == null) {
+                if (sources.size() >= maxEntries()) {
+                    return null;
+                }
+                source = sources.computeIfAbsent(canonicalPath, Source::new);
+            }
+            source.crc32(); // read here, outside the map's lock: only a thread that wants this file waits for it
+            return source;
+        }
+
+        /** A request's entry comes back with its figures when a recompile dropped the capture's own meanwhile. */
+        void keepSource(String canonicalPath, Source source) {
+            sources.putIfAbsent(canonicalPath, source);
+        }
+
+        /** The CRC-32 noted for the file, "" when it could not be read, null when this capture recorded nothing of it. */
+        String source(String canonicalPath) {
+            Source source = sources.get(canonicalPath);
+            return source == null ? null : source.crc32();
+        }
+
+        /** The path noted for the source of a page class: "" when it could not be told, null when it was not looked for. */
+        String classPath(Class<?> pageClass) {
+            return classPaths.get(pageClass);
+        }
+
+        void classPath(Class<?> pageClass, String canonicalPath) {
+            if (classPaths.size() < maxEntries() || classPaths.containsKey(pageClass)) {
+                classPaths.put(pageClass, canonicalPath);
+            }
         }
 
         public LongAdder counter(String canonicalPath, int position) {
@@ -169,6 +220,8 @@ public final class Recorder {
             }
             entries.addAndGet(-removed);
             stale.remove(canonicalPath);
+            sources.remove(canonicalPath);
+            classPaths.keySet().removeAll(pageClasses);
             sites.clear();
             recentDropped = new ConcurrentHashMap<>();
             olderDropped = new ConcurrentHashMap<>();
@@ -262,6 +315,24 @@ public final class Recorder {
             }
         }
 
+        /** The source of one file as this capture first saw it run. */
+        static final class Source {
+            private final String path;
+            private String crc32;
+
+            private Source(String path) {
+                this.path = path;
+            }
+
+            /** Read once: "" when the file could not be read. */
+            synchronized String crc32() {
+                if (crc32 == null) {
+                    crc32 = sourceCrc(path);
+                }
+                return crc32;
+            }
+        }
+
         private static final class Site {
             final int position;
             final LongAdder counter;
@@ -328,6 +399,29 @@ public final class Recorder {
             return new File(path).getCanonicalPath();
         } catch (IOException e) {
             throw new UncheckedIOException("cannot resolve the path " + path + ": " + e.getMessage(), e);
+        }
+    }
+
+    /** The CRC-32 of bytes as the reports write it: 8 lowercase hex digits. */
+    static String crc32(byte[] bytes) {
+        CRC32 crc = new CRC32();
+        crc.update(bytes);
+        return String.format("%08x", crc.getValue());
+    }
+
+    /**
+     * The CRC-32 of a file's bytes, "" when it cannot be read. A stream, not a channel: a channel closes on an interrupt, and the thread
+     * that records may be one Lucee is interrupting (a request timeout).
+     */
+    private static String sourceCrc(String path) {
+        File file = new File(path);
+        if (!file.isFile()) {
+            return "";
+        }
+        try (InputStream in = new FileInputStream(file)) {
+            return crc32(in.readAllBytes());
+        } catch (IOException | SecurityException e) {
+            return "";
         }
     }
 

@@ -337,8 +337,8 @@ public final class Coverage {
      * What the recorder has for one source file, whichever page classes hold it, in one call that needs no page class: the lookup of the
      * pages (Lucee's mappings, as the calling request sees them) happens inside. A struct, {@code {offsets: {"<offset>": hits, ...}, lines: {"<line>": hits, ...}, crc32,
      * instrumented}}: one key per counted statement (0 when it did not run), the offset in 0-based UTF-16 units from the start of the file with
-     * a byte order mark not counted (what {@code pageHitsOf(...).getOffsets()} says), {@code crc32} the 8 lowercase hex digits of the CRC-32 of
-     * the raw bytes of the file, a BOM included, and {@code instrumented} false (with {@code offsets} empty) for a file with no statement the
+     * a byte order mark not counted (what {@code pageHitsOf(...).getOffsets()} says), {@code crc32} as {@link PageHits#getCrc32()} (CRC-32 of the
+     * raw bytes, a BOM included, as they were when recorded), and {@code instrumented} false (with {@code offsets} empty) for a file with no statement the
      * log reports (an interface, an empty component) or whose page was compiled before the agent. The hits of every class that holds statements
      * of the file are added (one per mapping that reaches it; an inherited component's and a closure's statements sit on the page class of their
      * own file), as {@link #pageHitsOf} does.
@@ -396,7 +396,7 @@ public final class Coverage {
         return PageFiles.canFlush();
     }
 
-    /** What a page recorded, as statements and as lines: both come from one read of the source file. */
+    /** What a page recorded, as statements and as lines: both come from one read of the source file, the CRC-32 from the recording. */
     public static final class PageHits {
         private final Map<Integer, Long> offsets;
         private final Map<Integer, Long> lines;
@@ -431,7 +431,11 @@ public final class Coverage {
             return defaultsNotLogged;
         }
 
-        /** CRC-32 (8 hex digits) of the source bytes these figures were read with: what offsets.json says the figures belong to. */
+        /**
+         * CRC-32 (8 hex digits) of the source these figures belong to, what offsets.json says: the bytes on disk when the capture first
+         * recorded a statement of the file ("" when they could not be read then); for a file with nothing recorded, the bytes on disk now.
+         * The offsets and lines are computed with the source on disk now, so they mean something only while the two are the same.
+         */
         public String getCrc32() {
             return crc32;
         }
@@ -469,14 +473,24 @@ public final class Coverage {
     static PageHits pageHitsOf(java.util.List<Class<?>> pageClasses, String path, int scriptShift, Requests.View view) throws Exception {
         byte[] bytes = Files.readAllBytes(Paths.get(path));
         String source = SourceText.decode(bytes);
-        java.util.zip.CRC32 crc = new java.util.zip.CRC32();
-        crc.update(bytes);
+        // The figures belong to the source as it was when the capture first recorded a statement of the file, not to what is on disk now.
+        final Recorder.State capture = view == null ? Recorder.state() : view.capture();
+        String canonical = Recorder.canonical(path);
+        String recorded = view == null ? null : view.source(canonical); // the request's own, which a recompile does not drop
+        if (recorded == null && capture != null) {
+            recorded = capture.source(canonical);
+            // statements of one of these classes ran and their file could not be told: nothing says which source they are of
+            if (recorded == null && pageClasses.stream().anyMatch(c -> "".equals(capture.classPath(c)))) {
+                recorded = "";
+            }
+        }
+        String crc32 = recorded != null ? recorded : Recorder.crc32(bytes);
         Measured page = measure(pageClasses, path, source, scriptShift, view);
         Map<Integer, Long> measured = page.offsets;
         int[] lineStarts = lineStarts(source);
         TreeMap<Integer, Long> lines = new TreeMap<>();
         measured.forEach((offset, hits) -> lines.merge(lineOf(lineStarts, offset), hits, Long::sum));
-        return new PageHits(measured, lines, String.format("%08x", crc.getValue()), page.instrumented, defaultsNotLogged(pageClasses));
+        return new PageHits(measured, lines, crc32, page.instrumented, defaultsNotLogged(pageClasses));
     }
 
     /**

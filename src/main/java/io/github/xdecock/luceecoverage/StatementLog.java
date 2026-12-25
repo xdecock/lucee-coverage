@@ -1,5 +1,6 @@
 package io.github.xdecock.luceecoverage;
 
+import java.io.File;
 import java.util.Arrays;
 import java.util.concurrent.atomic.LongAdder;
 
@@ -76,6 +77,12 @@ public abstract class StatementLog implements Requests.Holder {
 
     /** The canonical path of the file behind the source. */
     protected abstract String pathOf(Object source) throws Exception;
+
+    /** The page source of the code that is running: a function's own file, whatever template it was called from (null: not told). */
+    protected abstract Object runningSource() throws Exception;
+
+    /** The path of the source under its mapping, as the compiler may have written it into the page class (null: not told). */
+    protected abstract String virtualPathOf(Object source) throws Exception;
 
     // ---- Holder --------------------------------------------------------------------------------------------------------------------
 
@@ -206,6 +213,37 @@ public abstract class StatementLog implements Requests.Holder {
         resolve(state, null, source, position, id);
     }
 
+    /** Notes the source for the capture and, for a request's statement, for the request's own report. */
+    private static void noteSource(Recorder.State capture, Requests.Part request, String path) {
+        Recorder.State.Source source = capture.noteSource(path);
+        if (source != null && request != null) {
+            request.request.sources.putIfAbsent(path, source);
+        }
+    }
+
+    /**
+     * The source of statements kept by page class. The compiler wrote the file into the class, as a physical path or, when the server allows
+     * request timeouts, as the path under its mapping: the running page's source is asked, and taken when it is the one the class names.
+     * "" when it cannot be told: the report then takes the file of that class as stale.
+     */
+    private String pathOfClass(String named) {
+        if (named == null) {
+            return "";
+        }
+        try {
+            Object running = runningSource();
+            if (running != null) {
+                String path = pathOf(running);
+                if (named.equals(virtualPathOf(running)) || path.equals(Recorder.canonical(named))) {
+                    return path;
+                }
+            }
+            return new File(named).isFile() ? Recorder.canonical(named) : "";
+        } catch (Exception | LinkageError e) {
+            return ""; // the hit is not to be lost for it
+        }
+    }
+
     private static int slot(int position) {
         return (position * 0x9E3779B1) >>> SHIFT;
     }
@@ -270,12 +308,25 @@ public abstract class StatementLog implements Requests.Holder {
      * class (the path would be the caller's). Everything else stays recorded by path, as before.
      */
     private void resolve(Recorder.State state, Requests.Part request, Object source, int position, String id) throws Exception {
-        Class<?> page = PAGE_WALKER.walk(frames -> frames.map(StackWalker.StackFrame::getDeclaringClass)
-            .filter(pageBase()::isAssignableFrom).findFirst()).orElse(null);
+        StackWalker.StackFrame frame = PAGE_WALKER.walk(frames -> frames
+            .filter(f -> pageBase().isAssignableFrom(f.getDeclaringClass())).findFirst()).orElse(null);
+        Class<?> page = frame == null ? null : frame.getDeclaringClass();
+        // the capture the figures end in (a request's part folds into the one it began in); a scratch part's end nowhere
+        Recorder.State capture = request == null ? state : request.isScratch() ? null : request.state;
         boolean known = true;
         if (page != null) {
             Class<?> current = loadedClass(source);
             if (current != null && current != page && !sameFile(page, current)) {
+                if (capture != null) {
+                    String own = capture.classPath(page);
+                    if (own == null || own.isEmpty()) {
+                        own = pathOfClass(frame.getFileName());
+                        capture.classPath(page, own);
+                    }
+                    if (!own.isEmpty()) {
+                        noteSource(capture, request, own);
+                    }
+                }
                 if (request != null) {
                     Requests.Cell cell = request.cell(page, position);
                     request.cache(source, id, position, cell);
@@ -296,6 +347,9 @@ public abstract class StatementLog implements Requests.Holder {
             known = current != null || lookupsGivenUp(source);
         }
         String path = pathOf(source);
+        if (capture != null) {
+            noteSource(capture, request, path);
+        }
         if (request != null) {
             Requests.Cell cell = request.cell(path, position);
             if (known) {

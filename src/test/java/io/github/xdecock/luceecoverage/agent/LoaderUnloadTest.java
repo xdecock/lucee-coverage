@@ -148,6 +148,16 @@ class LoaderUnloadTest {
             protected String pathOf(Object source) {
                 return "";
             }
+
+            @Override
+            protected Object runningSource() {
+                return null;
+            }
+
+            @Override
+            protected String virtualPathOf(Object source) {
+                return null;
+            }
         };
         Object generated = GeneratedLog.create(loader, loader.loadClass("lucee.runtime.engine.ExecutionLog"), contextType,
             contextType.getMethod("getCurrentTemplatePageSource"), pc, log);
