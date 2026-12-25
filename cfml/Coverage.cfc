@@ -1336,7 +1336,9 @@ component {
             if (len(source) && asc(left(source, 1)) == 65279) {
                 source = mid(source, 2, len(source));
             }
-            // where each line starts (the offsets count characters of the file, a line ends at a line feed)
+            // where each line starts (the offsets count characters of the file); a line ends at a line feed, a carriage return or both:
+            // the carriage returns alone are read as line feeds, which keeps every offset
+            source = createObject("java", "java.lang.String").init(source).replaceAll("\r(?!\n)", chr(10));
             var starts = [0];
             var at = source.indexOf(chr(10));
             while (at >= 0) {

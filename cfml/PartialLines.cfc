@@ -21,6 +21,8 @@ component {
         if (text.startsWith(chr(65279))) {
             text = text.substring(1);
         }
+        // a line ends at a line feed, a carriage return or both: the carriage returns alone are read as line feeds (same length)
+        text = text.replaceAll("\r(?!\n)", chr(10));
         var at = text.indexOf(chr(10)); // 0-based, -1 when there is none
         while (at >= 0) {
             starts.append(at + 1);

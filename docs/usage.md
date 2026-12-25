@@ -602,7 +602,7 @@ first (see [how it works](how-it-works.md#limits)).
 
 ## What a line report contains: tags, islands, script
 
-Lucee reports statements, at the offset where they start, and the line report puts each on the line of that offset. `test/recorder` checks what follows on Lucee 6.1,
+Lucee reports statements, at the offset where they start, and the line report puts each on the line of that offset. A line ends at a line feed, a carriage return or both. `test/recorder` checks what follows on Lucee 6.1,
 6.2 and 7.1 (76 tag and script snippets, three components, tag islands, and tag, script, island, script, island, script nested). The three agree, but for the points marked.
 
 **The text between two tags is a statement for Lucee, and the report treats it as text, not as code.** A newline or a space between `</cfif>` and the next tag is output, and Lucee logs

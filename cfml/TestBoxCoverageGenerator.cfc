@@ -66,7 +66,7 @@ component extends="testbox.system.coverage.data.CoverageGenerator" {
                 filePath: file.path,
                 relativeFilePath: file.file,
                 filePathHash: hash(file.path),
-                numLines: listToArray(fileRead(file.path), chr(10), true).len(),
+                numLines: listToArray(reReplace(fileRead(file.path), "\r\n?", chr(10), "all"), chr(10), true).len(),
                 numCoveredLines: file.covered,
                 numExecutableLines: file.executable,
                 percCoverage: file.executable ? file.covered / file.executable : 1,

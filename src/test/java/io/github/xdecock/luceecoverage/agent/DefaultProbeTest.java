@@ -570,6 +570,11 @@ class DefaultProbeTest {
     }
 
     @Test
+    void theLinesOfADefaultEndAtACarriageReturnToo() {
+        assertArrayEquals(new int[] {0, 0, 3, 6, 9}, DefaultProbe.lineOffsets("a\rbc\r\nd \r".getBytes(StandardCharsets.UTF_8), 0));
+    }
+
+    @Test
     void aScriptComponentIsShiftedAsTheEngineShiftsItsOffsets() {
         // a script component: its first significant character is not a "<"
         assertArrayEquals(new int[] {DefaultProbe.lineOffsets(source(20), 10)[3]}, offsetsFor("pages.Script$cf", "S.cfc", source(20), 10));

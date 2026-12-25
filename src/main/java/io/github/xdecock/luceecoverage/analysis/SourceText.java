@@ -51,8 +51,10 @@ public final class SourceText {
         return lines;
     }
 
+    /** A line ends at a line feed, a carriage return or both (old Mac files have the carriage return alone). */
     public static boolean isLineEnd(String text, int i) {
-        return text.charAt(i) == '\n';
+        char c = text.charAt(i);
+        return c == '\n' || c == '\r' && (i + 1 >= text.length() || text.charAt(i + 1) != '\n');
     }
 
     /** CFML comments nest: {@code <!--- a <!--- b ---> c --->} is one comment. */

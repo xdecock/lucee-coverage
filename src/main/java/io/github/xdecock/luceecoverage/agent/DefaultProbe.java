@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
+import io.github.xdecock.luceecoverage.analysis.SourceText;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -221,9 +222,9 @@ public final class DefaultProbe {
         int i = start;
         int length = text.length();
         while (i <= length) {
-            int end = text.indexOf('\n', i);
-            if (end < 0) {
-                end = length;
+            int end = i;
+            while (end < length && !SourceText.isLineEnd(text, end)) {
+                end++;
             }
             int last = end - 1;
             while (last >= i && (text.charAt(last) == ' ' || text.charAt(last) == '\t' || text.charAt(last) == '\r')) {

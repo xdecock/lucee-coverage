@@ -71,7 +71,7 @@ public final class PartialLines {
         int n = 0;
         starts[n++] = 0;
         for (int i = 0; i < source.length(); i++) {
-            if (source.charAt(i) == '\n') {
+            if (SourceText.isLineEnd(source, i)) {
                 starts[n++] = i + 1;
             }
         }

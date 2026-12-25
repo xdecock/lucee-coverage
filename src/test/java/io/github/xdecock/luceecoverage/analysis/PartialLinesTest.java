@@ -30,6 +30,11 @@ class PartialLinesTest {
     }
 
     @Test
+    void aCarriageReturnAloneEndsALine() {
+        assertEquals(2, PartialLines.find(offsets(7, 0L, 11, 1L), "a = 1;\r\nb();c();\r".replace("\r\n", "\r")).get(0).get("line"));
+    }
+
+    @Test
     void aStatementThatDidNotRunNextToOneThatDidIsAPartialLine() {
         // the assignment ran, the body of the function did not
         List<Map<String, Object>> found = PartialLines.find(offsets(0, 1L, 21, 0L, 34, 2L), SOURCE);

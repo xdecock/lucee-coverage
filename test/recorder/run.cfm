@@ -243,6 +243,18 @@ bom.report(tagRoot & "/bomout", true);
 again = bom.filesFromOffsets(tagRoot & "/bomout/offsets.json").filter(function(f) { return f.file == "src/bom.cfm"; });
 fromExport = arrayLen(again) ? lineList(again[1].lines) : "not there";
 check(reported == "1:1 2:1 3:1 4:0" && fromExport == reported, "a file with a byte order mark reports its own lines: live #reported#, from offsets.json #fromExport#");
+// 10. A carriage return alone ends a line (old Mac files): every statement is on its line, live, partial and from an offsets.json.
+fileWrite(tagRoot & "/src/mac.cfm", arrayToList(["<cfset x = false>", "<cfif x>", "<p>a</p>", "</cfif>", "<cfset f = function() { return 1; }>", ""], chr(13)));
+mac = new luceecoverage.Coverage(root = tagRoot, mapping = "/tagsgen", source = "src");
+mac.begin();
+savecontent variable="local.ignored" { include "/tagsgen/mac.cfm"; }
+j.stop();
+reported = lineList(mac.lines(tagRoot & "/src/mac.cfm"));
+partial = mac.partialLines(tagRoot & "/src/mac.cfm").map(function(p) { return p.line; }).toList(" ");
+mac.report(tagRoot & "/macout", true);
+again = mac.filesFromOffsets(tagRoot & "/macout/offsets.json").filter(function(f) { return f.file == "src/mac.cfm"; });
+fromExport = arrayLen(again) ? lineList(again[1].lines) : "not there";
+check(reported == "1:1 2:1 3:0 5:1" && fromExport == reported && partial == "5", "carriage returns end lines: live #reported#, from offsets.json #fromExport#, partial line #partial#");
 directoryDelete(tagRoot, true);
 directoryDelete(root, true);
 </cfscript>

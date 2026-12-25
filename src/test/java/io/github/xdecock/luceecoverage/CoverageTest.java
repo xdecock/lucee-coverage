@@ -244,6 +244,16 @@ class CoverageTest {
     }
 
     @Test
+    void aCarriageReturnAloneEndsALine() throws Exception {
+        // old Mac line ends, then CRLF, which is one line end
+        String path = source("cr.cfm", "<cfif x>\r<p>a</p>\r</cfif>\r\n<cfset b = 2>\r");
+        Class<?> page = PageClasses.pageWithTexts("pages.Cr", 0, null, 8, "\r<p>a</p>\r", 27, null);
+        Coverage.start();
+
+        assertEquals(Map.of(1, 0L, 2, 0L, 4, 0L), Coverage.pageHitsOf(java.util.List.of(page), path, 0).getLines());
+    }
+
+    @Test
     void theShiftDoesNotApplyToTemplates() throws Exception {
         String path = source("c.cfm", SOURCE);
         Class<?> page = PageClasses.page("pages.Template", 11);

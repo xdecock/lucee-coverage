@@ -692,7 +692,7 @@ public final class Coverage {
     private static int[] lineStarts(String source) {
         int lines = 1;
         for (int i = 0; i < source.length(); i++) {
-            if (source.charAt(i) == '\n') {
+            if (SourceText.isLineEnd(source, i)) {
                 lines++;
             }
         }
@@ -700,7 +700,7 @@ public final class Coverage {
         int n = 0;
         starts[n++] = 0;
         for (int i = 0; i < source.length(); i++) {
-            if (source.charAt(i) == '\n') {
+            if (SourceText.isLineEnd(source, i)) {
                 starts[n++] = i + 1;
             }
         }
