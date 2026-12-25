@@ -254,6 +254,18 @@ class CoverageTest {
     }
 
     @Test
+    void aUtf16FileWithAByteOrderMarkIsReadAsTheEngineReadsIt() throws Exception {
+        for (String charset : new String[] {"UTF-16LE", "UTF-16BE"}) {
+            File file = new File(dir, "u16.cfm");
+            Files.write(file.toPath(), "\uFEFF<cfset a = 1>\n<cfset b = 2>\n".getBytes(charset));
+            Class<?> page = PageClasses.page("pages.Utf16", 0, 14);
+            Coverage.start();
+
+            assertEquals(Map.of(1, 0L, 2, 0L), Coverage.pageHitsOf(java.util.List.of(page), file.getPath(), 0).getLines(), charset);
+        }
+    }
+
+    @Test
     void theShiftDoesNotApplyToTemplates() throws Exception {
         String path = source("c.cfm", SOURCE);
         Class<?> page = PageClasses.page("pages.Template", 11);

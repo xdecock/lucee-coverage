@@ -804,7 +804,7 @@ component {
         if (!structKeyExists(found, "file") || !found.file.instrumented || changedSince(found) || (len(variables.requestId) ? recorder().droppedHits(variables.requestId) : recorder().droppedHits()) > 0) {
             return [];
         }
-        var source = createObject("java", "java.lang.String").init(fileReadBinary(found.file.path), "UTF-8");
+        var source = new SourceText().decode(fileReadBinary(found.file.path));
         if (isObject(variables.javaAnalysis)) {
             return nativeValue(variables.javaAnalysis.partialLines(found.file.offsets, source));
         }
@@ -1332,10 +1332,7 @@ component {
                 continue;
             }
             // decoded the way the recorder read it (a byte order mark is not counted by the offsets)
-            var source = charsetEncode(binary, "utf-8");
-            if (len(source) && asc(left(source, 1)) == 65279) {
-                source = mid(source, 2, len(source));
-            }
+            var source = new SourceText().decode(binary);
             // where each line starts (the offsets count characters of the file); a line ends at a line feed, a carriage return or both:
             // the carriage returns alone are read as line feeds, which keeps every offset
             source = createObject("java", "java.lang.String").init(source).replaceAll("\r(?!\n)", chr(10));

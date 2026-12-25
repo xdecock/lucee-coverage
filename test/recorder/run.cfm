@@ -255,6 +255,18 @@ mac.report(tagRoot & "/macout", true);
 again = mac.filesFromOffsets(tagRoot & "/macout/offsets.json").filter(function(f) { return f.file == "src/mac.cfm"; });
 fromExport = arrayLen(again) ? lineList(again[1].lines) : "not there";
 check(reported == "1:1 2:1 3:0 5:1" && fromExport == reported && partial == "5", "carriage returns end lines: live #reported#, from offsets.json #fromExport#, partial line #partial#");
+// 11. A UTF-16 file with a byte order mark is read as the engine reads it.
+fileWrite(tagRoot & "/src/wide.cfm", arrayToList(["<cfset x = false>", "<cfif x and true>", "<p>a</p>", "</cfif>", "<cfset b = 2>", ""], chr(10)), "utf-16");
+wide = new luceecoverage.Coverage(root = tagRoot, mapping = "/tagsgen", source = "src", level = "full");
+wide.begin();
+savecontent variable="local.ignored" { include "/tagsgen/wide.cfm"; }
+j.stop();
+reported = lineList(wide.lines(tagRoot & "/src/wide.cfm"));
+found = wide.branches(tagRoot & "/src/wide.cfm").map(function(d) { return d.arms.map(function(a) { return a.measurable ? a.hits : "n/a"; }).toList("/"); }).toList(" ");
+wide.report(tagRoot & "/wideout", true);
+again = wide.filesFromOffsets(tagRoot & "/wideout/offsets.json").filter(function(f) { return f.file == "src/wide.cfm"; });
+fromExport = arrayLen(again) ? lineList(again[1].lines) : "not there";
+check(reported == "1:1 2:1 3:0 5:1" && fromExport == reported && found == "0/1", "a UTF-16 file reports its own lines and branches: live #reported#, from offsets.json #fromExport#, arms #found#");
 directoryDelete(tagRoot, true);
 directoryDelete(root, true);
 </cfscript>

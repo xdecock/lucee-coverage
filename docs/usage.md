@@ -602,7 +602,7 @@ first (see [how it works](how-it-works.md#limits)).
 
 ## What a line report contains: tags, islands, script
 
-Lucee reports statements, at the offset where they start, and the line report puts each on the line of that offset. A line ends at a line feed, a carriage return or both. `test/recorder` checks what follows on Lucee 6.1,
+Lucee reports statements, at the offset where they start, and the line report puts each on the line of that offset. A line ends at a line feed, a carriage return or both. A source is read as UTF-8, or as its byte order mark says (UTF-8, UTF-16). `pageencoding` and the template charset of the server are not read: a file that Lucee decodes in another charset, such as a UTF-8 file declared `pageencoding="iso-8859-1"`, has more characters for Lucee than for the report when it holds non-ASCII text, and its lines can drift from there on. `test/recorder` checks what follows on Lucee 6.1,
 6.2 and 7.1 (76 tag and script snippets, three components, tag islands, and tag, script, island, script, island, script nested). The three agree, but for the points marked.
 
 **The text between two tags is a statement for Lucee, and the report treats it as text, not as code.** A newline or a space between `</cfif>` and the next tag is output, and Lucee logs

@@ -1,5 +1,6 @@
 package io.github.xdecock.luceecoverage.analysis;
 
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 
 /** What the recorder and the analysis both need to know of a source text: where its comments end, its lines and its first visible character. */
@@ -9,10 +10,22 @@ public final class SourceText {
     }
 
     /**
-     * The text of a source file as Lucee's offsets count it: a byte order mark is not part of it.
+     * The text of a source file as Lucee reads it when it has a byte order mark (UTF-8, UTF-16), else as UTF-8: the mark is still there,
+     * as U+FEFF.
      */
+    public static String raw(byte[] bytes) {
+        Charset charset = StandardCharsets.UTF_8;
+        if (bytes.length >= 2 && bytes[0] == (byte) 0xFE && bytes[1] == (byte) 0xFF) {
+            charset = StandardCharsets.UTF_16BE;
+        } else if (bytes.length >= 2 && bytes[0] == (byte) 0xFF && bytes[1] == (byte) 0xFE) {
+            charset = StandardCharsets.UTF_16LE;
+        }
+        return new String(bytes, charset);
+    }
+
+    /** The text of a source file as Lucee's offsets count it: {@link #raw} without the byte order mark. */
     public static String decode(byte[] bytes) {
-        return withoutByteOrderMark(new String(bytes, StandardCharsets.UTF_8));
+        return withoutByteOrderMark(raw(bytes));
     }
 
     public static String withoutByteOrderMark(String text) {

@@ -1,7 +1,6 @@
 package io.github.xdecock.luceecoverage.analysis;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 
@@ -59,7 +58,7 @@ public final class LegacyParser {
     /** The length of the source in characters (the engine's own count is in bytes for a file that is not ASCII): what Lucee's offsets are compared to. */
     private static int sourceLength(String path) {
         try {
-            return new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8).length();
+            return SourceText.raw(Files.readAllBytes(Paths.get(path))).length();
         } catch (IOException | RuntimeException e) {
             throw new IllegalStateException("cannot read " + path + ": " + e, e);
         }

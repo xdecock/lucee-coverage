@@ -69,6 +69,14 @@ class ElseIfTest {
     }
 
     @Test
+    void aUtf16FileIsReadByItsByteOrderMark(@org.junit.jupiter.api.io.TempDir java.io.File dir) throws Exception {
+        java.io.File file = new java.io.File(dir, "u.cfc");
+        String text = "} else if (\n Q) {";
+        java.nio.file.Files.write(file.toPath(), ("\uFEFF" + text).getBytes("UTF-16LE"));
+        assertEquals(text, new ElseIf(file.getPath(), null).text());
+    }
+
+    @Test
     void anElseIfDecisionIsOnTheLineOfItsIf() {
         // if (a) {} else if (\n b) {}: the else if has no position, its test starts on line 2
         String text = "if (a) {\n} else if (\n b) {\n}";
