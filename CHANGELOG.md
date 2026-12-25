@@ -112,7 +112,7 @@
   A `<cfset>` followed by a newline reported 2 hits for one run, a closing `</cfif>`, `</cfloop>` or `</cfscript>` was an executable line, and a block of HTML that a `<cfif>` skipped was
   never an uncovered line. Now whitespace-only text is left out of the lines and of `offsets.json`, and a line of HTML is reported on the line of its first visible character, with the hits
   of the text (the first visible character past the CFML comments Lucee drops from the text, also in a text Lucee logs one character late because it runs into a `#`). **The figures of template-heavy code move**: fewer executable lines (the closing tags and the lines between tags), tag lines count once, and skipped HTML is uncovered. Script code is
-  unchanged; a tag component follows the template rules. The branch figures are the same; a branch arm that began with a newline now begins at its first tag (`then@52` is `then@57` in `test/branches/expected.txt`).
+  unchanged; a tag component follows the template rules. The branch figures are the same; a branch arm that began with a newline now begins at its first tag (`then@52` is `then@57` in `test/branches/expected.txt`); an arm that holds only HTML is found at the first visible character of its text and stays measured.
 
 ### Fixed
 - Branch spans: a static access (`a::b`, `a.b::c`, `arguments.compiledClass::name`) as an operand had no span on Lucee 7.1, whose parser ends it right after the `::`; the span now runs to the end of the name (and over a `.name` or a call that follows), as on Lucee 8.0.

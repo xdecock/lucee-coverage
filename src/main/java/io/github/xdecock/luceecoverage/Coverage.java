@@ -12,6 +12,8 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.LongAdder;
 
+import io.github.xdecock.luceecoverage.analysis.SourceText;
+
 /** Entry point for the CFML side: createObject("java", "io.github.xdecock.luceecoverage.Coverage"). */
 public final class Coverage {
 
@@ -542,7 +544,7 @@ public final class Coverage {
             } else if (visible > 0) {
                 // The literal is not the source character for character (Lucee drops comments and merges what is around them) and its offset
                 // can be one late (a text that runs into a #): look for its first visible character instead of counting up to it.
-                int at = firstVisible(source, offset - shift, lineEnds(text, visible));
+                int at = SourceText.firstVisible(source, offset - shift, SourceText.lineEnds(text, visible));
                 if (at >= 0 && source.charAt(at) == text.charAt(visible)) {
                     visibleAt.put(offset, at + shift);
                 }
@@ -647,41 +649,6 @@ public final class Coverage {
     }
 
     /**
-     * Where the first character that is neither whitespace nor in a CFML comment is, from {@code at} on, crossing at most {@code lineEnds}
-     * line ends outside the comments (the ones the literal text has before its own): -1 when there is none.
-     */
-    static int firstVisible(String source, int at, int lineEnds) {
-        int i = Math.max(at, 0);
-        while (i < source.length()) {
-            if (source.startsWith("<!---", i)) {
-                i = endOfCfmlComment(source, i);
-            } else if (Character.isWhitespace(source.charAt(i))) {
-                if (isLineEnd(source, i) && --lineEnds < 0) {
-                    return -1;
-                }
-                i++;
-            } else {
-                return i;
-            }
-        }
-        return -1;
-    }
-
-    private static int lineEnds(String text, int end) {
-        int lines = 0;
-        for (int i = 0; i < end; i++) {
-            if (isLineEnd(text, i)) {
-                lines++;
-            }
-        }
-        return lines;
-    }
-
-    private static boolean isLineEnd(String text, int i) {
-        return text.charAt(i) == '\n';
-    }
-
-    /**
      * A component written in script: its first significant character is not the start of a tag. Whitespace and comments before it
      * do not count (a docblock, a {@code <!--- --->} comment), and what the file says further down does not matter: a script
      * component may well mention {@code <cfcomponent>} in a string or a comment.
@@ -708,33 +675,12 @@ public final class Coverage {
                     i++;
                 }
             } else if (source.startsWith("<!---", i)) {
-                i = endOfCfmlComment(source, i);
+                i = SourceText.endOfCfmlComment(source, i);
             } else {
                 return c;
             }
         }
         return 0;
-    }
-
-    /** CFML comments nest: {@code <!--- a <!--- b ---> c --->} is one comment. */
-    private static int endOfCfmlComment(String source, int start) {
-        int depth = 0;
-        int i = start;
-        while (i < source.length()) {
-            if (source.startsWith("<!---", i)) {
-                depth++;
-                i += 5;
-            } else if (source.startsWith("--->", i)) {
-                depth--;
-                i += 4;
-                if (depth == 0) {
-                    return i;
-                }
-            } else {
-                i++;
-            }
-        }
-        return source.length();
     }
 
     private static int lineOf(int[] lineStarts, int offset) {

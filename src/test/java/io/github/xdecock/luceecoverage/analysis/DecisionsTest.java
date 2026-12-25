@@ -233,6 +233,18 @@ class DecisionsTest {
     }
 
     @Test
+    void anArmThatHoldsOnlyHtmlStartsWhereTheTextIsListed() {
+        // Lucee's parser puts the text where it starts (8, the newline after <cfif x>); the statement is listed at its first visible character (22)
+        String source = "<cfif x>\n<!--- c --->\n<p>a</p>\n</cfif>\n";
+        Map<String, Object> text = at(node("ExpressionStatement", "expression", node("StringLiteral", "value", "\n\n<p>a</p>\n")), 1, 8);
+        Map<String, Object> ifTag = at(tag("if", "body", block(text)), 1, 0);
+
+        List<Decisions.Decision> found = Decisions.find(program(ifTag), logged(0, 22), null, source);
+
+        assertEquals(Integer.valueOf(22), found.get(0).arms.get(0).offset);
+    }
+
+    @Test
     void theConditionOfCfifIsItsExpressionWithItsOwnBrackets() {
         String source = "<cfif (a) && b>x</cfif>";
         Map<String, Object> value = at(node("BinaryExpression", "operator", "AND", "left", at(node("Identifier", "name", "a"), 1, 7), "right", at(node("Identifier", "name", "b"), 1, 13)), 1, 7, 7, 1, 14, 14);

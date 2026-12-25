@@ -1,0 +1,65 @@
+package io.github.xdecock.luceecoverage.analysis;
+
+/** What the recorder and the analysis both need to know of a source text: where its comments end, its lines and its first visible character. */
+public final class SourceText {
+
+    private SourceText() {
+    }
+
+    /**
+     * Where the first character that is neither whitespace nor in a CFML comment is, from {@code at} on, crossing at most {@code lineEnds}
+     * line ends outside the comments (the ones the literal text has before its own): -1 when there is none.
+     */
+    public static int firstVisible(String source, int at, int lineEnds) {
+        int i = Math.max(at, 0);
+        while (i < source.length()) {
+            if (source.startsWith("<!---", i)) {
+                i = endOfCfmlComment(source, i);
+            } else if (Character.isWhitespace(source.charAt(i))) {
+                if (isLineEnd(source, i) && --lineEnds < 0) {
+                    return -1;
+                }
+                i++;
+            } else {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** How many lines end before {@code end}. */
+    public static int lineEnds(String text, int end) {
+        int lines = 0;
+        for (int i = 0; i < end; i++) {
+            if (isLineEnd(text, i)) {
+                lines++;
+            }
+        }
+        return lines;
+    }
+
+    public static boolean isLineEnd(String text, int i) {
+        return text.charAt(i) == '\n';
+    }
+
+    /** CFML comments nest: {@code <!--- a <!--- b ---> c --->} is one comment. */
+    public static int endOfCfmlComment(String source, int start) {
+        int depth = 0;
+        int i = start;
+        while (i < source.length()) {
+            if (source.startsWith("<!---", i)) {
+                depth++;
+                i += 5;
+            } else if (source.startsWith("--->", i)) {
+                depth--;
+                i += 4;
+                if (depth == 0) {
+                    return i;
+                }
+            } else {
+                i++;
+            }
+        }
+        return source.length();
+    }
+}

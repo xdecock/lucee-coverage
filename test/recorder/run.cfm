@@ -209,6 +209,18 @@ if (structCount(skipped)) {
     writeOutput("SKIP: " & structCount(skipped) & " of " & structCount(spec.tags) & " snippets skipped, tags missing on this engine: " & arrayToList(structKeyArray(missing).sort("text")) & chr(10));
 }
 check(!arrayLen(mismatch), (structCount(spec.tags) - structCount(skipped)) & " snippets report the lines expected" & (structCount(skipped) ? " (" & structCount(skipped) & " skipped, see SKIP)" : "") & (arrayLen(mismatch) ? ": " & arrayToList(mismatch, "; ") : ""));
+// 7. An arm that holds only HTML is measured, after a CFML comment too: the text is listed where it can be read, and the arm is found there.
+fileWrite(tagRoot & "/src/arms.cfm", arrayToList(["<cfset x = false>", "<cfif x>", "<p>a</p>", "</cfif>", "<cfif x>", "<!--- c --->", "<p>b</p>", "<cfelse>", "<p>c</p>", "</cfif>", ""], chr(10)));
+arms = new luceecoverage.Coverage(root = tagRoot, mapping = "/tagsgen", source = "src", level = "full");
+arms.begin();
+savecontent variable="local.ignored" { include "/tagsgen/arms.cfm"; }
+j.stop();
+lines = arms.lines(tagRoot & "/src/arms.cfm");
+found = arms.branches(tagRoot & "/src/arms.cfm").map(function(d) {
+    return d.arms.map(function(a) { return a.measurable ? a.hits : "n/a"; }).toList("/");
+}).toList(" ");
+check(found == "0/1 0/1" && (lines["3"] ?: -1) == 0 && (lines["7"] ?: -1) == 0 && (lines["9"] ?: 0) == 1,
+    "an arm that holds only HTML is measured, a comment before the HTML does not hide its line: arms #found#, lines #serializeJSON(lines)#");
 directoryDelete(tagRoot, true);
 directoryDelete(root, true);
 </cfscript>
