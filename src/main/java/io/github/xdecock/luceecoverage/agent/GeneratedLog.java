@@ -23,7 +23,7 @@ import io.github.xdecock.luceecoverage.StatementLog;
  * itself and hands it to {@link StatementLog#hit}, the same code the Proxy ends in.
  *
  * <p>The class is defined in the package and class loader of the interface (the interface's own loader is the only one that sees it) and
- * refers, besides Lucee's types, to {@link Recorder}, {@link Requests.Holder}, {@link Requests.Part} and {@link StatementLog} only: the classes of the
+ * refers, besides Lucee's types, to {@link Recorder}, {@link Requests.Holder}, {@link Requests.Part}, {@link Requests.Origin} and {@link StatementLog} only: the classes of the
  * package that the agent makes visible to Lucee's loaders (see {@code Agent#delegate}). It implements {@link Requests.Holder} (what
  * {@code Requests.holderOf} needs to find the request of a page context) by calling the log it was built around.
  *
@@ -42,6 +42,7 @@ final class GeneratedLog {
     private static final String HOLDER = Type.getInternalName(Requests.Holder.class);
     private static final String PART = Type.getInternalName(Requests.Part.class);
     private static final String LOG = Type.getInternalName(StatementLog.class);
+    private static final String ORIGIN = Type.getInternalName(Requests.Origin.class);
     private static final String RECORDER = Type.getInternalName(Recorder.class);
 
     private GeneratedLog() {
@@ -93,7 +94,8 @@ final class GeneratedLog {
                 return (Constructor<?>) known;
             }
             // the generated class resolves these through the loader of Lucee's interface: it must find the very classes this agent runs
-            for (Class<?> c : new Class<?>[] {Recorder.class, Requests.Holder.class, Requests.Part.class, StatementLog.class}) {
+            for (Class<?> c : new Class<?>[] {Recorder.class, Requests.Holder.class, Requests.Part.class, Requests.Origin.class,
+                    StatementLog.class}) {
                 if (loader.loadClass(c.getName()) != c) {
                     throw new IllegalStateException("Lucee's class loader does not see " + c.getName() + " as the agent does");
                 }
@@ -216,8 +218,22 @@ final class GeneratedLog {
         m.visitInsn(Opcodes.ARETURN);
         m.visitMaxs(0, 0);
         m.visitEnd();
+        // every other method of Holder too, the default ones included: their defaults would answer for this wrapper and not for the log
+        forward(cw, name, logDesc, "origin", "()L" + ORIGIN + ";", Opcodes.ARETURN);
+        forward(cw, name, logDesc, "isTask", "()Z", Opcodes.IRETURN);
+        forward(cw, name, logDesc, "isReleased", "()Z", Opcodes.IRETURN);
+        forward(cw, name, logDesc, "markReleased", "()V", Opcodes.RETURN);
         cw.visitEnd();
         return cw.toByteArray();
+    }
+
+    private static void forward(ClassWriter cw, String name, String logDesc, String method, String desc, int returns) {
+        MethodVisitor m = cw.visitMethod(Opcodes.ACC_PUBLIC, method, desc, null, null);
+        m.visitCode();
+        delegate(m, name, logDesc, method, desc);
+        m.visitInsn(returns);
+        m.visitMaxs(0, 0);
+        m.visitEnd();
     }
 
     /** {@code this.log.<method>()} with the result (if any) left on the stack. */

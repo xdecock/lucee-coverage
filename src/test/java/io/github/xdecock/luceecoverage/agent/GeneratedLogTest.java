@@ -120,6 +120,17 @@ class GeneratedLogTest {
         assertEquals(1, pc.asked.get());
     }
 
+    /** A method of Holder left to its default would answer for the wrapper, not for the log inside. */
+    @Test
+    void everyMethodOfAHolderIsForwardedToTheLog() throws Exception {
+        Class<?> generated = Hook.log(new PageContext(new PageSource("/app/g.cfm", null)), GeneratedLogTest.class.getClassLoader()).getClass();
+        for (Method m : Requests.Holder.class.getDeclaredMethods()) {
+            if (!m.isSynthetic() && !java.lang.reflect.Modifier.isStatic(m.getModifiers())) {
+                assertEquals(generated, generated.getMethod(m.getName(), m.getParameterTypes()).getDeclaringClass(), m.getName());
+            }
+        }
+    }
+
     @Test
     void releaseEndsTheRequestsOfTheLog() {
         Recorder.active = true;
@@ -135,6 +146,7 @@ class GeneratedLogTest {
             log.release();
 
             assertNull(holder.requestPart());
+            assertTrue(holder.isReleased(), "no task is given a part on it any more");
             assertEquals(1, Recorder.state().counter(Recorder.canonical("/app/g.cfm"), 5).sum(), "folded into the capture");
         } finally {
             Coverage.perRequestAuto(false);
