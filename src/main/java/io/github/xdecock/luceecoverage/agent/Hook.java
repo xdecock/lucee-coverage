@@ -301,6 +301,7 @@ public final class Hook {
     private static final class Log implements InvocationHandler, Requests.Holder {
         private final Object pageContext;
         private final Reflection r;
+        private volatile boolean released;
         /** the log is made when Lucee asks for it, on the thread that makes the page context */
         private final Requests.Origin origin = Requests.Origin.here();
         /** The counters of this log's request (per-request coverage), or null: the log records globally. Only the thread running the page context touches it. */
@@ -325,6 +326,16 @@ public final class Hook {
         @Override
         public Requests.Origin origin() {
             return origin;
+        }
+
+        @Override
+        public boolean isReleased() {
+            return released;
+        }
+
+        @Override
+        public void markReleased() {
+            released = true;
         }
 
         @Override

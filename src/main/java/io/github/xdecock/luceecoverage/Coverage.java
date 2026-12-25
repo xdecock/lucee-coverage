@@ -41,8 +41,8 @@ public final class Coverage {
     /** Clears what was recorded and starts recording. */
     public static void start() {
         CAPTURES.incrementAndGet();
+        Recorder.reset(); // first: a request made meanwhile must not be kept with the capture that is going away
         Requests.reset();
-        Recorder.reset();
         try {
             io.github.xdecock.luceecoverage.agent.Probes.reset();
         } catch (NoClassDefFoundError e) {

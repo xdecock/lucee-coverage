@@ -27,6 +27,7 @@ public class LineRecorder implements ExecutionLog, Requests.Holder {
     private static final StackWalker PAGE_WALKER = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
 
     private PageContext pc;
+    private volatile boolean released;
     private Requests.Origin origin;
     /** The counters of this log's request (per-request coverage), or null: it records globally. Only the thread running the page context touches it. */
     private volatile Requests.Part part; // volatile: end() replaces it from another thread (the cap on open requests)
@@ -61,6 +62,16 @@ public class LineRecorder implements ExecutionLog, Requests.Holder {
     @Override
     public boolean isTask() {
         return Requests.parentOf(pc) != null;
+    }
+
+    @Override
+    public boolean isReleased() {
+        return released;
+    }
+
+    @Override
+    public void markReleased() {
+        released = true;
     }
 
     @Override

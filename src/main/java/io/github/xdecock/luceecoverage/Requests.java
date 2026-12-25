@@ -53,6 +53,14 @@ public final class Requests {
             return Origin.UNKNOWN;
         }
 
+        /** Whether Lucee has released this log: its page context makes a new one next time, so it gets no part any more. */
+        default boolean isReleased() {
+            return false;
+        }
+
+        default void markReleased() {
+        }
+
         /** Whether the page context of this log was started by another one (it may have been released, or be in use again, since). */
         default boolean isTask() {
             return parentHolder() != null;
@@ -193,7 +201,8 @@ public final class Requests {
         String v = System.getProperty("lucee.coverage.maxRequestEntries");
         if (v != null && !v.trim().isEmpty()) {
             try {
-                return Math.max(1, Integer.parseInt(v.trim()));
+                // no more than all the reports together may hold, or one could be dropped as soon as it is finished
+                return Math.min(Recorder.maxEntries(), Math.max(1, Integer.parseInt(v.trim())));
             } catch (NumberFormatException e) {
                 // the default
             }
@@ -703,6 +712,9 @@ public final class Requests {
             if (p != null) {
                 return p;
             }
+            if (h.isReleased()) {
+                return null; // a task looking for the request of its parent: nothing would ever end a part given to it now
+            }
             Origin origin = h.origin();
             Request r = origin.part != null && h.isTask() ? origin.part.request : requestOfParent(h, origin);
             if (r != null && r.state != Recorder.state()) {
@@ -853,10 +865,12 @@ public final class Requests {
             r.markCounted();
             OPEN_EXPLICIT.incrementAndGet();
             refresh();
-            Part p = r.newPart(holder);
-            p.prev = holder.requestPart();
-            holder.requestPart(p);
-            p.bind();
+            synchronized (holder) { // a task may be attaching this log too, see attach()
+                Part p = r.newPart(holder);
+                p.prev = holder.requestPart();
+                holder.requestPart(p);
+                p.bind();
+            }
         }
     }
 
@@ -867,17 +881,23 @@ public final class Requests {
             return false;
         }
         if (r.automatic) {
-            return !r.isLive();
+            return true; // known; Lucee ends it, with the page context, not this call
         }
         Part root = r.root;
         if (root != null) {
             Holder h = root.holder;
             // the log goes back to the part it had only when it was still writing to this request, and this thread's probes only when they were: a
             // request ended already, or one with a later request open on top of it, leaves both where they are
-            boolean writing = h != null && h.requestPart() == root;
-            boolean bound = writing && CURRENT.get() == root;
-            if (writing) {
-                h.requestPart(unended(root.prev));
+            boolean writing = false;
+            boolean bound = false;
+            if (h != null) {
+                synchronized (h) {
+                    writing = h.requestPart() == root;
+                    bound = writing && CURRENT.get() == root;
+                    if (writing) {
+                        h.requestPart(unended(root.prev));
+                    }
+                }
             }
             root.end();
             Part back = unended(root.prev);
@@ -924,8 +944,12 @@ public final class Requests {
 
     /** What a log does when Lucee releases it: the parts it holds end, whether the request ended well, was aborted, or timed out. */
     public static void released(Holder h) {
-        Part p = h.requestPart();
-        h.requestPart(null);
+        Part p;
+        synchronized (h) { // against a task attaching this log: it sees the part, or that there is none to be had
+            h.markReleased();
+            p = h.requestPart();
+            h.requestPart(null);
+        }
         while (p != null) {
             Part prev = p.prev;
             p.end();

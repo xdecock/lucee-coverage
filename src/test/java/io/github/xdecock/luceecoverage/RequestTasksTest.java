@@ -331,6 +331,69 @@ class RequestTasksTest {
         assertEquals(true, Requests.view("r").known());
     }
 
+    @Test
+    void aReleasedLogIsGivenNoPartByATaskThatComesLater() {
+        Coverage.perRequestAuto(true);
+        Box parent = new Box(null);
+        Requests.released(parent);
+        Box task = new Box(parent);
+        Requests.attach(task);
+        assertEquals(null, parent.requestPart(), "nothing would end it");
+        Requests.released(task);
+        assertEquals(0, Requests.running());
+    }
+
+    @Test
+    void anAutomaticRequestIsKnownToEndRequest() {
+        Coverage.perRequestAuto(true);
+        Box log = new Box(null);
+        String id = Requests.attach(log).request.id;
+        assertEquals(true, Requests.end(id), "false is for an unknown id");
+        assertEquals(true, Requests.view(id).live(), "and it goes on");
+        Requests.released(log);
+    }
+
+    @Test
+    void theBudgetOfARequestIsNoMoreThanThatOfTheReports() {
+        System.setProperty("lucee.coverage.maxRequestEntries", String.valueOf(Integer.MAX_VALUE));
+        try {
+            assertEquals(Recorder.maxEntries(), Requests.maxRequestEntries());
+        } finally {
+            System.clearProperty("lucee.coverage.maxRequestEntries");
+        }
+    }
+
+    @Test
+    void anExplicitRequestAndATaskDoNotBothGiveALogItsPart() throws Exception {
+        Coverage.perRequestAuto(true);
+        CountDownLatch read = new CountDownLatch(1);
+        CountDownLatch begun = new CountDownLatch(1);
+        Thread[] task = new Thread[1];
+        Page parent = new Page();
+        Box log = (Box) parent.getExecutionLog();
+        log.onRead = () -> {
+            if (Thread.currentThread() == task[0] && Thread.holdsLock(log)) { // hold the task between its read and its write, inside attach()
+                read.countDown();
+                try {
+                    begun.await(500, TimeUnit.MILLISECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        };
+        Box child = new Box(log);
+        task[0] = new Thread(() -> Requests.attach(child));
+        task[0].start();
+        read.await();
+        Requests.begin("r", parent);
+        begun.countDown();
+        task[0].join();
+        assertEquals("r", log.requestPart().request.id, "the explicit request is the one the log writes to");
+        Requests.released(child);
+        Requests.released(log);
+        assertEquals(0, Requests.running(), "no part is left orphaned");
+    }
+
     /** A page context as Requests sees one: what gives its execution log. */
     public static final class Page {
         private final Box log = new Box(null);
@@ -349,9 +412,27 @@ class RequestTasksTest {
             this.parent = parent;
         }
 
+        private volatile boolean released;
+        /** For the tests of the races: called by each read of the part. */
+        Runnable onRead;
+
+        @Override
+        public boolean isReleased() {
+            return released;
+        }
+
+        @Override
+        public void markReleased() {
+            released = true;
+        }
+
         @Override
         public Requests.Part requestPart() {
-            return part;
+            Requests.Part p = part;
+            if (onRead != null) {
+                onRead.run();
+            }
+            return p;
         }
 
         @Override
