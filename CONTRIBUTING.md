@@ -4,13 +4,19 @@
 
 ```sh
 docker run --rm --user $(id -u):$(id -g) -e GRADLE_USER_HOME=/tmp/gradle -v "$PWD":/w -w /w \
-  gradle:7.6.4-jdk11 gradle --no-daemon dist -Pversion=0.0.0-local
+  gradle:7.6.4-jdk11@sha256:06c99a26fc18becd96b848324f21729e30a77dc1c4ac719edd2747c78a951347 gradle --no-daemon dist -Pversion=0.0.0-local
 ```
 
 gives `build/distributions/lucee-coverage-0.0.0-local.zip` (and the bundle and the agent in `build/libs/`). Java 11, no dependency to
 install: ASM is downloaded and embedded, Lucee is `compileOnly`.
 
 The CommandBox module zip (`commandbox/` + the agent + `cfml/`) is `gradle commandboxModule`, tested by `test/commandbox/run.sh <zip>`: see [docs/commandbox.md](docs/commandbox.md).
+
+## Pinned test images and downloads
+
+The Lucee images the tests run are pinned by digest in `test/lib/images.sh` (scripts accept `7.1` or `lucee/lucee:7.1` and map it through the pin; any other reference passes through unchanged).
+`test/lib/images/Dockerfile` repeats the pins so that Dependabot proposes the bumps; copy the new digest into `images.sh` too (`test/lib/check-images.sh`, run by CI, fails when they differ).
+The Lucee jars of `test/branches/engines-70x.sh` are pinned by SHA-256 in that script, and the TestBox that `test/integration.sh` installs by the SHA-256 of its installed file tree.
 
 ## Unit tests
 
@@ -60,6 +66,10 @@ read the diff) on Lucee 7.1 (and 7.0 and 8.0: `test/branches/run.sh lucee/lucee:
 `test/multimapping/run.sh [image]` checks a folder reachable through two mappings (the application's `/viaA` and the webroot's): the code runs through one, `Coverage` is built with the other, and the figures must be the same, summed when it ran through both (docker and the jars; `MODE=bundle|agent|expressions`, Lucee 5.3 only with the agent modes; `CFML_DIR=` and `LIBS_DIR=` run an older `cfml` or recorder to see the bug, see its header). `PAGE=bench.cfm?files=300` times `measure()` on generated files.
 
 `test/filehits/run.sh [image]` checks `Coverage.fileHits(path)` and `Coverage.recompile(path)` (`MODE=agent` for the agent; the bundle is the default; both on Lucee 5.3 or later): `fileHits` equals `pageHitsOf(...)` on fixtures (script and tag pages, an inherited component with closures through two mappings, an interface, an empty component, a file with a BOM and an emoji), and `recompile` makes six rewrites in a second (modification date put back, a mapping that never inspects) read again.
+`test/shared/run.sh [image ...]` runs the suites that run in a Lucee container (execprobe in all its modes, preagent, branches statements, expressions, defaults, stale, equivalence, filehits, per-request, multimapping, recorder; not the CommandBox and TestBox ones, `test/docker.sh`, or `engines-70x.sh`) on one container per engine, restarted in place between the JVM option sets (about thirty JVM starts: the compiled pages are wiped at each, except the ones preagent needs kept; `boot`, `caps` and `concurrent` of the execution probe want a fresh JVM each), and prints one line per suite and the total (docker, `curl`, `jq` and the jars; exit status 1 when a suite fails). Each suite folder is a Tomcat context of its own, and the suites take the running server from `SHARED_URL=http://127.0.0.1:PORT/<folder>/` instead of starting a container. The suites that compare engines (`test/branches/engines.sh`, `expressions-engines.sh`, `offsets-corpus.sh`) are cut in two: each engine exports what it produced into `EXPORTS_DIR` (`COLLECT_DIR=` in the scripts), and the comparison runs once on Lucee 7.1 (`ANALYSE_DIR=`): in the 7.1 run, or in one more 7.1 container at the end; `--no-compare` skips it and `--compare` only does it (CI: one job per engine, then one that compares). `test/execprobe/run.sh` checks its answers with `CHECK=1` against `test/execprobe/expected-<engine major.minor>.txt` (`RECORD=1` rewrites the file of the engine: read the diff). The list of the JVM groups is in the header of the script.
+`test/branches/astquirks-table.sh --check <contract.md>` compares the "known absent on" cells of the astQuirks table of the contract with the ones generated from the pins (exit status 1 and the two cells of each word that differ). It is a local check: the contract is not in this repository, so CI does not run it.
+
+The scripts need `bash`, the usual Unix tools, `curl`, `jq` and Docker, and no other interpreter: what reads structures or compares rows is CFML, run in a Lucee container (`test/execprobe/check.cfm`, `test/branches/verdict.cfm`, `test/branches/offsets-corpus/compare.cfm`). `test/lib/no-py.sh` (in CI) fails when Python comes back.
 `test/branches/preagent.sh` checks the `not-instrumented` rule for a page compiled before the agent (Lucee's class cache kept across the runs), with and without `pseudoconstructor=off`, and the `recompile()` of a page whose only logged statements are in a `static { }` block; run it on Lucee 7.0, 7.1 and 8.0, the engines that reuse the class cache with the agent (5.3 and 6.2 recompile the page, see [docs/agent.md](docs/agent.md#limits-compared-to-the-bundle)). `test/filehits/run.sh` also recompiles a page with a static block (agent).
 `test/branches/astquirks-expected.txt` has, for each build the AST probe was run on, the words of `capabilities().astQuirks` that are present, absent or unknown: `statements.sh` checks them, and `test/branches/astquirks-table.sh` prints from it the column "known absent on" of the contract's table of section 3.7 (never write that column by hand: a new build is a new line of the file).
 

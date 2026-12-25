@@ -2,15 +2,27 @@
 
 The recipes below are written for GitLab CI and carry over to any CI that can start a CommandBox server.
 
+## Development and CI only
+
+The agent and the bundle are for development and CI, not for a production server: the agent replaces any execution log configured for the JVM, adds its packages to the OSGi boot delegation (any bundle on that JVM can then call the
+coverage classes) and instruments every page; the bundle takes the server's execution log and records every statement of every request. Do not enable them on a production server. The calls that read a file or an export
+(`fileHits`, `recompile`, `reportFromOffsets`) take paths chosen by your own tooling, not request input.
+
 ## 1. Get the release
 
-Download `lucee-coverage-<version>.zip` from the GitHub Releases page and unzip it:
+Download `lucee-coverage-<version>.zip` and `SHA256SUMS` from the GitHub Releases page, verify the zip, then unzip it. Keep the file's name: it is the
+one `SHA256SUMS` lists.
 
 ```sh
-curl --fail --location -o lucee-coverage.zip \
-  "https://github.com/xdecock/lucee-coverage/releases/download/v<version>/lucee-coverage-<version>.zip"
-unzip -q lucee-coverage.zip -d lucee-coverage
+version=<version>   # without the v
+url="https://github.com/xdecock/lucee-coverage/releases/download/v${version}"
+curl --fail --location -O "${url}/lucee-coverage-${version}.zip" -O "${url}/SHA256SUMS" &&
+  sha256sum -c --ignore-missing SHA256SUMS &&
+  unzip -q "lucee-coverage-${version}.zip" -d lucee-coverage
 ```
+
+`SHA256SUMS` comes from the same place as the zip, so it catches a damaged download, not a replaced release. The signed build provenance does:
+`gh attestation verify "lucee-coverage-${version}.zip" --repo xdecock/lucee-coverage` (needs `gh`; add it to the chain before `unzip`).
 
 On a CommandBox server there is also a module that adds the agent for you: see [commandbox.md](commandbox.md).
 

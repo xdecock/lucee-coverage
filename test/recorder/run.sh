@@ -6,6 +6,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "${here}/../.." && pwd)
 image="${1:-lucee/lucee:7.1}"
+. "${repo}/test/lib/images.sh"; image=$(lucee_image "${image}")   # the pinned image (test/lib/images.sh); a full reference passes through
 jar="${repo}/build/libs/lucee-coverage.jar"
 [ -f "${jar}" ] || { echo "ERROR: ${jar} not found: run gradle dist" >&2; exit 1; }
 name="${NAME_PREFIX:-lucee-coverage-recorder}-$$"
@@ -13,13 +14,17 @@ config=$(mktemp)
 trap 'docker rm -f "${name}" > /dev/null 2>&1 || true; rm -f "${config}"' EXIT
 # The configuration is prepared by test/lib/config.sh the way the image reads it (.CFConfig.json merged on 6.0 and later, an <execution-log> in lucee-server.xml on 5.x).
 . "${repo}/test/lib/config.sh"
+if [ -n "${SHARED_URL:-}" ]; then base="${SHARED_URL}"  # a server already running with the bundle (test/shared/run.sh): no container is started, waited for or removed
+else
 bundle_args "${image}" "${jar}" "${config}"
 port=$(shuf -i 20000-29999 -n 1)
 docker run -d --name "${name}" -p "127.0.0.1:${port}:8888" \
   -v "${repo}/cfml:/cfml:ro" -v "${here}:/var/www:ro" \
   "${BUNDLE_ARGS[@]}" "${image}" > /dev/null
 for _ in $(seq 60); do curl -s -o /dev/null "http://127.0.0.1:${port}/" && break; sleep 2; done
-actual=$(curl -s -m 600 "http://127.0.0.1:${port}/${PAGE:-run.cfm}")
+base="http://127.0.0.1:${port}/"
+fi
+actual=$(curl -s -m 600 "${base}${PAGE:-run.cfm}")
 echo "${actual}"
 if echo "${actual}" | grep -q '^FAIL' || ! echo "${actual}" | grep -q '^PASS'; then
   echo "recorder: FAILED"; exit 1

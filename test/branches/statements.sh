@@ -8,6 +8,7 @@
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "${here}/../.." && pwd)
+. "${repo}/test/lib/images.sh"
 agent="${repo}/build/libs/lucee-coverage-agent.jar"
 [ -f "${agent}" ] || { echo "ERROR: ${agent} not found: run gradle dist" >&2; exit 1; }
 tags=("$@"); [ ${#tags[@]} -gt 0 ] || tags=(5.3 5.4 6.0 6.1 6.2 7.0 7.1 8.0)
@@ -18,10 +19,11 @@ verdict() {
   [[ "${reply}" =~ ^(lucee\ |WRONG\ )(.*)$'\n'VERDICT-END$ ]] || return 1
   printf '%s\n' "${BASH_REMATCH[1]}${BASH_REMATCH[2]}"
 }
-names=(); trap 'for n in "${names[@]}"; do docker rm -f "$n" > /dev/null 2>&1; done' EXIT
+difffile=$(mktemp)
+names=(); trap 'rm -f "${difffile}"; for n in "${names[@]}"; do docker rm -f "$n" > /dev/null 2>&1; done' EXIT
 failed=0; first=1
 for tag in "${tags[@]}"; do
-  image="lucee/lucee:${tag}"; case "${tag}" in *[:/]*) image="${tag}"; tag="${tag##*[:/]}";; esac
+  image="lucee/lucee:${tag}"; case "${tag}" in *[:/]*) image="${tag}";; esac; tag=$(lucee_tag "${tag}"); image=$(lucee_image "${image}")
   if [ -n "${SHARED_URL:-}" ]; then base="${SHARED_URL}"  # an agent server already running (test/shared/run.sh): nothing to start, wait for or remove
   else
   name="${NAME_PREFIX:-lucee-coverage-statements}-$$-${#names[@]}"; names+=("${name}"); port=$(shuf -i 20000-29999 -n 1); base="http://127.0.0.1:${port}/"
@@ -57,23 +59,21 @@ for tag in "${tags[@]}"; do
   expected="${here}/statements/expected.txt"
   series=$(jq -r 'if .parser == "astFromPath" then .lucee | split(".") | .[0:2] | join(".") else "" end' <<< "${caps}")
   [ -n "${series}" ] && [ -f "${here}/statements/expected-${series}.txt" ] && expected="${here}/statements/expected-${series}.txt"
-  if diff <(printf '%s\n' "${actual}") "${expected}" > "/tmp/statements-diff.$$"; then
+  if diff <(printf '%s\n' "${actual}") "${expected}" > "${difffile}"; then
     echo "${tag}: ${verdict}: the decisions and the counts of the statements are the expected ones"
   else
-    echo "FAIL: ${tag}: ${verdict}: the decisions differ from ${expected#${here}/} (< actual, > expected)"; head -40 "/tmp/statements-diff.$$"; failed=1
+    echo "FAIL: ${tag}: ${verdict}: the decisions differ from ${expected#${here}/} (< actual, > expected)"; head -40 "${difffile}"; failed=1
   fi
-  rm -f "/tmp/statements-diff.$$"
   # the conditions (where the tested expression of a decision is) and the offsets of every span and condition: the listing of the engines that have offsets, nothing where capabilities().offsets is false
   if [ "$(tail -1 <<< "${offs}" | cut -c1-19)" != "TOTAL offsets=false" ]; then
     wantOffsets="${here}/statements/expected-offsets.txt"
     [ -f "${here}/statements/expected-offsets-${series}.txt" ] && wantOffsets="${here}/statements/expected-offsets-${series}.txt"
     if [ "${first_offsets:-1}" = 1 ] && [ "${UPDATE:-}" = 1 ] && [ "${series}" != 7.0 ]; then printf '%s\n' "${offs}" > "${here}/statements/expected-offsets.txt"; echo "statements: expected-offsets.txt rewritten from ${tag}"; first_offsets=0; fi
-    if diff <(printf '%s\n' "${offs}") "${wantOffsets}" > "/tmp/statements-diff.$$"; then
+    if diff <(printf '%s\n' "${offs}") "${wantOffsets}" > "${difffile}"; then
       echo "${tag}: the conditions and the offsets are the expected ones ($(tail -1 <<< "${offs}"))"
     else
-      echo "FAIL: ${tag}: the conditions differ from ${wantOffsets#${here}/} (< actual, > expected)"; head -40 "/tmp/statements-diff.$$"; failed=1
+      echo "FAIL: ${tag}: the conditions differ from ${wantOffsets#${here}/} (< actual, > expected)"; head -40 "${difffile}"; failed=1
     fi
-    rm -f "/tmp/statements-diff.$$"
   elif [ "$(tail -1 <<< "${offs}")" = "TOTAL offsets=false spans=0 conditions=0 points=0 problems=0" ]; then
     echo "${tag}: no offsets, no conditions (capabilities().offsets false)"
   else

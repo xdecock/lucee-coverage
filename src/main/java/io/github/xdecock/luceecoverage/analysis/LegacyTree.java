@@ -591,9 +591,12 @@ final class LegacyTree {
         return depths.get(expression);
     }
 
+    // The expression is left out, but not the closures in it: their statements have their decisions, as in Decisions.operators(). Each operand that holds one
+    // is kept under the node, in the order of the source; the walkers of the expressions do not go into a ChainTooLong.
     private Map<String, Object> tooLong(Object expression) {
         Object start = null;
         Object end = null;
+        List<Object> held = new ArrayList<>();
         Deque<Object> todo = new ArrayDeque<>();
         todo.push(expression);
         while (!todo.isEmpty()) {
@@ -608,13 +611,42 @@ final class LegacyTree {
                     end = to;
                 }
             }
-            for (Object operand : operands(e)) {
-                todo.push(operand);
+            List<Object> operands = operands(e);
+            if (operands.isEmpty()) {
+                Object converted = expression(e);
+                if (holdsFunction(converted)) {
+                    held.add(converted);
+                }
+            }
+            for (int i = operands.size() - 1; i >= 0; i--) { // popped from the first
+                todo.push(operands.get(i));
             }
         }
         Map<String, Object> n = node(ChainLimit.TYPE);
         place(n, start, end);
+        if (!held.isEmpty()) {
+            n.put("held", held);
+        }
         return n;
+    }
+
+    private static boolean holdsFunction(Object converted) {
+        Deque<Object> todo = new ArrayDeque<>();
+        todo.push(converted);
+        while (!todo.isEmpty()) {
+            Object node = todo.pop();
+            String type = Ast.typeOf(node);
+            if ("FunctionExpression".equals(type) || "FunctionDeclaration".equals(type)) {
+                return true;
+            }
+            Iterable<?> values = node instanceof List ? (List<?>) node : node instanceof Map ? ((Map<?, ?>) node).values() : Collections.emptyList();
+            for (Object value : values) {
+                if (value instanceof Map || value instanceof List) {
+                    todo.push(value);
+                }
+            }
+        }
+        return false;
     }
 
     private Map<String, Object> binary(Object e, String operator, Object left, Object right) {

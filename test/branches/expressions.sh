@@ -18,6 +18,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "${here}/../.." && pwd)
+. "${repo}/test/lib/images.sh"
 agent="${repo}/build/libs/lucee-coverage-agent.jar"
 [ -f "${agent}" ] || { echo "ERROR: ${agent} not found: run gradle dist" >&2; exit 1; }
 images=("$@"); [ ${#images[@]} -gt 0 ] || images=(lucee/lucee:5.3 lucee/lucee:5.4 lucee/lucee:6.0 lucee/lucee:6.1 lucee/lucee:6.2 lucee/lucee:7.0 lucee/lucee:7.1 lucee/lucee:8.0)
@@ -44,7 +45,7 @@ fetch() {
 message() { sed -n '/>Message</,/<\/td>/p' "$1" | sed 's/<[^>]*>//g' | tr -s ' \t\n' ' ' | cut -c1-300; }
 
 for image in "${images[@]}"; do
-  tag="${image##*:}"; w="${work}/${tag}"
+  tag=$(lucee_tag "${image}"); w="${work}/${tag}"; image=$(lucee_image "${image}")
   # one JVM answers the engine, the listing and the API (the API twice: before and after measure(), see api.cfm)
   fetch "${image}" "${w}.engine" "run.cfm?engine=1" "run.cfm"; mv "${w}.engine.1" "${w}.run"
   fetch "${image}" "${w}.api" "api.cfm"

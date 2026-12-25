@@ -5,3 +5,13 @@ updates:
     directory: /
     schedule:
       interval: monthly
+  # test/lib/images/Dockerfile lists the Lucee images the tests pin by digest; a bump here must be copied into test/lib/images.sh (test/lib/check-images.sh, run by CI, fails otherwise).
+  - package-ecosystem: docker
+    directory: /test/lib/images
+    schedule:
+      interval: monthly
+  # build.gradle pins its dependencies by version (no verification metadata, by decision): this proposes the bumps.
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: monthly

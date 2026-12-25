@@ -1,6 +1,17 @@
 # A tag vX.Y.Z builds the jars and the zip with that version (it is also the bundle's OSGi version), runs the
 # integration matrix on them and attaches them to a GitHub Release. Never retag: a released zip is what projects
 # download by version.
+#
+# A run that failed while publishing can be run again ("Re-run failed jobs" keeps the built files): .github/scripts/upload-release-assets.sh only adds
+# what the release lacks and fails on an asset that differs.
+#
+# The check below that the tagged commit is on main is a guard against mistakes only: this file and the check are the ones of the tagged commit, so
+# whoever can push a tag can change them. The control is the tag protection rule.
+#
+# Settings that only the GitHub repository can hold (not expressible in this file), to be configured by an admin:
+#   - a tag protection rule / ruleset on v* (who may create the tags that start this workflow);
+#   - a protected `environment:` with required reviewers on the release job, once such an environment exists
+#     (none is named here on purpose: naming one that does not exist would create it unprotected).
 name: Release
 
 on:
@@ -18,13 +29,22 @@ jobs:
 
   release:
     needs: ci
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # The only job that can write a release or sign: the build and the tests run with a read-only token.
     permissions:
       contents: write
       id-token: write
       attestations: write
     steps:
+      # Against mistakes (a tag pushed on a side branch), not a control: see the top of the file.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The tagged commit is on main
+        run: |
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "${GITHUB_SHA}" origin/main || { echo "::error::${GITHUB_SHA} is not an ancestor of origin/main: not releasing"; exit 1; }
       - id: version
         run: echo "version=${GITHUB_REF_NAME#v}" >> "${GITHUB_OUTPUT}"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -50,11 +70,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          assets=(release/*)
-          # A release made by hand for the tag already exists: attach to it rather than fail.
-          if gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" > /dev/null 2>&1; then
-            gh release upload "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --clobber "${assets[@]}"
-          else
-            gh release create "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --verify-tag --generate-notes \
-              --title "${GITHUB_REF_NAME}" "${assets[@]}"
-          fi
+          bash .github/scripts/upload-release-assets.sh "${GITHUB_REF_NAME}" "${GITHUB_REPOSITORY}" release/*

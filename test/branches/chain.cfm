@@ -74,7 +74,7 @@ for (a in analyses) {
     covs[a].begin();
     createObject("component", "stale.Chain_closure").f(true);
     createObject("java", "io.github.xdecock.luceecoverage.Coverage").stop();
-    var kept = 0;
+    kept = 0;
     for (d in covs[a].branches(closureFile)) if (d.kind == "if") kept++;
     check(kept == 1, a & ": closure: the if of a closure inside an expression over the limit is kept (" & kept & ")");
 }

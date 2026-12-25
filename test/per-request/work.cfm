@@ -26,8 +26,8 @@ try {
             w.pick(false);
             break;
         case 3:
-            setting requesttimeout=1;
             w.alpha();
+            setting requesttimeout=1; // after alpha: the limit counts from the start of the request, a slow start would end it before alpha
             sleep(6000);
             w.beta(); // never reached
             break;

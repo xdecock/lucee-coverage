@@ -218,6 +218,29 @@ class LegacyTreeTest {
         assertEquals(1, node(found, "start", "line")); // from the first position in it
     }
 
+    @Test
+    void theClosuresInsideAnExpressionOverTheChainLimitKeepTheirDecisions() {
+        // a && ... && f(function() { if (...) return; }, function() { if (...) return; }), over the limit
+        Object chain = new Fakes.Operand(at(1, 1), 1);
+        for (int i = 0; i <= ChainLimit.MAX_CHAIN_OPERATORS; i++) {
+            chain = new Fakes.OpBool(0, chain, new Fakes.Operand(at(1, 5), 1), at(1, 2));
+        }
+        Object call = new Fakes.VariableImpl(at(2, 50), new Fakes.Call(closureWithAnIf(3, 100), closureWithAnIf(6, 200)));
+        Object over = new Fakes.OpBool(0, chain, call, at(1, 1));
+        Fakes.Page page = new Fakes.Page(false, new Fakes.ExpressionAsStatement(at(1, 0), over));
+        List<Decisions.Decision> found = decisions(page, 400, 120, 220);
+        assertEquals(2, found.size());
+        assertEquals(Arrays.asList("then@120", "else@null"), labels(found.get(0))); // in the order of the source
+        assertEquals(Arrays.asList("then@220", "else@null"), labels(found.get(1)));
+        // the expression is still left out: nothing of the chain is in the tree
+        assertEquals("ChainTooLong", node(LegacyTree.convert(page, 400), "body", 0, "type"));
+    }
+
+    private static Object closureWithAnIf(int line, int pos) {
+        return new Fakes.ClosureAsExpression(new Fakes.Closure(at(line, pos), body(
+            new Condition(at(line, pos + 10), null, new Pair(new OpOther(at(line, pos + 14)), body(new Return(at(line, pos + 20))))))));
+    }
+
     /** a statement of a class the engine has and this code does not know, or a field it does not have: nothing is guessed at */
     @Test
     void aTreeOfAnotherShapeFailsInsteadOfGuessing() {

@@ -12,6 +12,12 @@ Total coverage: 32.79%
 14609 of 44560 executable lines in 1049 files
 ```
 
+## Development and CI only
+
+The agent and the bundle are for development and CI, not for a production server: the agent replaces any execution log configured for the JVM, adds its packages to the OSGi boot delegation (any bundle on that JVM can then call the
+coverage classes) and instruments every page; the bundle takes the server's execution log and records every statement of every request. Do not enable them on a production server. The calls that read a file or an export
+(`fileHits`, `recompile`, `reportFromOffsets`) take paths chosen by your own tooling, not request input.
+
 ## What is in the release
 
 `lucee-coverage-<version>.zip`:
@@ -21,7 +27,7 @@ Total coverage: 32.79%
 | `lucee-coverage.jar` | OSGi bundle: the recorder Lucee calls for every statement, and the line analysis |
 | `lucee-coverage-agent.jar` | The same recorder as a `-javaagent`: no server configuration (see [the agent](docs/agent.md)) |
 | `lucee-config.json` | The Lucee config that turns the recorder on |
-| `bin/install-bundle.sh` | Installs the bundle in a stopped CommandBox server |
+| `bin/install-bundle.sh` | Installs the bundle in a stopped CommandBox server (backs the config up first; `--uninstall` takes the recorder out, puts the previous execution log back and keeps later changes) |
 | `bin/patch-testbox.sh` | Lets TestBox use this instead of FusionReactor (optional) |
 | `bin/offsets-to-report.sh` | Writes the reports from an `offsets.json` recorded elsewhere (see [usage](docs/usage.md#when-the-execution-log-is-not-yours-to-take)) |
 | `cfml/Coverage.cfc` | Starts the recording, measures, writes `cobertura.xml`, `summary.txt`, `index.html` |
@@ -29,11 +35,11 @@ Total coverage: 32.79%
 | `cfml/TestBoxCoverageGenerator.cfc` | TestBox coverage generator on top of `Coverage.cfc` |
 
 Releases are on the [GitHub Releases](../../releases) page: the zip, the two jars on their own, a CycloneDX SBOM (`lucee-coverage-<version>.cdx.json`, also in the zip) and `SHA256SUMS`.
-Check a download with `sha256sum -c SHA256SUMS`, or against its signed build provenance: `gh attestation verify <file> --repo xdecock/lucee-coverage`.
+Verify a download before using it: fetch `SHA256SUMS` from the same release and run `sha256sum -c --ignore-missing SHA256SUMS` (the files must be next to it), then check the signed build provenance, which proves the file came from this repository's release workflow: `gh attestation verify <file> --repo xdecock/lucee-coverage`.
 
 ## Quick start
 
-1. Download and unzip the release.
+1. Download the release, verify it (above) and unzip it.
 2. Start your CommandBox server once, stop it, run `bin/install-bundle.sh [server name]`, start it again.
 3. Map the components, record, report:
 

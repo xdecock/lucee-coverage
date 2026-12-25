@@ -8,6 +8,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "${here}/../.." && pwd)
 label=$1; mode=$2; jar=${3:-}; image=${4:-lucee/lucee:7.1}
+. "${repo}/test/lib/images.sh"; image=$(lucee_image "${image}")   # the pinned image (test/lib/images.sh); a full reference passes through
 [ "${mode}" = none ] || [ -f "${jar}" ] || { echo "ERROR: ${jar:-<jar>} not found: run gradle dist" >&2; exit 1; }
 name="lucee-coverage-bench-${label}-$$"; port=$(shuf -i 30000-39999 -n 1)
 tmp=$(mktemp -d)
@@ -21,7 +22,7 @@ case ${mode} in
   agent)
     args+=(-v "$(cd "$(dirname "${jar}")" && pwd)/$(basename "${jar}"):/opt/agent.jar:ro" -e "JAVA_TOOL_OPTIONS=-javaagent:/opt/agent.jar");;
 esac
-docker run -d --name "${name}" --cpus=2 -p "${port}:8888" "${args[@]}" "${image}" > /dev/null
+docker run -d --name "${name}" --cpus=2 -p "127.0.0.1:${port}:8888" "${args[@]}" "${image}" > /dev/null
 for _ in $(seq 60); do curl -s -o /dev/null -m 5 "http://127.0.0.1:${port}/" && break; sleep 2; done
 rec=1; [ "${mode}" = none ] && rec=0
 for w in flat deep closure; do
