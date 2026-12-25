@@ -174,4 +174,32 @@ class ScratchRequestTest {
         assertEquals(1, global(PATH, 5));
         assertEquals(1, scratch.view().byPath(PATH).get(5), "what the scratch got stayed its own");
     }
+
+    @Test
+    void aTaskThatFirstRunsWhileItsParentHasAScratchOpenJoinsTheRequestUnderIt() throws Exception {
+        StatementLogTest.Log parent = log(PATH);
+        lucee.runtime.PageContext taskContext = new lucee.runtime.PageContext(parent.source, parent.pc);
+        StatementLogTest.Log task = new StatementLogTest.Log(parent.source) {
+            @Override
+            protected Object pageContext() {
+                return taskContext;
+            }
+        };
+        Coverage.start();
+        Coverage.beginRequest("mine", parent.pc);
+        parent.hit(1, "u");
+
+        Requests.Scratch scratch = Requests.scratch(parent.pc);
+        Thread thread = new Thread(() -> task.hit(3, "t"));
+        thread.start();
+        thread.join();
+        scratch.close();
+        task.release();
+        Coverage.endRequest("mine");
+
+        assertEquals(1, Requests.view("mine").byPath(PATH).get(3), "the task's statement is the request's");
+        assertFalse(scratch.view().byPath(PATH).containsKey(3));
+        assertEquals(1, global(PATH, 3));
+        assertEquals(0, Requests.running());
+    }
 }

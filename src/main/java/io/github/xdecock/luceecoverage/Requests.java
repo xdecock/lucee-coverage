@@ -86,7 +86,7 @@ public final class Requests {
 
         /** Call where the log is made. */
         public static Origin here() {
-            return new Origin(NUMBERS.incrementAndGet(), on ? current() : null);
+            return new Origin(NUMBERS.incrementAndGet(), on ? underScratch(current()) : null);
         }
     }
 
@@ -809,11 +809,20 @@ public final class Requests {
         if (pp == null && auto) {
             pp = attach(parent, false);
         }
+        pp = underScratch(pp); // a probe of ours is running there: the task is of the request under it, never of the discarded one
         // an explicit request begun after the task was started is not the one the task began in
         if (pp == null || pp.isEnded() || (origin.number != 0 && !pp.request.automatic && pp.number > origin.number)) {
             return null;
         }
         return pp.request;
+    }
+
+    /** The part, or the one under the scratch parts of our own probes: what a task, or a log made meanwhile, belongs to. */
+    private static Part underScratch(Part p) {
+        while (p != null && p.isScratch()) {
+            p = p.prev;
+        }
+        return p;
     }
 
     /**
@@ -822,7 +831,7 @@ public final class Requests {
      * context a request was ended on, say) is not: it records globally.
      */
     private static Request explicitRequestAround(Origin origin) {
-        Part p = current();
+        Part p = underScratch(current());
         return p == null || p.request.automatic || origin.part == null || origin.part.request != p.request ? null : p.request;
     }
 
@@ -1015,14 +1024,16 @@ public final class Requests {
 
         @Override
         public void close() {
+            boolean writing;
             synchronized (holder) {
-                if (holder.requestPart() == part) {
+                writing = holder.requestPart() == part; // as end(): restore only what this part had taken over
+                if (writing) {
                     holder.requestPart(unended(part.prev));
                 }
             }
             part.end();
             Part back = unended(part.prev);
-            if (back != null && Thread.currentThread() == back.owner) {
+            if (writing && back != null && Thread.currentThread() == back.owner) {
                 CURRENT.set(back);
             }
         }
