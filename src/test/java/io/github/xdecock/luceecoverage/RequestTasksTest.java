@@ -394,6 +394,30 @@ class RequestTasksTest {
         assertEquals(0, Requests.running(), "no part is left orphaned");
     }
 
+    @Test
+    void aBeginThatIsRefusedEndsNoRequestToMakeRoom() {
+        System.setProperty("lucee.coverage.maxLiveRequests", "2");
+        try {
+            Requests.begin("a", new Page());
+            Requests.Part a = Requests.current();
+            Requests.begin("b", new Page());
+            assertThrows(IllegalStateException.class, () -> Requests.begin("b", new Page()));
+            assertThrows(IllegalStateException.class, () -> Requests.begin("a", new Page()));
+            assertEquals(false, a.isEnded());
+        } finally {
+            System.clearProperty("lucee.coverage.maxLiveRequests");
+        }
+    }
+
+    @Test
+    void noRequestIsBegunOnAReleasedLog() {
+        Page page = new Page();
+        Requests.released((Box) page.getExecutionLog());
+        assertThrows(IllegalStateException.class, () -> Requests.begin("r", page));
+        assertEquals(0, Requests.running());
+        assertEquals(false, Requests.ids().contains("r"));
+    }
+
     /** A page context as Requests sees one: what gives its execution log. */
     public static final class Page {
         private final Box log = new Box(null);

@@ -686,7 +686,10 @@ public final class Requests {
             String id = "auto-" + AUTO_IDS.incrementAndGet();
             Request r = new Request(id, true);
             if (REQUESTS.putIfAbsent(id, r) == null) {
-                return r;
+                if (r.state == Recorder.state()) {
+                    return r;
+                }
+                REQUESTS.remove(id, r); // start() ran between the two: it would be listed by the capture that does not get its hits
             }
         }
     }
@@ -847,25 +850,37 @@ public final class Requests {
             throw new IllegalStateException("no execution log on this page context: is the agent (or the bundle's log) active, and does the engine give the log of a page context?");
         }
         synchronized (ADMISSION) { // one at a time, or several could pass the cap together
+            Request taken = REQUESTS.get(id);
+            if (taken != null && taken.isOpen()) { // before the cap: a call that is refused must not end anyone's request
+                throw new IllegalStateException("the request " + id + " is not ended");
+            }
             if (OPEN_EXPLICIT.get() >= maxLiveRequests()) {
                 endOldestLive();
             }
-            Request r = new Request(id, false);
-            while (true) {
-                Request old = REQUESTS.putIfAbsent(id, r);
-                if (old == null) {
-                    break;
-                }
-                if (old.isOpen()) {
-                    throw new IllegalStateException("the request " + id + " is not ended");
-                }
-                ENDED.remove(old);
-                REQUESTS.remove(id, old);
-            }
-            r.markCounted();
-            OPEN_EXPLICIT.incrementAndGet();
-            refresh();
             synchronized (holder) { // a task may be attaching this log too, see attach()
+                if (holder.isReleased()) { // the one this thread last wrote with, released from another thread: nothing would end its part
+                    throw new IllegalStateException("no execution log on this page context: Lucee released it");
+                }
+                Request r;
+                while (true) {
+                    r = new Request(id, false);
+                    Request old = REQUESTS.putIfAbsent(id, r);
+                    if (old == null) {
+                        if (r.state == Recorder.state()) {
+                            break;
+                        }
+                        REQUESTS.remove(id, r); // start() ran meanwhile, as in newAuto()
+                        continue;
+                    }
+                    if (old.isOpen()) {
+                        throw new IllegalStateException("the request " + id + " is not ended");
+                    }
+                    ENDED.remove(old);
+                    REQUESTS.remove(id, old);
+                }
+                r.markCounted();
+                OPEN_EXPLICIT.incrementAndGet();
+                refresh();
                 Part p = r.newPart(holder);
                 p.prev = holder.requestPart();
                 holder.requestPart(p);
