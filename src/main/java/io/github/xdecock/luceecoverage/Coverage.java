@@ -539,8 +539,13 @@ public final class Coverage {
                 if (!isConstantExpression(source, offset - shift)) {
                     blank.add(offset);
                 }
-            } else if (visible > 0 && offset - shift + visible < source.length() && source.charAt(offset - shift + visible) == text.charAt(visible)) {
-                visibleAt.put(offset, offset + visible);
+            } else if (visible > 0) {
+                // The literal is not the source character for character (Lucee drops comments and merges what is around them) and its offset
+                // can be one late (a text that runs into a #): look for its first visible character instead of counting up to it.
+                int at = firstVisible(source, offset - shift, lineEnds(text, visible));
+                if (at >= 0 && source.charAt(at) == text.charAt(visible)) {
+                    visibleAt.put(offset, at + shift);
+                }
             }
         });
         Map<Integer, Long> recorded = recordedHits(logging, path, executable, view);
@@ -639,6 +644,41 @@ public final class Coverage {
             i++;
         }
         return i < source.length() && "\"'(".indexOf(source.charAt(i)) >= 0;
+    }
+
+    /**
+     * Where the first character that is neither whitespace nor in a CFML comment is, from {@code at} on, crossing at most {@code lineEnds}
+     * line ends outside the comments (the ones the literal text has before its own): -1 when there is none.
+     */
+    static int firstVisible(String source, int at, int lineEnds) {
+        int i = Math.max(at, 0);
+        while (i < source.length()) {
+            if (source.startsWith("<!---", i)) {
+                i = endOfCfmlComment(source, i);
+            } else if (Character.isWhitespace(source.charAt(i))) {
+                if (isLineEnd(source, i) && --lineEnds < 0) {
+                    return -1;
+                }
+                i++;
+            } else {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static int lineEnds(String text, int end) {
+        int lines = 0;
+        for (int i = 0; i < end; i++) {
+            if (isLineEnd(text, i)) {
+                lines++;
+            }
+        }
+        return lines;
+    }
+
+    private static boolean isLineEnd(String text, int i) {
+        return text.charAt(i) == '\n';
     }
 
     /**

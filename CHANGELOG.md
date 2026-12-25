@@ -111,7 +111,7 @@
 - **The text between two tags is no longer a statement of the line report.** Lucee logs it (a newline, a space, a line of HTML) at its first character, which is on the line of the tag before it.
   A `<cfset>` followed by a newline reported 2 hits for one run, a closing `</cfif>`, `</cfloop>` or `</cfscript>` was an executable line, and a block of HTML that a `<cfif>` skipped was
   never an uncovered line. Now whitespace-only text is left out of the lines and of `offsets.json`, and a line of HTML is reported on the line of its first visible character, with the hits
-  of the text. **The figures of template-heavy code move**: fewer executable lines (the closing tags and the lines between tags), tag lines count once, and skipped HTML is uncovered. Script code is
+  of the text (the first visible character past the CFML comments Lucee drops from the text, also in a text Lucee logs one character late because it runs into a `#`). **The figures of template-heavy code move**: fewer executable lines (the closing tags and the lines between tags), tag lines count once, and skipped HTML is uncovered. Script code is
   unchanged; a tag component follows the template rules. The branch figures are the same; a branch arm that began with a newline now begins at its first tag (`then@52` is `then@57` in `test/branches/expected.txt`).
 
 ### Fixed

@@ -151,6 +151,41 @@ class CoverageTest {
     }
 
     @Test
+    void htmlAfterACfmlCommentIsCountedOnItsOwnLine() throws Exception {
+        // Lucee merges the text around a comment into one literal: "\n\n<p>a</p>\n" for a source that has the comment between the two newlines
+        String path = source("h.cfm", "<cfif x>\n<!--- c <!--- nested\n ---> --->\n<p>a</p>\n</cfif>\n");
+        Class<?> page = PageClasses.pageWithTexts("pages.AfterComment", 0, null, 8, "\n\n<p>a</p>\n");
+        Coverage.start();
+
+        Coverage.PageHits hits = Coverage.pageHitsOf(java.util.List.of(page), path, 0);
+
+        assertEquals(Map.of(1, 0L, 4, 0L), hits.getLines());
+        assertEquals(Map.of(0, 0L, 41, 0L), hits.getOffsets());
+    }
+
+    @Test
+    void htmlThatFollowsACommentOnItsLineIsNotReportedOnTheCommentsOpening() throws Exception {
+        String path = source("h.cfm", "<cfif x>\n<!--- c\n --->\t<p>a</p>\n</cfif>\n");
+        Class<?> page = PageClasses.pageWithTexts("pages.CommentEnd", 0, null, 8, "\n\t<p>a</p>\n");
+        Coverage.start();
+
+        assertEquals(Map.of(1, 0L, 3, 0L), Coverage.pageHitsOf(java.util.List.of(page), path, 0).getLines());
+    }
+
+    @Test
+    void aTextLoggedOneCharacterLateIsStillCountedOnItsFirstVisibleLine() throws Exception {
+        // a literal that runs into a # is logged one late: at 11 for the text that starts at 10 (CRLF line ends)
+        String path = source("o.cfm", "<cfoutput>\r\n    Total: #t#\r\n</cfoutput>\r\n");
+        Class<?> page = PageClasses.pageWithTexts("pages.Late", 0, null, 11, "\r\n    Total: ", 23, null);
+        Coverage.start();
+        Recorder.record(Recorder.canonical(path), 0);
+        Recorder.record(Recorder.canonical(path), 11);
+        Recorder.record(Recorder.canonical(path), 11);
+
+        assertEquals(Map.of(1, 1L, 2, 2L), Coverage.pageHitsOf(java.util.List.of(page), path, 0).getLines());
+    }
+
+    @Test
     void aTextOfAScriptComponentIsFoundAtItsShiftedOffset() throws Exception {
         // a tag island in a script component, on Lucee 6.1: the text "\n<p>a</p>\n" starts at 11 in the file, 10 characters later for the engine
         String path = source("I.cfc", "component {\n<p>a</p>\n}\n");
