@@ -413,7 +413,7 @@ The agent adds code to the compiled page. A method or class that would then be l
 
 A request does not read the files again: it keeps the CRC-32 the capture had when the request first recorded the file, until `recompile( path )`, which drops the file's figures and CRC-32 in the reports and the running requests too (the request then reads 0 for it). So a file edited after the first statement of the capture and not recompiled with `recompile( path )` is stale for a later request too, even one that ran the new code only: `recompile( path )` or `start()` after changing sources. When the file of a statement cannot be told (a closure whose page class names no file that is found), the file of that class is stale.
 
-`report()` and `measure()` list a stale file in `skipped` (with both CRC-32s) rather than give figures on lines of another source; it is then not in their `offsets.json` either.
+`report()` and `measure()` list a stale file in `skipped` (with both CRC-32s) rather than give figures on lines of another source; it is then not in their `offsets.json` either. This includes a file the engine compiled again by itself during the capture: call `recompile( path )` after changing it and before running it again, or `start()`.
 
 
 #### astQuirks: the position quirks of the engine's AST

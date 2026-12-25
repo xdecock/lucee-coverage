@@ -51,19 +51,27 @@ variant(0);
 new gen.Edited().a();
 variant(40);
 new gen.Edited().a();
-m = gen.measure();
-reported = m.files.filter(function(f) { return f.file == "src/Edited.cfc"; });
-check(arrayLen(reported) == 1, "a file compiled again is measured" & (arrayLen(reported) ? "" : ": skipped, " & serializeJSON(m.skipped)));
-if (arrayLen(reported)) {
-    check(structCount(reported[1].offsets) == 2 && hitCount(reported[1].offsets) == 2, "after a recompile the page has its own 2 statements, found " & structCount(reported[1].offsets) & " (hit " & hitCount(reported[1].offsets) & ")");
+// The source is no longer the one the capture first recorded, so measure() skips the file (the stale-source rule); fileHits() still shows the page it is now.
+function edited() { return j.fileHits(root & "/src/Edited.cfc").offsets; }
+function skippedEdited(result) {
+    return result.files.filter(function(f) { return f.file == "src/Edited.cfc"; }).len() == 0
+        && result.skipped.filter(function(s) { return s.file == "src/Edited.cfc" && findNoCase("not the one that was recorded", s.reason); }).len() == 1;
 }
-// ... and again, with another number of statements: it is the latest compilation that is measured.
+m = gen.measure();
+check(skippedEdited(m), "a file edited and compiled again inside one capture is skipped: " & serializeJSON(m.skipped));
+check(structCount(edited()) == 2 && hitCount(edited()) == 2, "after a recompile the page has its own 2 statements, found " & structCount(edited()) & " (hit " & hitCount(edited()) & ")");
+// ... and again, with another number of statements: it is the latest compilation that is read.
 fileWrite(root & "/src/Edited.cfc", "component {" & chr(10) & "function a() { var x = 1; var y = 2; var z = 3; return x + y + z; }" & chr(10) & "}");
 recompileNeeded();
 new gen.Edited().a();
-reported = gen.measure().files.filter(function(f) { return f.file == "src/Edited.cfc"; });
-check(arrayLen(reported) == 1 && structCount(reported[1].offsets) == 4 && hitCount(reported[1].offsets) == 4, "a second recompile is measured as the latest one: " & (arrayLen(reported) ? structCount(reported[1].offsets) & " statements (hit " & hitCount(reported[1].offsets) & ")" : "skipped"));
+check(skippedEdited(gen.measure()), "and after a second one");
+check(structCount(edited()) == 4 && hitCount(edited()) == 4, "a second recompile is read as the latest one: " & structCount(edited()) & " statements (hit " & hitCount(edited()) & ")");
 check(j.staleHits() > 0, "what the earlier compilations recorded at offsets the page lacks is counted, not silently dropped: " & j.staleHits());
+// recompile() drops what was recorded of the file: what runs next is measured
+j.recompile(root & "/src/Edited.cfc");
+new gen.Edited().a();
+reported = gen.measure().files.filter(function(f) { return f.file == "src/Edited.cfc"; });
+check(arrayLen(reported) == 1 && structCount(reported[1].offsets) == 4 && hitCount(reported[1].offsets) == 4, "after recompile() the file is measured again: " & (arrayLen(reported) ? structCount(reported[1].offsets) & " statements (hit " & hitCount(reported[1].offsets) & ")" : "skipped"));
 j.stop();
 
 // 3. Thousands of variants: the budget holds, the recorder keeps working, and the capture can be reset.
