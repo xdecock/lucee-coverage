@@ -19,6 +19,30 @@ function canon(v) {
     return toString(v);
 }
 
+if (corpus == "traits") {
+    // the words of capabilities().limits and .quirks: the rule of cfml/EngineTraits.cfc (the reference) and the one of analysis/EngineTraits.java, on a table of
+    // builds (the boundaries 7.1.2.80 / 7.1.2.81, 7.1.2.129 / 7.1.2.130, 6.0 / 6.1, 7.0.0.294 / 296, 7.0.1.50 / 100, suffixes, unreadable versions)
+    ref = new luceecoverage.EngineTraits();
+    jt = createObject("java", "io.github.xdecock.luceecoverage.analysis.EngineTraits");
+    versions = ["5.3.12.1", "5.4.8.2", "6.0.4.10", "6.1.0.0", "6.1.2.47", "6.2.9.4", "7.0.0.294-SNAPSHOT", "7.0.0.296", "7.0.0.395", "7.0.1.50", "7.0.1.100", "7.0.2.97", "7.0.6.10",
+        "7.1.0.0-ALPHA", "7.1.2.9", "7.1.2.80", "7.1.2.81", "7.1.2.81-SNAPSHOT", "7.1.2.129", "7.1.2.130", "7.1.2.195", "7.1.10.0", "8.0.0.310", "9.0", "7", "unknown", "", "x.y.z", "7.1.2.x", server.lucee.version];
+    different = 0; n = 0;
+    for (v in versions) {
+        for (canParse in [true, false]) {
+            for (dup in [true, false]) {
+                n++;
+                a = canon(ref.limits(v, canParse, dup)); b = canon(jt.limits(v, canParse, dup));
+                if (a != b) { different++; writeOutput("DIFFERENT limits " & v & " canParse=" & canParse & " dup=" & dup & " cfml=" & a & " java=" & b & chr(10)); }
+            }
+        }
+        n++;
+        a = canon(ref.quirks(v)); b = canon(jt.quirks(v));
+        if (a != b) { different++; writeOutput("DIFFERENT quirks " & v & " cfml=" & a & " java=" & b & chr(10)); }
+    }
+    writeOutput("SUMMARY corpus=traits files=" & arrayLen(versions) & " decisions=" & n & " notMeasured=0 different=" & different & chr(10));
+    abort;
+}
+
 if (corpus == "branches") {
     root = "/fx/branches/";
     cov = new luceecoverage.Coverage(root = root, mapping = "/fixture", source = "src");

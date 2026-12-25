@@ -1,5 +1,6 @@
 package io.github.xdecock.luceecoverage.agent;
 
+import io.github.xdecock.luceecoverage.Requests;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -7,20 +8,20 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.LongAdder;
 
 import io.github.xdecock.luceecoverage.Recorder;
-import io.github.xdecock.luceecoverage.Requests;
+import io.github.xdecock.luceecoverage.StatementLog;
 
 /**
  * What the code {@link Transformer} writes into Lucee calls. It is loaded by the bootstrap class loader, which cannot
  * see Lucee's classes, so everything about Lucee goes through the class loader the caller passes: the execution log
- * Lucee gets is a {@link Proxy} of Lucee's own {@code ExecutionLog} interface.
+ * Lucee gets is a class generated for Lucee's own {@code ExecutionLog} interface (see {@link GeneratedLog}), or, where that
+ * cannot be done, a {@link Proxy} of it.
  */
 public final class Hook {
 
-    private static final Map<ClassLoader, Object> FACTORIES = new ConcurrentHashMap<>();
-    private static final Map<ClassLoader, Reflection> REFLECTION = new ConcurrentHashMap<>();
+    private static final LoaderCache<Object> FACTORIES = new LoaderCache<>(Object::getClass);
+    private static final LoaderCache<Reflection> REFLECTION = new LoaderCache<>(r -> r.executionLog);
     private static final StackWalker PAGE_WALKER = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
 
     private Hook() {
@@ -221,12 +222,25 @@ public final class Hook {
         });
     }
 
-    /** The recorder for one request: a proxy of {@code lucee.runtime.engine.ExecutionLog}. */
+    /**
+     * Whether the log is a generated class (the default) or always the Proxy. {@code -Dlucee.coverage.generatedLog=false} (or the environment
+     * variable {@code LUCEE_COVERAGE_GENERATED_LOG}) keeps the Proxy: to compare the two, or where the generated class is not wanted.
+     */
+    static volatile boolean generated = !"false".equalsIgnoreCase(System.getProperty("lucee.coverage.generatedLog", System.getenv("LUCEE_COVERAGE_GENERATED_LOG")));
+
+    /** The recorder for one page context: a generated implementation of {@code lucee.runtime.engine.ExecutionLog}, or a proxy of it. */
     public static Object log(Object pageContext, Object classLoader) {
         ClassLoader loader = (ClassLoader) classLoader;
         try {
             Reflection r = REFLECTION.computeIfAbsent(loader, Reflection::new);
-            return Proxy.newProxyInstance(loader, new Class<?>[] {r.executionLog}, new Log(pageContext, r));
+            Log log = new Log(pageContext, r);
+            if (generated) {
+                Object g = GeneratedLog.create(loader, r.executionLog, r.pageContextClass, r.currentPageSource, pageContext, log);
+                if (g != null) {
+                    return g;
+                }
+            }
+            return Proxy.newProxyInstance(loader, new Class<?>[] {r.executionLog}, log);
         } catch (RuntimeException | LinkageError e) {
             // A Lucee that this agent does not understand: the requests must go on, only without coverage.
             if (!LOG_FAILURE_REPORTED.getAndSet(true)) {
@@ -274,8 +288,11 @@ public final class Hook {
         final Map<Object, String> paths = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
         /** page source -> failed lookups of its class; after {@link #MAX_LOOKUPS} it is recorded by path and remembered */
         final Map<Object, Integer> failedLookups = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
-        /** page source -> class of its compiled page; only a class that was found is stored, a failed lookup is retried */
-        final Map<Object, Class<?>> pageClasses = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+        /**
+         * page source -> class of its compiled page; only a class that was found is stored, a failed lookup is retried. The class
+         * is held weakly: a page class reaches its page source, and a strong value would keep the key of this weak map alive.
+         */
+        final Map<Object, java.lang.ref.WeakReference<Class<?>>> pageClasses = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
         Reflection(ClassLoader loader) {
             try {
@@ -298,158 +315,74 @@ public final class Hook {
         }
     }
 
-    private static final class Log implements InvocationHandler, Requests.Holder {
+    /**
+     * The recorder for one page context, as the fallback: {@link #invoke} is what the {@link Proxy} of Lucee's interface calls. The
+     * generated class ({@link GeneratedLog}) calls {@link #hit} directly; both end in the one {@link StatementLog#hit}.
+     */
+    private static final class Log extends StatementLog implements InvocationHandler {
         private final Object pageContext;
         private final Reflection r;
-        private volatile boolean released;
-        /** the log is made when Lucee asks for it, on the thread that makes the page context */
-        private final Requests.Origin origin = Requests.Origin.here();
-        /** The counters of this log's request (per-request coverage), or null: the log records globally. Only the thread running the page context touches it. */
-        private volatile Requests.Part part; // volatile: end() replaces it from another thread (the cap on open requests)
-        private int attachTried; // the Requests.autoGeneration() of the last attempt, 0 = none
-
-        @Override
-        public Requests.Part requestPart() {
-            return part;
-        }
-
-        @Override
-        public void requestPart(Requests.Part p) {
-            part = p;
-        }
-
-        @Override
-        public Requests.Holder parentHolder() {
-            return Requests.holderOf(Requests.parentOf(pageContext));
-        }
-
-        @Override
-        public Requests.Origin origin() {
-            return origin;
-        }
-
-        @Override
-        public boolean isReleased() {
-            return released;
-        }
-
-        @Override
-        public void markReleased() {
-            released = true;
-        }
-
-        @Override
-        public boolean isTask() {
-            return Requests.parentOf(pageContext) != null;
-        }
 
         Log(Object pageContext, Reflection r) {
             this.pageContext = pageContext;
             this.r = r;
+            origin = Requests.Origin.here(); // the log is made when Lucee asks for it, on the thread that makes the page context
         }
 
-        private void record(Object[] args) throws Exception {
-            if (!Recorder.active) {
-                return;
-            }
-            Object source = r.currentPageSource.invoke(pageContext);
-            if (source == null) {
-                return;
-            }
-            String id = (String) args[1];
-            Requests.Part request = part;
-            if (request == null && Requests.on && attachTried != Requests.autoGeneration()) {
-                attachTried = Requests.autoGeneration();
-                request = Requests.attach(this);
-            }
-            if (request != null && request.abandoned()) {
-                request = null; // this thread started a new capture since: the statement is the new capture's, as its jumps are
-            }
-            if (request != null) {
-                request.touch();
-                Requests.Cell cell = request.site(source, id, (Integer) args[0]);
-                if (cell != null) {
-                    cell.inc();
-                    return;
-                }
-                resolve(null, request, source, (Integer) args[0], id);
-                return;
-            }
-            Recorder.State state = Recorder.state();
-            LongAdder counter = state.site(source, id, (Integer) args[0]);
-            if (counter != null) {
-                counter.increment();
-                return;
-            }
-            resolve(state, null, source, (Integer) args[0], id);
+        @Override
+        protected Object pageContext() {
+            return pageContext;
         }
 
-        /**
-         * The first hit of a statement (per current template): works out where it is recorded, remembers it, and records it.
-         * The class that called exeLogStart is the compiled page of the file holding the statement. It differs from the
-         * current template's page when a closure runs on behalf of another file: only then is the statement recorded by
-         * class (the path would be the caller's). Everything else stays recorded by path, as before.
-         */
-        private void resolve(Recorder.State state, Requests.Part request, Object source, int position, String id) throws Exception {
-            Class<?> page = PAGE_WALKER.walk(frames -> frames.map(StackWalker.StackFrame::getDeclaringClass)
-                .filter(r.pageBase::isAssignableFrom).findFirst()).orElse(null);
-            boolean known = true;
-            if (page != null) {
-                Class<?> current = r.pageClasses.get(source);
-                if (current == null) {
-                    try {
-                        Object loaded = r.loadPage.invoke(source, pageContext, false);
-                        if (loaded != null) {
-                            current = loaded.getClass();
-                            r.pageClasses.put(source, current);
-                        }
-                    } catch (ReflectiveOperationException | RuntimeException e) {
-                        // Not remembered: this hit is recorded by path below and the next one tries again, a few times.
-                        r.failedLookups.merge(source, 1, Integer::sum);
+        @Override
+        protected Class<?> pageBase() {
+            return r.pageBase;
+        }
+
+        @Override
+        protected Class<?> loadedClass(Object source) {
+            java.lang.ref.WeakReference<Class<?>> cached = r.pageClasses.get(source);
+            Class<?> current = cached == null ? null : cached.get();
+            if (current == null) {
+                try {
+                    Object loaded = r.loadPage.invoke(source, pageContext, false);
+                    if (loaded != null) {
+                        current = loaded.getClass();
+                        r.pageClasses.put(source, new java.lang.ref.WeakReference<>(current));
                     }
+                } catch (ReflectiveOperationException | RuntimeException e) {
+                    // Not remembered: this hit is recorded by path and the next one tries again, a few times.
+                    r.failedLookups.merge(source, 1, Integer::sum);
                 }
-                if (current != null && current != page) {
-                    if (request != null) {
-                        Requests.Cell cell = request.cell(page, position);
-                        request.cache(source, id, position, cell);
-                        cell.inc();
-                        return;
-                    }
-                    LongAdder counter = state.counter(page, position);
-                    state.cache(source, id, position, counter);
-                    counter.increment();
-                    return;
-                }
-                known = current != null || r.failedLookups.getOrDefault(source, 0) >= MAX_LOOKUPS;
             }
+            return current;
+        }
+
+        @Override
+        protected boolean lookupsGivenUp(Object source) {
+            return r.failedLookups.getOrDefault(source, 0) >= MAX_LOOKUPS;
+        }
+
+        @Override
+        protected String pathOf(Object source) throws Exception {
             String path = r.paths.get(source);
             if (path == null) {
                 path = Recorder.canonical((String) r.displayPath.invoke(source));
                 r.paths.put(source, path);
             }
-            if (request != null) {
-                Requests.Cell cell = request.cell(path, position);
-                if (known) {
-                    request.cache(source, id, position, cell);
-                }
-                cell.inc();
-                return;
-            }
-            LongAdder counter = state.counter(path, position);
-            if (known) {
-                state.cache(source, id, position, counter);
-            }
-            counter.increment();
+            return path;
         }
 
         @Override
         public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
             switch (method.getName()) {
                 case "start":
-                    try {
-                        record(args);
-                    } catch (Throwable t) {
-                        // Losing a hit is better than failing the request being measured.
+                    if (Recorder.active) {
+                        try {
+                            hit(r.currentPageSource.invoke(pageContext), (Integer) args[0], (String) args[1]);
+                        } catch (Throwable t) {
+                            // Losing a hit is better than failing the request being measured.
+                        }
                     }
                     return null;
                 case "hashCode":
@@ -460,7 +393,7 @@ public final class Hook {
                     return "lucee-coverage agent execution log";
                 case "release":
                     // Lucee releases the log with its page context, after an abort or a timeout as well: the request's counters end here
-                    Requests.released(this);
+                    released();
                     return null;
                 default:
                     return null; // init, end

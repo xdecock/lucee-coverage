@@ -37,6 +37,16 @@ for (mode in [1, 2, 2]) {
     request.pseudoMode = mode;
     savecontent variable="ignored" { new extra.PseudoScript(); new extra.PseudoTag(); new extra.PseudoChild(); new extra.PseudoOnly(); } // a tag component writes its whitespace
 }
+// the property declarations (PseudoProp*): 2 instances of each, url.x is the dynamic default; the getters are called on the instances that have one
+url.x = "dyn";
+for (i in [1, 2]) {
+    savecontent variable="ignored" { // a tag component writes its whitespace
+        new extra.PseudoPropScript(); new extra.PseudoPropTag(); new extra.PseudoPropParent(); new extra.PseudoPropChild(); new extra.PseudoPropTagParent(); new extra.PseudoPropTagChild();
+        new extra.PseudoPropGetter().getLabel();   new extra.PseudoPropMixed(); new extra.PseudoPropDynamic();
+        a = new extra.PseudoPropAccessors(); a.setLabel("q"); a.getLabel(); a.getSize();
+        new extra.PseudoPropImpl(); new extra.PseudoPropConcrete();
+    }
+}
 savecontent variable="ignored" {
     url.flag = true; url.n = 0; include "/extra/oneline.cfm";
     url.n = 1; include "/fixture/tags.cfm";
@@ -68,6 +78,12 @@ if (url.keyExists("offsets")) {
             found = offsetProblems(path, decisions);
             total.spans += found.spans; total.conditions += found.conditions; total.points += found.points; total.problems += arrayLen(found.problems);
             for (problem in found.problems) writeOutput("PROBLEM " & problem & chr(10));
+            if (listFirst(getFileFromPath(path), ".") contains "PseudoProp") {
+                // the key of every counted statement of a property fixture (fileHits: the offset, 0-based in UTF-16 units) and its hits, with the text that starts there
+                fh = r.cov.fileHits(path);
+                writeOutput("fileHits instrumented=" & fh.instrumented & chr(10));
+                for (k in fh.offsets) writeOutput("  @" & k & " hits=" & fh.offsets[k] & " [" & replace(replace(mid(source, k + 1, 30), chr(13), "", "all"), chr(10), "⏎", "all") & "]" & chr(10));
+            }
         }
     }
     writeOutput("TOTAL offsets=" & roots[1].cov.capabilities().offsets & " spans=" & total.spans & " conditions=" & total.conditions & " points=" & total.points & " problems=" & total.problems & chr(10));

@@ -66,7 +66,7 @@ note("Lucee " & server.lucee.version & ", recorder " & j.version());
 
 // 0. capabilities
 c = caps();
-check(c.recorderProfile == "java" && c.fileHits === true && c.recompile === true && c.apiVersion == 1, "capabilities: recorderProfile java, fileHits and recompile true, apiVersion 1 (" & serializeJSON({p: c.recorderProfile, f: c.fileHits, r: c.recompile}) & ")");
+check(c.recorderProfile == "java" && c.offsetUnit == "utf16" && c.fileHits === true && c.recompile === true && c.apiVersion == 1, "capabilities: recorderProfile java, fileHits and recompile true, apiVersion 1 (" & serializeJSON({p: c.recorderProfile, f: c.fileHits, r: c.recompile}) & ")");
 check(j.supportsFileHits() && j.supportsRecompile(), "supportsFileHits() and supportsRecompile() from a request");
 
 scriptPath = root & "src/Script.cfc";

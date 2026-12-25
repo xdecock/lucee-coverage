@@ -1,0 +1,2 @@
+# the jar and cfml/ are assembled by `gradle commandboxModule`, never committed here
+/lib/

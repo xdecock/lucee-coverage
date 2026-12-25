@@ -86,6 +86,34 @@ lines 2=3
 == src/PseudoParent.cfc
 if line 3 reached=3 then:1,else:2 covered 2/2
 lines 2=3 3=3 4=1
+== src/PseudoPropAbstract.cfc
+lines 3=2 4=0
+== src/PseudoPropAccessors.cfc
+lines 3=2 4=2
+== src/PseudoPropChild.cfc
+lines 3=2 4=0
+== src/PseudoPropConcrete.cfc
+lines 3=0
+== src/PseudoPropDynamic.cfc
+lines 3=2 4=2
+== src/PseudoPropGetter.cfc
+lines 3=2 4=2
+== src/PseudoPropIface.cfc
+lines 
+== src/PseudoPropImpl.cfc
+lines 3=2 4=0
+== src/PseudoPropMixed.cfc
+lines 3=2 4=2 5=2 6=2 8=2 9=0
+== src/PseudoPropParent.cfc
+lines 3=4 4=4 5=0
+== src/PseudoPropScript.cfc
+lines 3=2 4=2 5=0
+== src/PseudoPropTag.cfc
+lines 3=2 4=2 5=0
+== src/PseudoPropTagChild.cfc
+lines 3=2 4=0
+== src/PseudoPropTagParent.cfc
+lines 3=4 4=4 5=0
 == src/PseudoScript.cfc
 if line 7 reached=3 then:1,else:2 covered 2/2
 loop line 12 reached=3 body:9 covered 1/1

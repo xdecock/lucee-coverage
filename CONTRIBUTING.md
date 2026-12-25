@@ -10,12 +10,19 @@ docker run --rm --user $(id -u):$(id -g) -e GRADLE_USER_HOME=/tmp/gradle -v "$PW
 gives `build/distributions/lucee-coverage-0.0.0-local.zip` (and the bundle and the agent in `build/libs/`). Java 11, no dependency to
 install: ASM is downloaded and embedded, Lucee is `compileOnly`.
 
+The CommandBox module zip (`commandbox/` + the agent + `cfml/`) is `gradle commandboxModule`, tested by `test/commandbox/run.sh <zip>`: see [docs/commandbox.md](docs/commandbox.md).
+
 ## Unit tests
 
 `gradle test` runs the JUnit tests (`src/test`) and writes a JaCoCo report to `build/reports/jacoco/test/html`; CI runs `gradle test dist` and
 uploads that report as the `unit-test-coverage` artifact. The pages are generated with ASM, and Lucee's classes are stood in for by minimal copies
 under `src/test/java/lucee`. `LineRecorder` (it implements Lucee's real `ExecutionLog`) and `Agent` (`premain` needs a live JVM) are covered by the
 integration tests below instead.
+
+The agent's execution log is a class generated at run time (`GeneratedLog`), with a `java.lang.reflect.Proxy` as the fallback (see [docs/agent.md](docs/agent.md#how-a-statement-event-is-recorded)); both end in `StatementLog.hit`, which also holds the per-log cache, so a change to how a statement is recorded
+goes there and nowhere else (`LineRecorder`, the bundle's log, extends it). `HookLogTest` and `HookRequestsTest` run twice, over the generated class and over the Proxy (`HookLogProxyTest`, `HookRequestsProxyTest`). To compare the two, or to run an integration suite over the Proxy,
+start the agent with `-Dlucee.coverage.generatedLog=false` (or `LUCEE_COVERAGE_GENERATED_LOG=false`): that is the only reason for the property. `StatementLogTest` has one test for each reason the cache is dropped and the stress test (hits racing resets, forgets and requests); a new reason
+to drop it (a new way a counter can become stale) needs its test there.
 
 ## Test
 
@@ -44,7 +51,10 @@ read the diff) on Lucee 7.1 (and 7.0 and 8.0: `test/branches/run.sh lucee/lucee:
 `test/branches/engines-70x.sh` runs the agent on the Lucee 7.0.x builds that used to break it (7.0.0.294, 296, 395, 7.0.1.50, 7.0.1.100, 7.0.2.97, 98, and 7.0.2.106 with `-Dlucee.dynamic.invocation=true`) and checks that the agent loads, `capabilities()` (recorder `ok`, `parser` `compiler` up to 7.0.1.50 and `astFromPath` from 7.0.1.100, `limits`, `branches` and `expressionsReason` by build), the lines of a recorded page and the decisions of `branches()`, and runs `test/per-request/run.sh` on the image of each build (`SKIP_PER_REQUEST=1` leaves it out). It fetches the jars from `https://cdn.lucee.org` into `$LUCEE_JARS_DIR` (default `~/.cache/lucee-coverage/jars/<version>/lucee.jar`; put a jar there to run offline), skips a build it cannot get with a message (`REQUIRE_ALL=1` makes that a failure) and takes builds as arguments, `<version>[:<java options>]`. For the builds parsed by the compiler (`parser` `compiler`) it also runs `statements.sh` and `expressions.sh` (the agent started with `=expressions`) on the image it built (`SKIP_EXPRESSIONS=1` leaves them out); both take a whole image name as well as a `lucee/lucee` tag. In CI it is a job that is allowed to fail: the downloads are pre-release builds that Lucee may remove.
 `test/branches/equivalence/run.sh [image] [testbox-dir]` checks that the Java analysis gives the answers of the CFML one (see its header).
 `test/branches/offsets-corpus.sh` checks the offsets of the spans and conditions on real sources, on Lucee 5.3, 6.2, 7.1 and 8.0 (the first two parse with the engine's compiler), with the agent plain and started with `=expressions`: the text sliced by the offsets must be the text under line and column (`offsetcheck.cfm`), and the SHA-256 of the offsets of every file must be the one of 7.1, unless the engine says why (a statement it lists as not measured, or a file it cannot load: TestBox.cfc on 5.3). It runs the folders of the repository, and the sources of a TestBox checkout too when `TESTBOX_DIR` is its absolute path (CI has none): `TESTBOX_DIR=/abs/path/testbox test/branches/offsets-corpus.sh`.
+`test/branches/stale.sh [image]` checks the stale-source rule (a file edited after the recording: `lines()` throws `lucee.coverage.page`, `branches()` and `partialLines()` are `[]`, `getBranchesNotMeasured()` is `[{line: 1, reason: "stale-source"}]`, `fileHits()` answers; an unchanged file as before), for the global instance, `forRequest( id )` and the trailing id, with both analyses (docker and the jar; Lucee 5.3 or later).
+
 `test/branches/chain.sh [image]` checks the limit on a condition chain (`expression-too-long`: chains at the limit, one over and far over are generated, their neighbours stay measured, Java and CFML give the same), `MODE=expressions` (default), `agent` or `bundle`.
+
 `test/multimapping/run.sh [image]` checks a folder reachable through two mappings (the application's `/viaA` and the webroot's): the code runs through one, `Coverage` is built with the other, and the figures must be the same, summed when it ran through both (docker and the jars; `MODE=bundle|agent|expressions`, Lucee 5.3 only with the agent modes; `CFML_DIR=` and `LIBS_DIR=` run an older `cfml` or recorder to see the bug, see its header). `PAGE=bench.cfm?files=300` times `measure()` on generated files.
 
 `test/filehits/run.sh [image]` checks `Coverage.fileHits(path)` and `Coverage.recompile(path)` (`MODE=agent` for the agent; the bundle is the default; both on Lucee 5.3 or later): `fileHits` equals `pageHitsOf(...)` on fixtures (script and tag pages, an inherited component with closures through two mappings, an interface, an empty component, a file with a BOM and an emoji), and `recompile` makes six rewrites in a second (modification date put back, a mapping that never inspects) read again.

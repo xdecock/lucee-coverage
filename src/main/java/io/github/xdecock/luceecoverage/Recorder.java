@@ -59,6 +59,22 @@ public final class Recorder {
         /** Where the hits of a statement go once the budget is spent: counted, kept nowhere, never cached. */
         private final LongAdder overflow = new LongAdder();
 
+        /**
+         * Bumped at the end of every {@link #forget}: a log that keeps counters of this capture for itself (see {@link StatementLog}) drops
+         * them when it sees the number change. A new capture is a new {@code State}, which the log tells apart by identity.
+         */
+        private final java.util.concurrent.atomic.AtomicInteger epoch = new java.util.concurrent.atomic.AtomicInteger();
+
+        /** What {@link #forget} has changed so far: a counter a log remembered under an earlier number may have been dropped. */
+        public int epoch() {
+            return epoch.get();
+        }
+
+        /** Whether the counter is the one that counts what has no room: a log never remembers it (a statement without a counter may get one later). */
+        boolean isOverflow(LongAdder counter) {
+            return counter == overflow;
+        }
+
         public LongAdder counter(String canonicalPath, int position) {
             return counter(hits, canonicalPath, position);
         }
@@ -157,6 +173,8 @@ public final class Recorder {
             recentDropped = new ConcurrentHashMap<>();
             olderDropped = new ConcurrentHashMap<>();
             recentDroppedSize.set(0);
+            // At the end, after the counters are gone: a log that reads the number first and then a counter cannot keep a dropped one under the new number.
+            epoch.incrementAndGet();
         }
 
         /** Counters held by this capture. */

@@ -560,16 +560,19 @@ component {
      *         version (the build version of lucee-coverage, "unknown" with a recorder that predates it) and expressionsReason ("" when
      *         expressions is true; else "agent-not-started-with-expressions", "bundle-mode", "no-agent", "engine-without-ast" or "recorder-blocked": why it is false),
      *         recorder ("ok"; "absent": no recorder classes, neither the bundle nor the agent; "blocked": the pages of the engine cannot load them) and
-     *         limits (array of fixed words, empty when none: "ternary-spans" the engine's AST has no alternate of its own for a ternary, so the
-     *         decisions of a ternary carry no spans, and a statement with a ternary that holds && / || / ?: is not measured; "try-extra-jump" is
-     *         reserved: the compiled code of a try / finally has a jump the model does not know, it shows as jump-count-mismatch, and is not detected).
+     *         limits (array of fixed words, empty when none; what the figures cannot show: "ternary-spans" the engine's AST has no alternate of its own for a ternary, so the
+     *         decisions of a ternary carry no spans, and a statement with a ternary that holds && / || / ?: is not measured; "try-finally-return" the compiler numbers
+     *         the abort check of a try / finally with the line of the body's last statement, so the decisions of an expression in a return in the try of a try / finally
+     *         are not measured, jump-count-mismatch: Lucee before 7.1.2.81), and
+     *         quirks (array of fixed words, informational and additive: what the engine does that explains a surprising figure without making one wrong, see docs/usage.md:
+     *         default-arguments-unlogged, do-statement-logged, log-compile-failure, static-blocks-unlogged; a table of builds, EngineTraits).
      *         How each is found: branches, parser, recorder and the "ternary-spans" limit are FEATURE tests (the engine parses a tiny source of ours, EngineProbe:
      *         positions on its tree and a ternary whose alternate is its consequent; the recorder's first call), never a version number. The only
      *         version cutoffs are in the messages: the recorder is blocked on Lucee 7.0.0.294 to 7.0.2.97 (an agent jar without the boot delegation), the AST has no usable positions on 7.0.0.296 to 7.0.1.50 (the compiler's tree is used there),
-     *         the ternary is wrong before 7.1.2.130 (LDEV-5977).
+     *         the ternary is wrong before 7.1.2.130 (LDEV-5977). The two exceptions are a table of builds (EngineTraits), because what they tell is how a build compiles, which no probe of ours asks: the limit try-finally-return and the quirks.
      *         On Lucee before 7.0.1.100 (no astFromPath, or one whose tree has no usable positions, 7.0.0.296 to 7.0.1.50; the Java analysis parses with the
      *         engine's compiler): branches, spans, offsets and, with the agent started with =expressions, expressions are true as on 7.1, parser is "compiler"
-     *         and analysis is "java"; limits is empty: the one shape that differs from 7.1 (a return in the try of a try / finally) is left out per statement, see getBranchesNotMeasured()
+     *         and analysis is "java"; limits has try-finally-return (the one shape that differs from 7.1, a return in the try of a try / finally, is left out per statement, see getBranchesNotMeasured())
      */
     struct function capabilities() {
         return {
@@ -595,24 +598,25 @@ component {
             "perRequestAuto": variables.requestsSupported,
             // which recorder this is: "java" (this one: the bundle's log or the agent, counting in the JVM; absent means java), see docs/usage.md
             "recorderProfile": "java",
+            // the unit of every offset and of the columns of spans, conditions and fileHits: UTF-16 code units here ("codepoint" is another engine's)
+            "offsetUnit": "utf16",
             // fileHits(path) and recompile(path) answer (the recorder has them, and for recompile the engine's page sources can be flushed one by one)
             "fileHits": recorderFlag("supportsFileHits"),
             "recompile": recorderFlag("supportsRecompile"),
             "version": recorderText("version", "unknown"),
             "expressionsReason": !canParse() ? "engine-without-ast" : (variables.recorderState == "blocked" ? "recorder-blocked" : (!isObject(variables.java) ? "no-agent" : recorderText("expressionsReason", ""))),
             "recorder": variables.recorderState,
-            "limits": limits()
+            "limits": limits(),
+            // what the engine does that explains a surprising figure without making one wrong: informational, additive (a table of builds, EngineTraits)
+            "quirks": new EngineTraits().quirks(server.lucee.version)
         };
     }
 
-    /** What the analysis cannot do on this engine, as fixed words (see capabilities()); empty when nothing. */
+    /** What the figures cannot show on this engine, as fixed words (see capabilities() and EngineTraits). */
     private array function limits() {
-        var found = [];
-        // the ternary of this engine has no alternate of its own in its AST (LDEV-5977, Lucee 7.0.x before 7.1.2.130): a feature test, no version
-        if (!variables.compilerParse && canParse() && engineProbe().ternaryDuplicated) {
-            found.append("ternary-spans");
-        }
-        return found;
+        // ternary-spans is a feature test (the probe, no version); try-finally-return is a table of builds (EngineTraits)
+        var ternaryDuplicated = !variables.compilerParse && canParse() && engineProbe().ternaryDuplicated;
+        return new EngineTraits().limits(server.lucee.version, canParse(), ternaryDuplicated);
     }
 
     /**
@@ -622,7 +626,10 @@ component {
      *
      * @path canonical absolute path of the source, under the root and source folder given to init()
      * @return struct: line number (as a string) -> hits; empty for a page that was not instrumented
-     * @throws lucee.coverage.page when the page cannot be loaded (it does not compile, it is too large, the file is not there)
+     * A file whose source is not the one that was recorded (its CRC-32 differs from the recording's) has no valid lines: it is an error, not
+     * the recorded lines (contract v2 4.7). fileHits( path ) is the call that still answers for such a file.
+     *
+     * @throws lucee.coverage.page when the page cannot be loaded (it does not compile, it is too large, the file is not there), or when the source changed since the recording
      */
     struct function lines(required string path, string requestId = "") {
         if (len(arguments.requestId)) {
@@ -631,6 +638,10 @@ component {
         var found = analysisOf(arguments.path);
         if (structKeyExists(found, "error")) {
             throw(type = "lucee.coverage.page", message = found.error);
+        }
+        if (changedSince(found)) {
+            var now = fileExists(found.file.path) ? sourceHash(fileReadBinary(found.file.path)) : "none: the file is not there";
+            throw(type = "lucee.coverage.page", message = "The source is not the one that was recorded (CRC-32 " & now & ", the recording has " & found.file.crc32 & "): " & found.file.path);
         }
         return duplicate(found.file.lines);
     }
@@ -721,14 +732,15 @@ component {
      *   pseudo-constructor   an if / else if / switch / loop / try with catch directly in the body of a component, outside its functions: Lucee never logs
      *                        those statements, so the decision has no figure and is not in branches() (its line is not an executable line either); one
      *                        entry per line. A ternary, && or || there is measured from the jumps and is not listed
-     * A file whose source changed since the capture has nothing valid to say: [], like branches().
+     *   stale-source         the source is not the one that was recorded (its CRC-32 differs from the recording's): line 1 stands for the file, and it is the
+     *                        only entry; branches() and partialLines() are [] and lines() throws lucee.coverage.page (contract v2 4.7)
      */
     array function getBranchesNotMeasured(required string path, string requestId = "") {
         if (len(arguments.requestId)) {
             return forRequest(arguments.requestId).getBranchesNotMeasured(arguments.path);
         }
         var found = analysisOf(arguments.path);
-        return changedSince(found) ? [] : found.notMeasured;
+        return changedSince(found) ? [{"line": 1, "reason": "stale-source"}] : found.notMeasured;
     }
 
     /**

@@ -38,7 +38,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           gradle-version: '7.6.4'
-      - run: gradle --no-daemon test dist -Pversion="${VERSION}"
+      - run: gradle --no-daemon test dist commandboxModule -Pversion="${VERSION}" -PgitSha="${GITHUB_SHA::7}"
         env:
           VERSION: ${{ steps.version.outputs.version }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -52,6 +52,8 @@ jobs:
           path: |
             build/distributions/*.zip
             build/libs/*.jar
+            build/commandbox/*.zip
+            build/commandbox/SHA256SUMS
 
   # The zip is unpacked and run on a real Lucee, once per engine and per way of turning the recorder on:
   # the OSGi bundle (installed in the server config) and the Java agent (-javaagent, no config): see test/integration.sh.
@@ -202,3 +204,16 @@ jobs:
           name: lucee-coverage-${{ needs.build.outputs.version }}
           path: build
       - run: bash test/branches/offsets-corpus.sh
+
+  # The CommandBox module zip (commandbox/ + the agent + cfml/) installed in a clean CommandBox image and started on Lucee 6.2, 7.1 and 8.0: see test/commandbox/run.sh.
+  commandbox-module:
+    needs: build
+    runs-on: ubuntu-latest
+    name: CommandBox module (Lucee 6.2, 7.1, 8.0)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lucee-coverage-${{ needs.build.outputs.version }}
+          path: build
+      - run: bash test/commandbox/run.sh build/commandbox/commandbox-lucee-coverage-*.zip
