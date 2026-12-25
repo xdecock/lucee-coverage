@@ -5,7 +5,8 @@
 It is built from this repository; it is not published anywhere yet.
 
 > **Development and CI only: do not enable on a production server.** The agent records every executed line of every page, replaces the server's execution log,
-> and the module rewrites the server's Lucee configuration (the `/luceecoverage` mapping; the config file is copied to `<file>.bak-<UTC timestamp>` first).
+> and the module rewrites the server's Lucee configuration (the `/luceecoverage` mapping; the config file is copied to `<file>.bak-<UTC timestamp>` first;
+> the file is then written anew, so its comments and formatting are not kept).
 > The module prints a warning to that effect when it enables the agent or writes the mapping. `box luceecoverage cleanup [server name]` (server stopped) removes the mapping
 > and the marker file `.luceecoverage-mapping` that the module wrote, and only those (a `/luceecoverage` mapping of your own is never touched; the marker is kept, with a message, when cleanup cannot remove the mapping or confirm that it is gone); to stop the agent set `enable` to `false`.
 
