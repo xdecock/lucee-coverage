@@ -20,6 +20,19 @@ import org.junit.jupiter.api.Test;
 class ProbeOnceTest {
 
     @Test
+    void aForcedRunDoesNotReplaceTheAnswerOfTheFirst() {
+        ExecQuirks.forget();
+        try {
+            Map<String, Object> first = ExecQuirks.unknown("first");
+            ExecQuirks.remember(first, true);
+            ExecQuirks.remember(ExecQuirks.unknown("forced"), false);
+            assertSame(first, ExecQuirks.cached());
+        } finally {
+            ExecQuirks.forget();
+        }
+    }
+
+    @Test
     void astQuirksIsComputedOnceWhateverTheCallers() throws Exception {
         // the key is the class loader of the hint: a class of this project has one (the answer, "no parser" here, is kept like any other)
         Class<?> hint = ProbeOnceTest.class;

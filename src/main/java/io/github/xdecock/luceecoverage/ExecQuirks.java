@@ -206,7 +206,7 @@ public final class ExecQuirks {
             Requests.View view = scratch.view();
             Coverage.PageHits hits = Coverage.pageHitsOf(classes, canonical, PageFiles.scriptShift(), view);
             if (!hits.isInstrumented()) {
-                return remember(unknown("the subject has no logged statement (compiled before the agent, or left out of it)"));
+                return remember(unknown("the subject has no logged statement (compiled before the agent, or left out of it)"), staticRan);
             }
             List<Integer> jumpLines = null;
             if (Coverage.countsJumps()) {
@@ -217,7 +217,7 @@ public final class ExecQuirks {
                     }
                 }
             }
-            return remember(interpret(source, hits.getOffsets(), staticRan, jumpLines));
+            return remember(interpret(source, hits.getOffsets(), staticRan, jumpLines), staticRan);
         } catch (Exception | LinkageError e) {
             return unknown("the probe failed: " + e.getClass().getSimpleName() + ": " + String.valueOf(e.getMessage()).replace('\n', ' '));
         } finally {
@@ -225,8 +225,14 @@ public final class ExecQuirks {
         }
     }
 
-    private static Map<String, Object> remember(Map<String, Object> found) {
-        cached = found;
+    /**
+     * Keeps the answer of a first run only: a repeated one (forced) cannot run the static block again, so it knows less than what is kept, and
+     * capabilities() would read that.
+     */
+    static Map<String, Object> remember(Map<String, Object> found, boolean firstRun) {
+        if (firstRun) {
+            cached = found;
+        }
         return found;
     }
 }
