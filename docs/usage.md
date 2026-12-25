@@ -260,7 +260,7 @@ absolute path of a source under the root and source folder given to `init()`.
 
 | call | answer |
 |---|---|
-| `capabilities()` | `{apiVersion: 1, branches, expressions, spans, exactCounts, lucee, astFromPath, parser, analysis, pseudoConstructorLogged, partialLines, offsets, version, expressionsReason, recorder, limits}`. `branches`: the sources can be parsed (`astFromPath` with usable positions, Lucee 7.0.1.100+, or on Lucee 5.3 to 7.0.1.50 the Java analysis with the engine's compiler; known before a capture). `parser` (informational, additive): where the tree comes from, `"compiler"`, `"astFromPath"` or `"none"` (`branches` is false). `expressions`: the agent counts the jumps (`Coverage.countsJumps()`), so `and`, `or`, `ternary` and `elvis` decisions exist; a fact of the running JVM, not to be cached across runs. `spans`: the decisions carry spans. `exactCounts`: `false` while the jump counters are plain stores (the counts of expression arms may be low under concurrency, `hits > 0` is exact; a report can say "counts may be low"). `pseudoConstructorLogged` (informational, additive): `true` when the running agent logs the statements of a component outside its functions (`this.x = 1`, `variables.x = 1`, `property`, a `cfset` or `if` in the body: see [the agent](agent.md#the-statements-outside-the-functions-of-a-component)), so that `lines()` lists them; `false` for the bundle, for an agent started with `pseudoconstructor=off`, for an engine whose compiler the agent did not recognise, and for an agent that predates it (a consumer that does not find the field reads `false`). `lucee`, `astFromPath`, `analysis`, `version` and `expressionsReason` are informational and optional: `version` is the build version of lucee-coverage, `expressionsReason` is `""` when `expressions` is true and otherwise `agent-not-started-with-expressions` (the agent runs without `=expressions`), `bundle-mode` (the bundle has no jump probes), `no-agent` or `engine-without-ast` (no usable parse: neither `astFromPath` nor the engine's compiler can be reached; on Lucee 5.3 to 7.0.1.50 the compiler parses, so it is not that reason there); and the engine's version string, whether the engine has `astFromPath` (not a promise that its tree is the one used: see `parser`), and the implementation this instance runs (`"java"` or `"cfml"`, `auto` resolved when `Coverage.cfc` was created). On Lucee 5.3 to 7.0.1.50 `expressions`, `spans` and `offsets` are true like on 7.1 (`expressions` with the agent started with `=expressions`: else `agent-not-started-with-expressions`), `parser` is `compiler`, `limits` is `[]` and `analysis` is `java` (`astFromPath` is false before 7.0.0.296, true on 7.0.0.296 to 7.0.1.50: it is there, its tree is not used). `recorder` and `limits` are additive too: see [how capabilities() finds out](#how-capabilities-finds-out). |
+| `capabilities()` | `{apiVersion: 1, branches, expressions, spans, exactCounts, lucee, astFromPath, parser, analysis, pseudoConstructorLogged, partialLines, offsets, version, expressionsReason, recorder, limits, perRequest, perRequestAuto, recorderProfile, fileHits, recompile}`. `perRequest` and `perRequestAuto` (additive, absent means false): per-request coverage is available, see [Per-request coverage](#per-request-coverage). `recorderProfile` (additive, absent means `"java"`) is `"java"` here; `fileHits` and `recompile` (additive booleans, absent means `false`) say that `Coverage.fileHits(path)` and `Coverage.recompile(path)` exist and work on this engine, see [reading the hits of a file](#reading-the-hits-of-a-file-without-a-page-class-filehits-and-recompile). `branches`: the sources can be parsed (`astFromPath` with usable positions, Lucee 7.0.1.100+, or on Lucee 5.3 to 7.0.1.50 the Java analysis with the engine's compiler; known before a capture). `parser` (informational, additive): where the tree comes from, `"compiler"`, `"astFromPath"` or `"none"` (`branches` is false). `expressions`: the agent counts the jumps (`Coverage.countsJumps()`), so `and`, `or`, `ternary` and `elvis` decisions exist; a fact of the running JVM, not to be cached across runs. `spans`: the decisions carry spans. `exactCounts`: `false` while the jump counters are plain stores (the counts of expression arms may be low under concurrency, `hits > 0` is exact; a report can say "counts may be low"). `pseudoConstructorLogged` (informational, additive): `true` when the running agent logs the statements of a component outside its functions (`this.x = 1`, `variables.x = 1`, `property`, a `cfset` or `if` in the body: see [the agent](agent.md#the-statements-outside-the-functions-of-a-component)), so that `lines()` lists them; `false` for the bundle, for an agent started with `pseudoconstructor=off`, for an engine whose compiler the agent did not recognise, and for an agent that predates it (a consumer that does not find the field reads `false`). `lucee`, `astFromPath`, `analysis`, `version` and `expressionsReason` are informational and optional: `version` is the build version of lucee-coverage, `expressionsReason` is `""` when `expressions` is true and otherwise `agent-not-started-with-expressions` (the agent runs without `=expressions`), `bundle-mode` (the bundle has no jump probes), `no-agent` or `engine-without-ast` (no usable parse: neither `astFromPath` nor the engine's compiler can be reached; on Lucee 5.3 to 7.0.1.50 the compiler parses, so it is not that reason there); and the engine's version string, whether the engine has `astFromPath` (not a promise that its tree is the one used: see `parser`), and the implementation this instance runs (`"java"` or `"cfml"`, `auto` resolved when `Coverage.cfc` was created). On Lucee 5.3 to 7.0.1.50 `expressions`, `spans` and `offsets` are true like on 7.1 (`expressions` with the agent started with `=expressions`: else `agent-not-started-with-expressions`), `parser` is `compiler`, `limits` is `[]` and `analysis` is `java` (`astFromPath` is false before 7.0.0.296, true on 7.0.0.296 to 7.0.1.50: it is there, its tree is not used). `recorder` and `limits` are additive too: see [how capabilities() finds out](#how-capabilities-finds-out). |
 | `lines(path)` | struct, line number (as a string) -> hits: exactly the executable lines, 0 when never run. A line with a decision but no statement of its own is a key too. With the agent (`pseudoConstructorLogged`) the statements of a component outside its functions are lines: their hits are the number of instances created (a child that `extends` a parent credits the parent's lines too), not comparable with the hits of a function's line; `static { }` blocks and default argument values are never lines. Empty for a page that was not instrumented. Throws `lucee.coverage.page` when the page cannot be loaded. |
 | `branches(path)` | array of decisions, sorted by line then by where the first span starts (decisions of statements and of expressions interleaved). `[]`, never an error, when the file cannot be analysed, when the engine cannot parse, and when the source is not the one that was recorded (its CRC-32 differs: checked at each call). A file that never ran gives its decisions with 0 hits. |
 | `getBranchesNotMeasured(path)` | array of `{line, reason}`: what the analysis left out, so that an absent decision is not read as "no branch". |
@@ -303,7 +303,7 @@ A decision is `{kind, line, reached, arms: [{label, hits, measurable}], conditio
   ternary the same node for its two results (LDEV-5977, `limits` has `ternary-spans`), so a ternary has no spans there (the other kinds do), and a statement
   whose ternary holds an `&&`, `||`, `?:` or another ternary is not measured (`jump-count-mismatch`).
 - **`offset`** (additive, on every point of a span and of a `condition`; `capabilities().offsets`): the 0-based position of the point in **UTF-16 units from the start of the file, a byte order mark not counted**: the
-  coordinates of `Coverage.pageHits().getOffsets()`. It is the same position as `line` and `column` (`offset = start of the line + column - 1`; a tab is 1, an astral character 2, a CR before an LF is the last
+  coordinates of `Coverage.fileHits( path ).offsets`. It is the same position as `line` and `column` (`offset = start of the line + column - 1`; a tab is 1, an astral character 2, a CR before an LF is the last
   character of its line), `to` is exclusive: `source.substring(from.offset, to.offset)` is the text of the span (BOM removed from the source first). The same on every engine that gives it.
 - **`condition`** (additive, optional, `{from, to}` as a span's points): where the decision's tested expression is, for a consumer that matches a range of the source (a mutant) to a decision by containment. The range is
   trimmed and completed as a span is (brackets that belong to the expression and comments inside it are in; a comment at an end is out); one that cannot be closed means no key, never a guess. Per kind:
@@ -355,6 +355,125 @@ body is a statement of its own (an offset of its own, a count of its own) on the
 - What it does **not** say: which part of the line it is (no position, no span: the statements that ran are not told apart from the ones that did not), that a statement that ran ran to its end (a statement that threw counts as run), and nothing about the parts of an expression, which are the decisions of `branches()`. A line with a single statement is never listed (a function that was never called is a line with 0 hits). Statements that all ran, even a different number of times, or none, are not partial.
 - Computed from the counts of each statement, with no parse of the source: the same on every engine (`partialLines` in `capabilities()` is `true` wherever the recorder is usable, `branches` false or not), the same answer from both analyses (`Coverage.cfc` calls `analysis/PartialLines.java` or `PartialLines.cfc`; `equivalence/run.sh` compares them). It is `[]`, never an error, for a file that cannot be analysed, for a page that was not instrumented, for a source that changed since the capture, and for **a capture that dropped hits** (the [budget](#large-runs-the-budget-of-recorded-statements) was spent: a statement that ran could read 0, and the lines say nothing rather than a wrong thing).
 - The line is the one `lines()` uses, so a statement of a pseudo-constructor counts as one line like any (its hits are instances created; a function line and such a line are not compared).
+
+## Per-request coverage
+
+By default one capture is global: `begin()` clears the counters, everything that runs is added to them, `report()` stops and reads. Two bundles run at the same time are mixed, and a
+consumer that wants "what did *this* request run" cannot ask. Per-request coverage keeps the counters of each request apart (one thread writes them, so they are exact), adds them to the global
+ones when the request ends, and gives each request a report with the same shapes as the global one. Nothing changes when it is not used (see [the cost](#what-it-costs)).
+
+**Two ways in, which can be mixed**
+
+```cfml
+cov = new luceecoverage.Coverage( root = ..., mapping = ..., source = "src", level = "full" );
+cov.begin();                          // once: the capture. It is never restarted between requests.
+
+// 1. Explicit pair (for example a test runner, per spec or per bundle): the caller names the request.
+cov.beginRequest( "bundle-17" );      // on the thread of the request: what this request runs from now on is counted for it
+try { runTheBundle(); }
+finally { report = cov.endRequest( "bundle-17" ); }   // a Coverage for that request alone (same as cov.forRequest( "bundle-17" ))
+report.lines( path );  report.branches( path );  report.partialLines( path );  report.getBranchesNotMeasured( path );  report.measure();
+cov.releaseRequest( "bundle-17" );    // frees the report
+
+// 2. Automatic (for example mutation testing, a server measured by many parallel requests): every request is a request, with an id of its own.
+cov.perRequestAuto( true );           // once
+// ... inside any request, in a finally:
+id = cov.currentRequest();            // "auto-12"; "" outside a request or when the mode is off
+mine = cov.forRequest( id );          // readable from inside the request: what it has run so far; and by id after it ends, until released
+```
+
+- **The call shape.** `cov.forRequest( id )` returns a `Coverage` with the settings of `cov` whose `lines()`, `branches()`, `partialLines()`, `getBranchesNotMeasured()`, `measure()` and `report()` answer for that
+  request. The four per-file calls also take the id as an optional last argument (`cov.lines( path, id )`): the same thing, and the existing calls without it are unchanged. Keys, shapes and file paths are the global ones, so
+  per-request results can be merged with each other and with the global report.
+- **A request that never runs a file does not list it**: `measure()` and `report()` of a request leave out the files it did not run (`lines( path )` of such a file, asked directly, answers with 0 hits for each
+  executable line). An id that is unknown, released or expired answers as a request that ran nothing (an empty `measure()`, `lines()` at 0 with the keys of the file, `instrumented` as it is), never an error.
+  `endRequest( id )` returns the report whatever the id; `Coverage.endRequest( id )` (Java) answers `false` for an id it does not know.
+- **Tasks started by the request are credited to it.** A `cfthread`, a parallel `each`/`map`/loop, an `async` runs on a page context of its own, with the request's as its parent (`PageContext.getParentPageContext()`): its counters
+  join the request that was running on the thread that started it, when it started it (a task started outside a request is not credited to a later one). The task must run its first statement while that request has not ended: the
+  request is kept running by the tasks that have, so a `cfthread` that is not joined and only gets going after the request is over is not part of it (it is a request of its own in the automatic mode, global figures only otherwise). The report of a request is complete when it, and the tasks it started, have ended: `join` them before you read it (a read before reads what they have counted so far). Until then the request counts as running: it is not expired or dropped, though after `endRequest` its id can be used again.
+- **A `cfinternalRequest` made inside an explicit request is part of it.** It runs on a page context of its own, on the same thread; with the automatic mode off its statements and jumps are counted
+  for the explicit request. With the automatic mode on it is a request of its own, like every page context that no request started.
+- **Abort and timeout.** The request's counters live in the execution log of its page context, which Lucee releases after an `abort`, a timeout or an error as it does after a normal end: that release ends the request
+  (what it counted is kept, and added to the global counters). An explicit request that was never ended is ended the same way. Nothing leaks: the counters of a running request are the only thing held, and a request that is
+  released by a thread other than its own (a timeout) is ended from that thread.
+- **How long a report is kept.** A finished report stays until `releaseRequest( id )` (on a request that is still open: its id stays taken until it ends, and no report is then kept), or until it expires: at most `-Dlucee.coverage.maxRequests` finished reports (default 256, the oldest goes first), none older than
+  `-Dlucee.coverage.requestTtl` seconds (600), and together no more recorded statements than the budget of a capture (`maxEntries`). Running requests are not dropped by that, and each one ends when Lucee releases its page context (also an explicit request that was never ended). As a safety net, at most `-Dlucee.coverage.maxLiveRequests` explicit requests (default 1024) are open at once: `beginRequest` over the limit first ends the oldest open one, whose report is kept like a finished one (it is not dropped). A new `start()` forgets every report (a request
+  still running goes on, and ends into the capture it began in: it is not in the new one).
+- **The budget.** A request records at most `-Dlucee.coverage.maxRequestEntries` distinct statements (default: the smaller of `maxEntries` and 100 000; a higher setting than `maxEntries` is brought down to it), counted for each of its page contexts: the request and every task it starts has that budget of its own while it runs; the hits of the ones that do not fit are counted as dropped, for the request (`droppedHits( id )`, and
+  `partialLines()` of the request is `[]` as for a capture) and, when it ends, in the global `droppedHits()`. `report()` of a request gives its own `dropped`; its `stale` is that of the whole capture, and `fileHits()` is not answered for a request. The global budget applies to the global counters as before, when the requests are folded into them.
+
+### When the global report is complete
+
+The global counters are the sum of the requests **that have ended**. While a request runs, its counts are in its own report, not in the global one:
+
+- A **global read during a running request does not include it** (it is not lost: it is added when the request ends). `requestsRunning()` (`Coverage.requestsRunning()`) is the number of requests and tasks that have not ended: when it is 0 the global
+  counters and every report are final. A consumer that reads the global report while it is not 0 gets a count that can only be low.
+- **`stop()` does not wait.** It stops recording and adds the requests that are still running to the global counters at that moment (each once: their end adds nothing more); what a running thread records in the very instant of the call is the only
+  thing it can miss. After `stop()` those requests keep their own report (what they counted before it). `requestsRunning()` after `stop()` says how many were still running, if the caller wants to know that the figures are complete.
+- **Optionally, a global read can include the running requests**: `cov.liveGlobalRead( true )` (off by default) makes `lines()`, `measure()`, `jumps` and `droppedHits()` of the global report read the folded counters plus what the running requests
+  have counted, under the lock a request's fold also takes (a request is added once, running or folded, never both; the fold of a request that ends while the read runs waits for the read, which is short). The sum can be **low** (a thread that
+  goes on counting while it is read is read as of that moment), **never high**, never goes down from one read to the next, and equals the exact total once the requests have finished. It costs a pass over the running requests' counters on each global read,
+  and nothing on the hit path. `hits > 0` is exact once the thread has run the statement. It does not make a count exact while a request runs.
+- **Exactness.** A request's counts are written by one thread: they are exact once it has ended (and, for a running request, as of the moment they are read). The expression-arm counts of `=expressions` are per request too, so they are exact per
+  request; the global ones stay plain stores (`exactCounts` is `false`: two requests that are not in the per-request mode, or code that runs outside any request, can still lose a count).
+
+### What it costs
+
+Off (no `perRequestAuto( true )`, no request open): the hit path does what it did, plus one field read and one volatile read of a flag. On: no atomic and no shared structure on the hit path (a plain-store counter of the request found through
+two hash reads, as the global counter is today), one thread-local lookup per jump in `=expressions` mode, and, when a request ends, one pass over what it recorded (about 0.3 to 0.6 µs a recorded statement, so 6 to 12 ms for a request of
+20 000 distinct statements). Memory is the request's recorded statements, about 200 bytes each, held until it ends (and for a report until it is released). Measurements: [docs/per-request-study.md](per-request-study.md).
+
+### `capabilities()`
+
+`perRequest` (the explicit pair is available), `perRequestAuto` (the automatic mode is available) are booleans, absent means false; both are true on the bundle and the agent of this version. They say the calls exist: the consumer switches the automatic
+mode on with `perRequestAuto( true )`. (`apiVersion` stays 1: the fields are additive.) Whether the counters being read are final is not in `capabilities()` (it changes in time): ask `requestsRunning()`.
+
+## Reading the hits of a file without a page class: `fileHits` and `recompile`
+
+A tool that rewrites sources and measures what ran, many times a second (a mutation tester: instrument a file, run the tests, restore it), has no use for
+`Coverage.cfc`'s folder walk. Two static calls on the recorder class do the two things it needs, from CFML
+(`createObject("java", "io.github.xdecock.luceecoverage.Coverage")`) or from Java, in a request thread of Lucee 5.3 to 8.0, with the bundle or the agent.
+`Coverage.cfc` has thin `fileHits(path)` and `recompile(path | array)` that call them (the instance does not use its `root` or `source` for them).
+Whether this recorder has them is in `capabilities()` (`fileHits`, `recompile`, both additive, absent means `false`; `recorderProfile` is `"java"`, also
+additive, absent means `java`; `apiVersion` stays 1).
+
+| call | answer |
+|---|---|
+| `Coverage.fileHits(path)` | `{ offsets: { "<offset>": hits, ... }, lines: { "<line>": hits, ... }, crc32: "<8 lowercase hex>", instrumented: true \| false }`, a struct (ordered; with `offsets` ordered by offset). One key per counted statement, `0` when it did not run. The key is the 0-based position in **UTF-16 units from the start of the text, a byte order mark not counted**, the same offsets as `spans[].offset`; the hits of every page class of the file are added (one per mapping that reaches the folder, and the statements of an inherited component or a closure that sit on another class). `crc32` is the CRC-32 of the **raw bytes of the file, a BOM included** (`getCrc32()`). `instrumented` is `isInstrumented()`'s: `false`, with `offsets: {}`, for a file with no statement the log reports (an interface, an empty component) or a page compiled before the log was on: not an error. |
+| `Coverage.recompile(path)` | Makes the next request or compile of the file read it again, whatever the engine's freshness check says, and drops what the recorder holds for the previous compilation of the file. Returns how many page sources were flushed (one per mapping of the request that reaches the file). Also `recompile(array)` / `recompile(list)` (the total). |
+| `Coverage.supportsFileHits()`, `Coverage.supportsRecompile()` | What `capabilities().fileHits` and `capabilities().recompile` say. `supportsRecompile()` needs a request (it asks the engine's page sources). |
+
+**Where the page is looked up.** Inside the call, from the page context of the calling request: the page sources of the file in every mapping of the request (the
+application's `this.mappings`, the server's mappings, component and custom tag mappings) whose folder contains `path`, as `Coverage.cfc` does. A page that is
+loaded is asked again for its page (the engine recompiles it if its own check says it changed); when none is loaded, the first mapping loads (compiles) it, so a
+file nobody ran is `instrumented: true` with every statement at 0. `path` is the canonical absolute path, the keys of `lines()` and `branches()`.
+
+**Errors.** `fileHits` throws type `lucee.coverage.page` (a Java caller gets `PageFiles.PageError`) with the path in the message when the path is not a file, is under
+no mapping of the request, or does not compile (the message ends with the engine's reason), and when it is not called from a Lucee request (a plain Java thread).
+`recompile` throws the same type for a path under no mapping or outside a request; it never throws for a file that was not loaded or no longer exists.
+
+**Which paths are accepted.** `path` is resolved under the mappings of the request, and is bounded: once symlinks and `..` are resolved (the canonical path), it must be a regular file (not a directory) that lies under the physical
+folder of a mapping of the request (so a symlink inside a mapping that leads out of it is refused), and its extension must be one the engine runs as CFML (`lucee.runtime.config.Constants.getExtensions()`; `cfm`, `cfml`,
+`cfc` and `cfs` when the engine does not say). Any other path raises `lucee.coverage.page` with a message that names the rule ("not a regular file", "not a CFML file", "not under a mapping"), and nothing of the file's
+content, CRC-32 or offsets. Within these rules any readable CFML file under a mapping is read, so pass paths your own tooling chose, not request input; `recompile` of a file that no longer exists is still accepted.
+
+**While a capture runs, and after `stop()`.** `fileHits` reads what `start()` has recorded so far: during a capture it is live (call it again, the numbers have moved),
+after `stop()` it is frozen until the next `start()`, which clears it (statements back to 0). It does not depend on the capture state otherwise, and before any
+`start()` every statement is 0. Nothing is cached: each call reads the file's bytes and the recorder again. It is safe to call from several threads.
+
+**`recompile`: what it does and on which engines.** `pagePoolClear()` is not enough for this: it drops the pages from the pool, but the engine then loads the
+compiled class it kept in its classes folder when the source's modification date is the one it recorded, so a file rewritten within the date's resolution (or with the date
+put back) keeps its old page, and with an `inspectTemplate` of `never` or `once` a rewritten file is never looked at. `recompile` calls the page source's own
+`flush()` for each mapping that reaches the file, which drops the page and deletes its class file, and then removes from the recorder the hits keyed by the file's path and by its
+earlier page classes, and every remembered counter (so no new hit goes to a counter that was dropped). Verified (`test/filehits/run.sh`, a mapping with
+`inspect: "never"` and the modification date put back after each of six rewrites in about a second, the next request runs the new source, `fileHits` shows its
+statements and CRC and none of the earlier hits): **Lucee 5.3.12.1, 5.4.8.2, 6.0.4.10, 6.1.2.47, 6.2.9.4, 7.0.6.10, 7.1.2.195 and 8.0.0.310** with the agent, and 6.2, 7.1 and 8.0 with the bundle.
+The probe that chose `flush()` (a rewrite with the same size and the same date, `inspect` `never` and `once`, on every engine above) found that `pagePoolClear()`,
+`PageSource.clear()` and `Mapping.flush()` all leave the old page, while `PageSource.flush()` and `Mapping.clear(path)` read the file again; `capabilities().recompile` is `true`
+where the page sources have a `flush()` and `false` where they do not (none of those engines).
+Limits: the mappings it flushes are those the calling request sees (a page loaded through a mapping of another application is not touched, and its hits stay); a
+request still running on the old page while `recompile` is called may lose or add a few hits; the page sources of other requests' components that were already
+instantiated keep running the old code (an object made before the call is the old class).
 
 ## Large runs: the budget of recorded statements
 

@@ -198,6 +198,40 @@ What it costs and what it does not do:
   An agent jar older than this change cannot call its own classes from CFML on Lucee 7.0.0.294 to 7.0.2.97 (`recorder` is `blocked`, see the boot classpath note above): use the current jar.
 - **Bundle mode** does not count them: it needs the agent.
 
+## Per-request coverage
+
+The execution log Lucee gets is built **per page context** (`ExecutionLogFactory.getInstance(pc)` when Lucee initialises it, `release()` when it releases it: also after an `abort`, a timeout or an error), so the log object is the natural owner of a request's
+counters. [Usage](usage.md#per-request-coverage) has the calls; this is how the agent does it, and what was measured.
+
+- **Which request an event belongs to** (no map, no thread-local on the statement path): the `Hook.Log` of a page context holds a `Requests.Part` (plain field). A statement event reads that field; when it is null (the feature is off, or this
+  log has no request) the event goes to the global counters exactly as before. The `exeLogStart` receiver is the page context's own log, so the page context identifies the request for free. The thread that runs the log is remembered (a
+  `Thread.currentThread()` compare per event, no lookup) so that the jump probes of `=expressions`, which are static calls from the page class with no page context, can find the request: the part is bound to the thread in a `ThreadLocal`, read
+  once per jump, only while the feature is on (`Requests.on`, a volatile flag).
+- **Tasks.** A `cfthread` or parallel closure runs on a page context cloned from its parent (`PageContextImpl.getParentPageContext()`, present on Lucee 5.3 to 8.0, found by name by reflection). At its first event the child's log asks for the parent's
+  log (`PageContextImpl.getExecutionLog()`, Lucee 7.1 and later, else the private field `execLog`) and joins its request. The child's counters are its own (one writer) and are merged into the request's report when the task's log is released.
+- **Explicit begin/end** finds the log of the caller's page context the same way (`getPageContext()` is passed by `Coverage.cfc`; `Coverage.beginRequest( id )` alone uses the log that last recorded on the thread). It puts a fresh part in the log and puts
+  the previous one back at the end, so an explicit request inside an automatic one, or nested, works; `begin` and `end` must run on the thread of the request.
+- **Fold at the end, not dual-write.** A part is added to the global counters (`Recorder.State`) when it ends, once (a flag under a lock), and merged into the request's report. The alternative, every event updating the request's and the global counter, costs the
+  global path plus the request's (measured below) and keeps the shared structure the feature is meant to avoid; the price of folding is that the global report is complete only when the requests have ended, which `stop()` and `requestsRunning()` handle
+  ([usage](usage.md#when-the-global-report-is-complete)).
+- **Counters.** A counter is a `long` written with an opaque store by its one thread (no fence, no atomic) and read by whoever reports: a read while the thread runs can be low, never corrupt. The maps from path or page class to counters are `ConcurrentHashMap`s
+  that only the request's thread writes (they are read by reporters), the per-statement site cache is a plain `HashMap` that only that thread touches and that is dropped when the part ends (it holds page sources: it must not outlive the request).
+- **Memory.** A part holds one counter per distinct statement the request ran (about 200 bytes), bounded by `maxRequestEntries`, and, in `=expressions`, 4 KB for each 256 jumps of the pages it ran. When it ends it is merged into the request's report (the part
+  is garbage); reports are capped in number, age and size (usage). The jump counters of the JVM are not per request: the global ones, `Probes`, stay what they were and receive each part's jumps when it is folded (only for the capture the part began in).
+- **Modes.** The agent (statements, with or without `=expressions`) and the bundle (`LineRecorder`, statements; it counts no jump) both support it; the integration suite runs it on both. Not supported: a log that is not the agent's or the bundle's (a configured debugging log
+  replaced by the agent has no requests).
+- **Limits.** A request that begins and ends on different threads is not supported (explicit `begin`/`end`; automatic is unaffected: the part is found through the log). Lucee 5.3 and 6.x have no `getExecutionLog()`: the private field is read. A page context that a request creates
+  and that is not a child (a new request to itself through `cfhttp`) is another request.
+
+## Reading one file's hits, and recompiling it
+
+`Coverage.fileHits(path)` and `Coverage.recompile(path)` work the same with the agent and the bundle: they look the file's pages up in the mappings of the calling
+request (no page class to give) and read or reset what the recorder holds, see [usage.md](usage.md#reading-the-hits-of-a-file-without-a-page-class-filehits-and-recompile).
+With the agent, `recompile` also relies on the per-source caches of the hook: it drops every remembered counter of the capture (they are rebuilt by the next hit of each
+statement, one stack walk each), because the cache is keyed by the template that ran, which a recompilation keeps. A file recompiled this way is recorded by its new page
+class from the first request (the hook still remembers the old class of the template, so the statements of the new page are recorded by class, which `fileHits` adds). Verified
+with the agent on Lucee 5.3 to 8.0 (`test/filehits/run.sh`, `MODE=agent`).
+
 ## What was verified
 
 The integration test (`MODE=agent`, see [CONTRIBUTING.md](../CONTRIBUTING.md)) runs the fixture app through the agent

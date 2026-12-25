@@ -13,6 +13,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 
 import io.github.xdecock.luceecoverage.Recorder;
+import io.github.xdecock.luceecoverage.Requests;
 
 /**
  * Counts which way every conditional jump of a compiled page goes, for the branches inside an expression (a ternary, the
@@ -108,6 +109,11 @@ public final class Probes {
     private static final int CHUNK_BITS = 11;
     private static final int CHUNK = 1 << CHUNK_BITS;
     private static final VarHandle CELL = MethodHandles.arrayElementVarHandle(long[].class);
+    /**
+     * What the requests that ended counted, in chunks like {@link #chunks} and added to them when read. Only written under the lock of this class:
+     * {@code count()} reads a cell and writes it back without one, which could put back the value from before a whole request was added to it.
+     */
+    private static volatile long[][] folded = new long[8][];
 
     private Probes() {
     }
@@ -186,6 +192,11 @@ public final class Probes {
                     long[][] all = chunks;
                     all[chunk] = null;
                     chunks = all;
+                    long[][] sums = folded;
+                    if (chunk < sums.length) {
+                        sums[chunk] = null;
+                        folded = sums;
+                    }
                 }
             }
         }
@@ -203,21 +214,70 @@ public final class Probes {
     }
 
     /** The jumps of a page class as maps (line, method, opcode, fall, taken), in code order; empty when it was not transformed. */
-    public static synchronized List<Map<String, Object>> jumps(Class<?> pageClass) {
+    public static List<Map<String, Object>> jumps(Class<?> pageClass) {
+        return jumps(pageClass, null);
+    }
+
+    /**
+     * The jumps with the counts of one request ({@code view} not null: the jumps themselves are the page's, the counts are the request's), or the
+     * global ones; with {@link Requests#liveRead()} the global ones include the requests still running. Read under {@link Requests#lockRead()}.
+     */
+    public static List<Map<String, Object>> jumps(Class<?> pageClass, Requests.View view) {
+        boolean live = view == null && Requests.liveRead();
+        if (live) {
+            Requests.lockRead();
+        }
+        try {
+            return jumpsOf(pageClass, view, live);
+        } finally {
+            if (live) {
+                Requests.unlockRead();
+            }
+        }
+    }
+
+    /** Adds the jump cells of a part that ended (or that stop() folds) to the global ones, in {@link #folded}. */
+    public static synchronized void fold(Requests.Part part) {
+        part.forEachJump((id, taken, n) -> {
+            long[][] live = chunks;
+            int chunk = id >>> CHUNK_BITS;
+            if (chunk >= live.length || live[chunk] == null) {
+                return;
+            }
+            long[][] all = folded;
+            if (chunk >= all.length) {
+                all = java.util.Arrays.copyOf(all, live.length);
+            }
+            if (all[chunk] == null) {
+                all[chunk] = new long[CHUNK * 2];
+            }
+            folded = all;
+            int cell = ((id & (CHUNK - 1)) << 1) | (taken ? 1 : 0);
+            CELL.setOpaque(all[chunk], cell, (long) CELL.getOpaque(all[chunk], cell) + n);
+        });
+    }
+
+    /**
+     * The sites of a page class, copied under the lock of this class: the counts are read after it is released. A request's view takes the request's
+     * lock, and the end of a part holds that lock while it takes this one ({@link #fold}): reading a view under it would deadlock.
+     */
+    private static synchronized List<Site> sitesOf(Class<?> pageClass) {
         ClassLoader loader = pageClass.getClassLoader();
         Owner owner = loader == null ? null : OWNERS.get(loader);
         List<Site> found = owner == null ? null : owner.byClass.get(pageClass.getName());
-        if (found == null) {
-            return Collections.emptyList();
-        }
+        return found == null ? Collections.emptyList() : new ArrayList<>(found);
+    }
+
+    private static List<Map<String, Object>> jumpsOf(Class<?> pageClass, Requests.View view, boolean live) {
+        List<Site> found = sitesOf(pageClass);
         List<Map<String, Object>> out = new ArrayList<>(found.size());
         for (Site s : found) {
             Map<String, Object> m = new HashMap<>();
             m.put("line", s.line);
             m.put("method", s.method);
             m.put("opcode", s.opcode);
-            m.put("fall", counter(s.id, false));
-            m.put("taken", counter(s.id, true));
+            m.put("fall", view != null ? view.jump(s.id, false) : counter(s.id, false) + (live ? Requests.liveJump(s.id, false) : 0L));
+            m.put("taken", view != null ? view.jump(s.id, true) : counter(s.id, true) + (live ? Requests.liveJump(s.id, true) : 0L));
             out.add(m);
         }
         return out;
@@ -226,7 +286,12 @@ public final class Probes {
     /** Forgets the counts (a new capture), not the jumps. */
     public static synchronized void reset() {
         purge();
-        for (long[] chunk : chunks) {
+        zero(chunks);
+        zero(folded);
+    }
+
+    private static void zero(long[][] all) {
+        for (long[] chunk : all) {
             if (chunk != null) {
                 for (int i = 0; i < chunk.length; i++) {
                     CELL.setOpaque(chunk, i, 0L);
@@ -236,9 +301,24 @@ public final class Probes {
     }
 
     private static long counter(int id, boolean taken) {
-        long[] cells = chunks[id >>> CHUNK_BITS];
+        return read(chunks, id, taken) + read(folded, id, taken);
+    }
+
+    private static long read(long[][] all, int id, boolean taken) {
+        int chunk = id >>> CHUNK_BITS;
         // a chunk can be released after its sites were copied (see jumpsOf): the class was replaced during the read
+        long[] cells = chunk < all.length ? all[chunk] : null;
         return cells == null ? 0L : (long) CELL.getOpaque(cells, ((id & (CHUNK - 1)) << 1) | (taken ? 1 : 0));
+    }
+
+    /** For the tests: the cell count() reads and writes back. */
+    static long liveCell(int id, boolean taken) {
+        return read(chunks, id, taken);
+    }
+
+    /** For the tests: the write of a count() that read its cell earlier. */
+    static void liveCell(int id, boolean taken, long value) {
+        CELL.setOpaque(chunks[id >>> CHUNK_BITS], ((id & (CHUNK - 1)) << 1) | (taken ? 1 : 0), value);
     }
 
     /** For the tests: whether the counters of the chunk that holds the id are kept. */
@@ -258,6 +338,13 @@ public final class Probes {
 
     private static void count(int id, boolean taken) {
         if (Recorder.active) {
+            // A request in progress (per-request coverage) counts the jump in its own cells, which only this thread writes: see Requests.
+            if (Requests.on) {
+                Requests.Part part = Requests.current();
+                if (part != null && part.jump(id, taken)) {
+                    return;
+                }
+            }
             // Never throws into the page: an id that is not here (a table that grew meanwhile) is not counted.
             long[][] all = chunks;
             int chunk = id >>> CHUNK_BITS;

@@ -10,6 +10,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.LongAdder;
 
 import io.github.xdecock.luceecoverage.Recorder;
+import io.github.xdecock.luceecoverage.Requests;
 
 /**
  * What the code {@link Transformer} writes into Lucee calls. It is loaded by the bootstrap class loader, which cannot
@@ -42,7 +43,7 @@ public final class Hook {
             }
             Reflection r = REFLECTION.computeIfAbsent((ClassLoader) classLoader, Reflection::new);
             String path = (String) r.displayPath.invoke(pageSource);
-            Boolean accepted = FILTER.isEmpty() || FILTER.accepts(Recorder.canonical(path));
+            Boolean accepted = FILTER.isEmpty() || FILTER.acceptsPath(path);
             if (probes) {
                 String name = className(r, pageSource);
                 if (name != null) {
@@ -119,6 +120,7 @@ public final class Hook {
 
         /** {@code include=/a;/b,exclude=/c}: lists are separated by a semicolon, options by a comma. */
         static Filter parse(String args) {
+            boolean unresolved = false;
             java.util.List<String> include = new java.util.ArrayList<>();
             java.util.List<String> exclude = new java.util.ArrayList<>();
             if (args != null) {
@@ -146,10 +148,19 @@ public final class Hook {
                         if (path.trim().isEmpty()) {
                             continue;
                         }
-                        String folder = Recorder.canonical(path.trim()).replace('\\', '/');
-                        (key.equals("include") ? include : exclude).add(folder);
+                        try {
+                            String folder = Recorder.canonical(path.trim()).replace('\\', '/');
+                            (key.equals("include") ? include : exclude).add(folder);
+                        } catch (RuntimeException e) {
+                            // a filter that cannot be applied as asked must not measure more than was asked
+                            warn("cannot resolve the folder '" + path.trim() + "' of " + key + ": no page is instrumented");
+                            unresolved = true;
+                        }
                     }
                 }
+            }
+            if (unresolved) {
+                return new Filter(new String[] {"\0"}, new String[0]); // no path is under this folder
             }
             return new Filter(include.toArray(new String[0]), exclude.toArray(new String[0]));
         }
@@ -160,6 +171,17 @@ public final class Hook {
 
         boolean isEmpty() {
             return include.length == 0 && exclude.length == 0;
+        }
+
+        /** Whether the page at the path is wanted: not when the path cannot be resolved. */
+        boolean acceptsPath(String path) {
+            String canonical;
+            try {
+                canonical = Recorder.canonical(path);
+            } catch (RuntimeException e) {
+                return false;
+            }
+            return accepts(canonical);
         }
 
         Boolean accepts(String path) {
@@ -276,9 +298,50 @@ public final class Hook {
         }
     }
 
-    private static final class Log implements InvocationHandler {
+    private static final class Log implements InvocationHandler, Requests.Holder {
         private final Object pageContext;
         private final Reflection r;
+        private volatile boolean released;
+        /** the log is made when Lucee asks for it, on the thread that makes the page context */
+        private final Requests.Origin origin = Requests.Origin.here();
+        /** The counters of this log's request (per-request coverage), or null: the log records globally. Only the thread running the page context touches it. */
+        private volatile Requests.Part part; // volatile: end() replaces it from another thread (the cap on open requests)
+        private int attachTried; // the Requests.autoGeneration() of the last attempt, 0 = none
+
+        @Override
+        public Requests.Part requestPart() {
+            return part;
+        }
+
+        @Override
+        public void requestPart(Requests.Part p) {
+            part = p;
+        }
+
+        @Override
+        public Requests.Holder parentHolder() {
+            return Requests.holderOf(Requests.parentOf(pageContext));
+        }
+
+        @Override
+        public Requests.Origin origin() {
+            return origin;
+        }
+
+        @Override
+        public boolean isReleased() {
+            return released;
+        }
+
+        @Override
+        public void markReleased() {
+            released = true;
+        }
+
+        @Override
+        public boolean isTask() {
+            return Requests.parentOf(pageContext) != null;
+        }
 
         Log(Object pageContext, Reflection r) {
             this.pageContext = pageContext;
@@ -294,13 +357,31 @@ public final class Hook {
                 return;
             }
             String id = (String) args[1];
+            Requests.Part request = part;
+            if (request == null && Requests.on && attachTried != Requests.autoGeneration()) {
+                attachTried = Requests.autoGeneration();
+                request = Requests.attach(this);
+            }
+            if (request != null && request.abandoned()) {
+                request = null; // this thread started a new capture since: the statement is the new capture's, as its jumps are
+            }
+            if (request != null) {
+                request.touch();
+                Requests.Cell cell = request.site(source, id, (Integer) args[0]);
+                if (cell != null) {
+                    cell.inc();
+                    return;
+                }
+                resolve(null, request, source, (Integer) args[0], id);
+                return;
+            }
             Recorder.State state = Recorder.state();
             LongAdder counter = state.site(source, id, (Integer) args[0]);
             if (counter != null) {
                 counter.increment();
                 return;
             }
-            resolve(state, source, (Integer) args[0], id);
+            resolve(state, null, source, (Integer) args[0], id);
         }
 
         /**
@@ -309,7 +390,7 @@ public final class Hook {
          * current template's page when a closure runs on behalf of another file: only then is the statement recorded by
          * class (the path would be the caller's). Everything else stays recorded by path, as before.
          */
-        private void resolve(Recorder.State state, Object source, int position, String id) throws Exception {
+        private void resolve(Recorder.State state, Requests.Part request, Object source, int position, String id) throws Exception {
             Class<?> page = PAGE_WALKER.walk(frames -> frames.map(StackWalker.StackFrame::getDeclaringClass)
                 .filter(r.pageBase::isAssignableFrom).findFirst()).orElse(null);
             boolean known = true;
@@ -328,6 +409,12 @@ public final class Hook {
                     }
                 }
                 if (current != null && current != page) {
+                    if (request != null) {
+                        Requests.Cell cell = request.cell(page, position);
+                        request.cache(source, id, position, cell);
+                        cell.inc();
+                        return;
+                    }
                     LongAdder counter = state.counter(page, position);
                     state.cache(source, id, position, counter);
                     counter.increment();
@@ -339,6 +426,14 @@ public final class Hook {
             if (path == null) {
                 path = Recorder.canonical((String) r.displayPath.invoke(source));
                 r.paths.put(source, path);
+            }
+            if (request != null) {
+                Requests.Cell cell = request.cell(path, position);
+                if (known) {
+                    request.cache(source, id, position, cell);
+                }
+                cell.inc();
+                return;
             }
             LongAdder counter = state.counter(path, position);
             if (known) {
@@ -363,8 +458,12 @@ public final class Hook {
                     return proxy == args[0];
                 case "toString":
                     return "lucee-coverage agent execution log";
+                case "release":
+                    // Lucee releases the log with its page context, after an abort or a timeout as well: the request's counters end here
+                    Requests.released(this);
+                    return null;
                 default:
-                    return null; // init, end, release
+                    return null; // init, end
             }
         }
     }

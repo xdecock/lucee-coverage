@@ -1,6 +1,8 @@
 package io.github.xdecock.luceecoverage;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -131,6 +133,32 @@ public final class Recorder {
             return sum;
         }
 
+        /**
+         * Drops what this capture recorded for one file whose source was compiled again: the hits keyed by its path, those keyed by the
+         * classes of its earlier compilation, and every remembered counter (the cache of sites is keyed by the template that ran, which a
+         * recompilation keeps, so it may point at counters that were just dropped: it is rebuilt, one lookup per statement, by the hits to come).
+         */
+        public void forget(String canonicalPath, java.util.Collection<Class<?>> pageClasses) {
+            Requests.forget(this, canonicalPath, pageClasses); // first: a part that ends meanwhile folds what is left into the counters dropped below
+            long removed = 0;
+            Map<Integer, LongAdder> byPath = hits.remove(canonicalPath);
+            if (byPath != null) {
+                removed += byPath.size();
+            }
+            for (Class<?> pageClass : pageClasses) {
+                Map<Integer, LongAdder> byPage = hitsByPage.remove(pageClass);
+                if (byPage != null) {
+                    removed += byPage.size();
+                }
+            }
+            entries.addAndGet(-removed);
+            stale.remove(canonicalPath);
+            sites.clear();
+            recentDropped = new ConcurrentHashMap<>();
+            olderDropped = new ConcurrentHashMap<>();
+            recentDroppedSize.set(0);
+        }
+
         /** Counters held by this capture. */
         public long entries() {
             return entries.get();
@@ -139,6 +167,13 @@ public final class Recorder {
         /** Hits that found no counter and no room for one: above 0 the figures of this capture are short. */
         public long dropped() {
             return overflow.sum();
+        }
+
+        /** Hits a request could not record (its own budget was spent), added when its counters are folded into this capture. */
+        void addDropped(long hits) {
+            if (hits > 0) {
+                overflow.add(hits);
+            }
         }
 
         /** The counter already worked out for a statement, or null the first time it is seen (or when Lucee gave no id). */
@@ -258,11 +293,17 @@ public final class Recorder {
         return state.hitsByPage.get(pageClass);
     }
 
+    /**
+     * The canonical form of a path. A path that cannot be resolved is refused, not taken as written: what is compared with a folder, or read, is
+     * then never a path with a ".." or a link still in it.
+     *
+     * @throws UncheckedIOException when the file system cannot resolve the path
+     */
     public static String canonical(String path) {
         try {
             return new File(path).getCanonicalPath();
-        } catch (Exception e) {
-            return path;
+        } catch (IOException e) {
+            throw new UncheckedIOException("cannot resolve the path " + path + ": " + e.getMessage(), e);
         }
     }
 

@@ -2,11 +2,13 @@ package io.github.xdecock.luceecoverage.agent;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.PrintStream;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 
 import org.junit.jupiter.api.Test;
@@ -122,5 +124,15 @@ class HookFilterTest {
     @Test
     void canonicalPathsAreWhatTheRecorderUses() {
         assertEquals(Recorder.canonical("/tmp/../tmp"), Recorder.canonical("/tmp"));
+    }
+
+    /** A NUL is a path the file system cannot resolve: nothing is compared, read or instrumented as written. */
+    @Test
+    void aPathThatCannotBeResolvedIsRefused() {
+        assertThrows(UncheckedIOException.class, () -> Recorder.canonical("/app/src/\0/../a.cfc"));
+        assertFalse(parse("include=/app/src").acceptsPath("/app/src/\0/a.cfc"));
+        Hook.Filter filter = parse("include=/app/src,exclude=/app/\0");
+        assertFalse(filter.isEmpty());
+        assertFalse(accepts(filter, "/app/src/a.cfc"));
     }
 }
