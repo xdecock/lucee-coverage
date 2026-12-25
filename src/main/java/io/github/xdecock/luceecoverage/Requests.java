@@ -962,9 +962,21 @@ public final class Requests {
 
     private static final AtomicInteger OPEN_SCRATCH = new AtomicInteger();
 
+    /** Makes the count and the gate change together: a last close must not shut the gate on a scratch being opened. Taken last, nothing under it. */
+    private static final Object SCRATCH_GATE = new Object();
+
+    private static void openedScratch() {
+        synchronized (SCRATCH_GATE) {
+            OPEN_SCRATCH.incrementAndGet();
+            Recorder.scratch = true;
+        }
+    }
+
     private static void closedScratch() {
-        if (OPEN_SCRATCH.decrementAndGet() <= 0) {
-            Recorder.scratch = false;
+        synchronized (SCRATCH_GATE) {
+            if (OPEN_SCRATCH.decrementAndGet() <= 0) {
+                Recorder.scratch = false;
+            }
         }
     }
 
@@ -997,8 +1009,7 @@ public final class Requests {
             Part p = new Part(r, holder, false, true);
             r.live.add(p);
             p.prev = holder.requestPart();
-            OPEN_SCRATCH.incrementAndGet();
-            Recorder.scratch = true;
+            openedScratch();
             holder.requestPart(p);
             p.bind();
             return new Scratch(r, p, holder);

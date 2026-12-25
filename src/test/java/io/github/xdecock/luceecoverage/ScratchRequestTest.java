@@ -37,6 +37,30 @@ class ScratchRequestTest {
         return m == null || !m.containsKey(position) ? 0 : m.get(position).sum();
     }
 
+    /** A race, so tried many times: it cannot fail by chance, only miss. */
+    @Test
+    void theGateStaysOpenForAScratchOpenedWhileAnotherThreadClosesTheLast() throws Exception {
+        java.util.concurrent.atomic.AtomicInteger shut = new java.util.concurrent.atomic.AtomicInteger();
+        Runnable probes = () -> {
+            StatementLogTest.Log probe = log(PROBE);
+            for (int i = 0; i < 100_000 && shut.get() == 0; i++) {
+                try (Requests.Scratch scratch = Requests.scratch(probe.pc)) {
+                    if (!Recorder.scratch) {
+                        shut.incrementAndGet();
+                    }
+                }
+            }
+        };
+        Thread one = new Thread(probes);
+        Thread two = new Thread(probes);
+        one.start();
+        two.start();
+        one.join();
+        two.join();
+        assertEquals(0, shut.get(), "an open scratch request found the gate shut");
+        assertFalse(Recorder.scratch, "and the last one closed it");
+    }
+
     @Test
     void recordsWithNoCaptureAndLeavesTheRecorderAsItWas() {
         StatementLogTest.Log probe = log(PROBE);
