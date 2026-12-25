@@ -17,6 +17,10 @@ for key in gitSha agentSha256 bundleSha256; do
   jq --arg k "${key}" '.[$k] = ""' "${work}/7.1.good" > "${work}/manifests/7.1.json"
   ! check || { echo "FAIL: an empty ${key} is accepted"; failed=1; }
 done
+for t in 6.2 7.1; do bash "${here}/exports.sh" write "${work}" "${t}" image 0123abc "${here}/exports.sh" "${here}/exports.sh" 7.1.0; done
+# run.sh writes "unknown" when git cannot say the commit: two of those agree and tell nothing
+for t in 6.2 7.1; do jq '.gitSha = "unknown"' "${work}/manifests/${t}.json" > "${work}/m" && cp "${work}/m" "${work}/manifests/${t}.json"; done
+! check || { echo "FAIL: gitSha \"unknown\" is accepted"; failed=1; }
 for t in 6.2 7.1; do echo '{}' > "${work}/manifests/${t}.json"; done
 ! check || { echo "FAIL: manifests that are {} are accepted"; failed=1; }
 [ "${failed}" = 0 ] && echo "exports.sh check: ok"

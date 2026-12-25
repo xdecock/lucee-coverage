@@ -10,6 +10,7 @@
 # The suites that compare engines (engines.sh, expressions-engines.sh, offsets-corpus.sh) are cut in two: each engine exports what it produced into EXPORTS_DIR (above); the comparisons run once, in the
 # Lucee 7.1 container (this one when the image is 7.1; else one more container that only compares, at the end): the analysis of the exports on 7.1, the SHA-256 of the offsets against the 7.1 ones.
 # Usage: [EXPORTS_DIR=<dir>] test/shared/run.sh [image ...]   (default lucee/lucee:7.1; with several images each runs in a container of its own, one after the other, 7.1 last; EXPORTS_DIR keeps the exports for a later run; needs docker, jq and the jars: gradle dist).
+# GIT_SHA=<commit>: what the manifest says when git cannot read the checkout (a `git archive`); without either, --compare refuses the exports.
 # NAME_PREFIX names the container, LOGS_DIR keeps the output of each suite. Exit status 1 when a suite failed.
 # How: each suite folder is a Tomcat context of its own (docBase /var/www/<suite>, context files in a mounted folder), so expandPath("/") and the Application.cfc of a suite are what they are when it has the
 # server to itself; the suites get SHARED_URL (their own script then starts, waits for and removes nothing). The container runs a loop around catalina.sh with its JVM options read from a mounted file
@@ -176,7 +177,7 @@ suite engines-export branches COLLECT_DIR="${ex}/engines" bash "${repo}/test/bra
 fi
 if [ -z "${SHARED_ANALYSE_ONLY:-}" ]; then   # what this engine exported, and what it ran with
   lucee=$(curl -s -m 60 "${base}/execprobe/run.cfm?scenario=static" | jq -e -r -s 'if length == 1 then .[0].engine // "unknown" else error("not one document") end' 2> /dev/null || echo unknown)
-  bash "${here}/exports.sh" write "${ex}" "${tag}" "${image}" "$(git -C "${repo}" rev-parse HEAD 2> /dev/null || echo unknown)" "${libs}/lucee-coverage-agent.jar" "${libs}/lucee-coverage.jar" "${lucee}"
+  bash "${here}/exports.sh" write "${ex}" "${tag}" "${image}" "$(git -C "${repo}" rev-parse HEAD 2> /dev/null || echo "${GIT_SHA:-unknown}")" "${libs}/lucee-coverage-agent.jar" "${libs}/lucee-coverage.jar" "${lucee}"
 fi
 # the comparisons, on the Lucee 7.1 reference, of what every engine of EXPORTS_DIR exported (this container when it is the 7.1 one; the run of another engine leaves them to the 7.1 container)
 if [ "${tag}" = 7.1 ] && [ -z "${SHARED_NO_COMPARE:-}" ]; then
