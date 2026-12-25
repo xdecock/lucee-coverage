@@ -104,11 +104,6 @@ public final class Recorder {
             return source;
         }
 
-        /** A request's entry comes back with its figures when a recompile dropped the capture's own meanwhile. */
-        void keepSource(String canonicalPath, Source source) {
-            sources.putIfAbsent(canonicalPath, source);
-        }
-
         /** The CRC-32 noted for the file, "" when it could not be read, null when this capture recorded nothing of it. */
         String source(String canonicalPath) {
             Source source = sources.get(canonicalPath);
@@ -318,18 +313,24 @@ public final class Recorder {
         /** The source of one file as this capture first saw it run. */
         static final class Source {
             private final String path;
-            private String crc32;
+            private volatile String crc32;
 
             private Source(String path) {
                 this.path = path;
             }
 
             /** Read once: "" when the file could not be read. */
-            synchronized String crc32() {
-                if (crc32 == null) {
-                    crc32 = sourceCrc(path);
+            String crc32() {
+                String known = crc32;
+                if (known != null) {
+                    return known;
                 }
-                return crc32;
+                synchronized (this) { // the first readers only
+                    if (crc32 == null) {
+                        crc32 = sourceCrc(path);
+                    }
+                    return crc32;
+                }
             }
         }
 

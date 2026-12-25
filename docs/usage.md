@@ -410,11 +410,10 @@ The agent adds code to the compiled page. A method or class that would then be l
 
 - **an edit between the compilation of a page and its first statement in the capture**: a page Lucee does not compile again (an inspect setting of `never` or `once`, a page compiled before `start()` or before the edit was noticed) runs the old code while the CRC-32 is that of the new source. Call `recompile( path )` (or restart) after changing sources, then `start()`.
 - an edit of a file made and undone before the report: the source is the recorded one again, the hits of the other version are those `staleHits()` leaves out or, at an offset both versions have, kept.
-- a request still running when `recompile( path )` is called, when the file has run again before that request ends: the request's earlier hits are folded into figures that have the new CRC-32.
 
-A request does not read the files again: it keeps the CRC-32 the capture had when the request first recorded the file, also after a `recompile( path )`. So a file edited after the first statement of the capture and not recompiled with `recompile( path )` is stale for a later request too, even one that ran the new code only: `recompile( path )` or `start()` after changing sources. When the file of a statement cannot be told (a closure whose page class names no file that is found), the file of that class is stale.
+A request does not read the files again: it keeps the CRC-32 the capture had when the request first recorded the file, until `recompile( path )`, which drops the file's figures and CRC-32 in the reports and the running requests too (the request then reads 0 for it). So a file edited after the first statement of the capture and not recompiled with `recompile( path )` is stale for a later request too, even one that ran the new code only: `recompile( path )` or `start()` after changing sources. When the file of a statement cannot be told (a closure whose page class names no file that is found), the file of that class is stale.
 
-`report()` and `measure()` do not leave a stale file out: its figures are computed from the source as it is now. Their `offsets.json` has the CRC-32 of the recording, so `reportFromOffsets` leaves it out.
+`report()` and `measure()` list a stale file in `skipped` (with both CRC-32s) rather than give figures on lines of another source; it is then not in their `offsets.json` either.
 
 
 #### astQuirks: the position quirks of the engine's AST

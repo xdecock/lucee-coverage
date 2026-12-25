@@ -118,10 +118,27 @@ for (name in ["Early", "Maker"]) {
     check(arrayLen(cov.branches(path)) == 0, label & "branches() is []");
     check(typeOf(cov, path, "early-req") == "lucee.coverage.page", label & "the request's lines() throws, got " & typeOf(cov, path, "early-req"));
 }
+// report() and measure() do not map recorded offsets onto another source: the file is skipped, and says why
+function skippedReason(result, name) { for (var s in result.skipped) if (s.file == "src/" & name & ".cfc") return s.reason; return ""; }
+function listed(result, name) { for (var f in result.files) if (f.file == "src/" & name & ".cfc") return true; return false; }
+measured = cov.measure();
+for (name in ["Early", "Maker"]) {
+    reason = skippedReason(measured, name);
+    check(!listed(measured, name) && findNoCase(recorded[name], reason) && findNoCase("not the one that was recorded", reason), "measure() skips the edited " & name & " with both CRCs: " & reason);
+}
+measured = cov.forRequest("early-req").measure();
+check(!listed(measured, "Early") && findNoCase(recorded.Early, skippedReason(measured, "Early")), "the request's measure() skips it too: " & skippedReason(measured, "Early"));
+summary = cov.report(root & "/out");
+check(findNoCase("SKIPPED src/Early.cfc", fileRead(root & "/out/summary.txt")), "report() says it was skipped");
+// an export whose source could not be read at the recording (crc32 "")
+fileWrite(root & "/export.json", serializeJSON({"version": 1, "files": {"src/Early.cfc": {"path": early, "crc32": "", "offsets": {}}}}));
+cov.reportFromOffsets(root & "/export.json", root & "/out-export");
+text = fileRead(root & "/out-export/summary.txt");
+check(findNoCase("the export has none: the file could not be read", text), "reportFromOffsets(): an empty crc32 is said as lines() says it: " & text);
 // back to what ran: not stale, and the answers are made from that source, not kept from the reads made while it was another one
 fileWrite(early, source);
 check(typeOf(cov, early, "") == "no error" && structKeyList(cov.lines(early)) == "1", "edited before the first report / reverted: lines() answers for the source that ran: " & (typeOf(cov, early, "") == "no error" ? serializeJSON(cov.lines(early)) : typeOf(cov, early, "")));
-// a finished request keeps the CRC of what it ran, whatever recompile() drops and a later run records
+// recompile() drops what a finished request held for the file, the CRC with it: it reads 0 on the new source, and is not stale
 again = root & "/src/Again.cfc";
 fileWrite(again, source);
 cov.begin();
@@ -131,8 +148,16 @@ java.endRequest("again-req");
 fileWrite(again, "// a line more, every statement moves" & chr(10) & source);
 java.recompile(again);
 new stale.Again().f(true);
+check(typeOf(cov, again, "again-req") == "no error" && arraySum(structValueArray(cov.lines(again, "again-req"))) == 0, "recompiled after the request ended: its lines() are all 0, got " & (typeOf(cov, again, "again-req") == "no error" ? serializeJSON(cov.lines(again, "again-req")) : typeOf(cov, again, "again-req")));
+// a request that ends after the recompile, before the file runs again, brings no old CRC back
+java.beginRequest("open-req", getPageContext());
+new stale.Again().f(true);
+fileWrite(again, "// two lines more" & chr(10) & "//" & chr(10) & source);
+java.recompile(again);
+java.endRequest("open-req");
+new stale.Again().f(true);
+check(typeOf(cov, again, "") == "no error" && java.fileHits(again).crc32 == crcOf(again), "a request ending after recompile(): lines() answers for the new source, got " & typeOf(cov, again, ""));
 java.stop();
-check(typeOf(cov, again, "again-req") == "lucee.coverage.page", "recompiled after the request ended: its lines() throws, got " & typeOf(cov, again, "again-req"));
 check(typeOf(cov, again, "") == "no error", "recompiled: the capture's lines() answers for the new source, got " & typeOf(cov, again, ""));
 // a new capture records the new source
 fileWrite(early, source & " // another");

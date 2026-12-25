@@ -502,7 +502,7 @@ class StatementLogTest {
     }
 
     @Test
-    void aFinishedRequestKeepsItsSourceWhenTheFileIsRecompiled(@TempDir Path dir) throws Exception {
+    void aRecompileDropsTheSourceARequestKeptWithItsCounters(@TempDir Path dir) throws Exception {
         String path = file(dir, "a.cfm");
         Log log = new Log(new Source(path));
         Requests.begin("done", log.pc);
@@ -511,23 +511,25 @@ class StatementLogTest {
 
         Files.writeString(Path.of(path), "edited");
         Recorder.state().forget(path, Collections.emptyList());
-        new Log(new Source(path)).hit(5, "a");
 
-        assertEquals(crc(RECORDED), Requests.view("done").source(path));
+        assertNull(Requests.view("done").source(path), "the report has no figure of the file left to have a source for");
+        new Log(new Source(path)).hit(5, "a");
         assertEquals(crc("edited"), Recorder.state().source(path));
     }
 
     @Test
-    void aRequestRunningThroughARecompileBringsItsSourceBackToTheCapture(@TempDir Path dir) throws Exception {
+    void aRequestEndingAfterARecompileDoesNotBringTheOldSourceBack(@TempDir Path dir) throws Exception {
         String path = file(dir, "a.cfm");
         Log log = new Log(new Source(path));
         Requests.begin("run", log.pc);
         log.hit(5, "a");
         Files.writeString(Path.of(path), "edited");
         Recorder.state().forget(path, Collections.emptyList());
-        Requests.end("run"); // its hits, of the old source, fold into the capture
+        Requests.end("run"); // ends before the file runs again
 
-        assertEquals(crc(RECORDED), Recorder.state().source(path));
+        assertNull(Recorder.state().source(path), "nothing of the file is left in the capture");
+        new Log(new Source(path)).hit(5, "a");
+        assertEquals(crc("edited"), Recorder.state().source(path), "the next run is of the new source");
     }
 
     @Test

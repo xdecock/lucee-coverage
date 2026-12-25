@@ -734,7 +734,7 @@ component {
         }
         if (changedSince(found)) {
             var now = fileExists(found.file.path) ? sourceHash(fileReadBinary(found.file.path)) : "none: the file is not there";
-            throw(type = "lucee.coverage.page", message = "The source is not the one that was recorded (CRC-32 " & now & ", the recording has " & (len(found.file.crc32) ? found.file.crc32 : "none: the file could not be read") & "): " & found.file.path);
+            throw(type = "lucee.coverage.page", message = "The " & staleReason(now, "the recording", found.file.crc32) & ": " & found.file.path);
         }
         return duplicate(found.file.lines);
     }
@@ -1287,6 +1287,11 @@ component {
                 skipped.append(one.skipped);
                 continue;
             }
+            if (changedSince(one)) {
+                // the recorded offsets are not those of the source on disk: no figure rather than one on the wrong lines
+                skipped.append({"file": relative, "reason": "the " & staleReason(sourceHash(fileReadBinary(path)), "the recording", one.file.crc32)});
+                continue;
+            }
             measured.append(one.file);
         }
         return {"files": measured, "skipped": skipped};
@@ -1334,7 +1339,7 @@ component {
             }
             var binary = fileReadBinary(path);
             if (structKeyExists(export, "crc32") && sourceHash(binary) != export.crc32) {
-                skipped.append({"file": name, "reason": "the source is not the one that was recorded (CRC-32 " & sourceHash(binary) & ", the export has " & export.crc32 & ")"});
+                skipped.append({"file": name, "reason": "the " & staleReason(sourceHash(binary), "the export", export.crc32)});
                 continue;
             }
             // decoded the way the recorder read it (a byte order mark is not counted by the offsets)
@@ -1378,6 +1383,11 @@ component {
             files.append(entry);
         }
         return {"files": files, "skipped": skipped};
+    }
+
+    // Why a file's figures are not given: the CRC-32 on disk, and the one the figures belong to ("" when the file could not be read at the recording).
+    private string function staleReason(required string now, required string holder, required string recorded) {
+        return "source is not the one that was recorded (CRC-32 " & arguments.now & ", " & arguments.holder & " has " & (len(arguments.recorded) ? arguments.recorded : "none: the file could not be read") & ")";
     }
 
     // A quick checksum, to tell that a source is not the one that was recorded (not a protection against anyone).
