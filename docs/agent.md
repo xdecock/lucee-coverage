@@ -187,6 +187,7 @@ more statement of the page: its line is executable, it has the hits of the evalu
   `getMetaData`, `getComponentMetadata` or a `dump` (see *A real call only*).
 - **Fail closed.** A page whose arms are not as expected, whose source cannot be read or whose lines the source does not have is left as Lucee compiled it, and so is one compiled before the
   agent. The analysis learns what the agent wrote (`DefaultProbe.offsetsOf`), so a line is never reported as not run when nothing could have recorded it; the bundle, which has no agent, is as before.
+- **Two pages with one class name.** A page class is named from its path under its mapping, so several files can compile to one name. The class states the length and the date of its source, and is probed on the pending source that has both (copies of one file give the same offsets). When several could be it and their lines differ, its defaults are listed as `not-probed`.
 - **Option** `defaults=expressions` (what is not said), `defaults=all` (literals too), `defaults=off` (no probe and no patch of `UDFImpl`: the figures of before). Another value is reported on stderr and means `expressions`.
 - **`capabilities().quirks`.** `default-arguments-unlogged` is present unless the execution probe saw the line of a literal default logged, which only `defaults=all` makes happen.
 

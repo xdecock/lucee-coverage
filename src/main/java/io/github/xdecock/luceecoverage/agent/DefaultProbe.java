@@ -114,16 +114,29 @@ public final class DefaultProbe {
         final byte[] bytes;
         final String path;
         final int shift;
+        final long length;
+        final long modified;
 
         Source(byte[] bytes, String path, int shift) {
             this.bytes = bytes;
             this.path = path;
             this.shift = shift;
+            java.io.File file = new java.io.File(path);
+            this.length = bytes != null ? bytes.length : file.length();
+            this.modified = file.lastModified();
+        }
+
+        byte[] read() throws java.io.IOException {
+            return bytes != null ? bytes : java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(path));
         }
     }
 
-    /** class name -> its source, from the compilation of the page until its class is defined. */
-    private static final Map<String, Source> LINES = new ConcurrentHashMap<>();
+    /**
+     * class name -> path -> source, from the compilation of the page until its class is defined. A name is relative to its mapping, so pages of several
+     * sources can share one, and the loader Hook is given is the engine's, not the one that will define the class: which of the pending sources a class
+     * was compiled from is told by the length and the date of the source that the class states (see {@link #take}).
+     */
+    private static final Map<String, Map<String, Source>> LINES = new ConcurrentHashMap<>();
     private static final int MAX_PENDING = 20000;
 
     /** A page class with its probes, and the offsets they log. */
@@ -187,7 +200,12 @@ public final class DefaultProbe {
         if (LINES.size() >= MAX_PENDING) {
             LINES.clear(); // classes that were never defined (loaded from a cache): they are not probed
         }
-        LINES.put(className, new Source(bytes, path, shift));
+        Source source = new Source(bytes, path, shift);
+        LINES.compute(className, (name, byPath) -> {
+            Map<String, Source> pending = byPath == null ? new HashMap<>() : byPath;
+            pending.put(path, source);
+            return pending;
+        });
     }
 
     /**
@@ -541,14 +559,6 @@ public final class DefaultProbe {
             }
             return null;
         }
-        Source known = LINES.remove(dotted);
-        if (known == null) {
-            // Lucee 7 defines a page compiled again, while the old class is loaded, under a numbered name (a_cfc$cf becomes a_cfc$cf$1)
-            java.util.regex.Matcher renamed = RENAMED.matcher(dotted);
-            if (renamed.matches()) {
-                known = LINES.remove(renamed.group(1));
-            }
-        }
         Map<String, List<Arm>> byMethod;
         ClassReader reader;
         try {
@@ -558,6 +568,15 @@ public final class DefaultProbe {
             missed(loader, dotted, new int[] {1}); // not even readable: what it lacks is not known
             System.err.println("lucee-coverage agent: cannot probe the defaults of " + internalName + ": " + t);
             return null;
+        }
+        long[] stamp = stampOf(reader);
+        Source known = take(dotted, stamp);
+        if (known == null) {
+            // Lucee 7 defines a page compiled again, while the old class is loaded, under a numbered name (a_cfc$cf becomes a_cfc$cf$1)
+            java.util.regex.Matcher renamed = RENAMED.matcher(dotted);
+            if (renamed.matches()) {
+                known = take(renamed.group(1), stamp);
+            }
         }
         if (byMethod.isEmpty()) {
             return null;
@@ -580,7 +599,11 @@ public final class DefaultProbe {
                 missed(loader, dotted, byMethod);
                 return null; // a page that is not a file (an archive, a memory resource): no source to read the lines from
             }
-            byte[] bytesOfSource = known.bytes != null ? known.bytes : java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(known.path));
+            byte[] bytesOfSource = known.read();
+            if (stamp != null && bytesOfSource.length != stamp[0]) {
+                missed(loader, dotted, byMethod);
+                return null; // changed since it was compiled
+            }
             boolean script = io.github.xdecock.luceecoverage.Coverage.isScriptComponent(known.path.replace('\\', '/'), new String(bytesOfSource, StandardCharsets.UTF_8));
             int[] lines = lineOffsets(bytesOfSource, script ? known.shift : 0);
             List<Integer> offsets = new ArrayList<>();
@@ -705,6 +728,73 @@ public final class DefaultProbe {
             missed(loader, dotted, byMethod);
             System.err.println("lucee-coverage agent: cannot probe the defaults of " + internalName + " (their lines are listed as not-probed): " + t);
             return null;
+        }
+    }
+
+    /** The length and the date of the source a page class states it was compiled from ({@code getSourceLength}, {@code getSourceLastModified}), or null. */
+    private static long[] stampOf(ClassReader reader) {
+        Long[] found = new Long[2];
+        reader.accept(new ClassVisitor(Opcodes.ASM9) {
+            @Override
+            public MethodVisitor visitMethod(int access, String name, String desc, String sig, String[] ex) {
+                int at = name.equals("getSourceLength") ? 0 : name.equals("getSourceLastModified") ? 1 : -1;
+                if (at < 0 || !desc.equals("()J")) {
+                    return null;
+                }
+                return new MethodVisitor(Opcodes.ASM9) {
+                    @Override
+                    public void visitLdcInsn(Object value) {
+                        found[at] = value instanceof Long ? (Long) value : null;
+                    }
+
+                    @Override
+                    public void visitInsn(int opcode) {
+                        if (opcode == Opcodes.LCONST_0 || opcode == Opcodes.LCONST_1) {
+                            found[at] = (long) (opcode - Opcodes.LCONST_0);
+                        }
+                    }
+                };
+            }
+        }, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
+        return found[0] == null || found[1] == null ? null : new long[] {found[0], found[1]};
+    }
+
+    /**
+     * Takes the pending source a class of this name was compiled from: the one of the length and date the class states, or the only one when it
+     * states none. Null when there is none, or when several could be it and their lines differ: a probe at another file's offset would count its lines.
+     */
+    private static Source take(String name, long[] stamp) {
+        Source[] taken = {null};
+        LINES.computeIfPresent(name, (n, pending) -> {
+            List<Source> matching = new ArrayList<>();
+            for (Source source : pending.values()) {
+                if (stamp == null || source.length == stamp[0] && source.modified == stamp[1]) {
+                    matching.add(source);
+                }
+            }
+            if (matching.size() == 1 || stamp != null && !matching.isEmpty() && sameText(matching)) {
+                taken[0] = matching.get(0);
+                pending.remove(taken[0].path);
+            } else if (stamp == null) {
+                pending.clear(); // nothing will ever tell them apart
+            }
+            return pending.isEmpty() ? null : pending;
+        });
+        return taken[0];
+    }
+
+    /** Whether the sources give the same offsets: copies of one file under several mappings. */
+    private static boolean sameText(List<Source> sources) {
+        try {
+            byte[] first = sources.get(0).read();
+            for (Source source : sources) {
+                if (source.shift != sources.get(0).shift || !Arrays.equals(first, source.read())) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (java.io.IOException e) {
+            return false;
         }
     }
 

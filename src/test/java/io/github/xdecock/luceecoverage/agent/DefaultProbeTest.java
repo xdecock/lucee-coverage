@@ -130,6 +130,8 @@ class DefaultProbeTest {
 
     /** how many instructions that do nothing the method of the next pages starts with */
     private static int padding;
+    /** the length and date of the source the next pages state, as a page class of Lucee does; null: they state none */
+    private static long[] stamp;
 
     /** a page class with the method Lucee writes, for the arms (grouped by function, in the order given), with frames */
     private static byte[] page(String name, Object[]... arms) {
@@ -142,6 +144,14 @@ class DefaultProbeTest {
         init.visitInsn(Opcodes.RETURN);
         init.visitMaxs(0, 0);
         init.visitEnd();
+        for (int i = 0; stamp != null && i < 2; i++) {
+            MethodVisitor get = cw.visitMethod(Opcodes.ACC_PUBLIC, i == 0 ? "getSourceLength" : "getSourceLastModified", "()J", null, null);
+            get.visitCode();
+            get.visitLdcInsn(stamp[i]);
+            get.visitInsn(Opcodes.LRETURN);
+            get.visitMaxs(0, 0);
+            get.visitEnd();
+        }
         MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, "udfDefaultValue", DESC, null, null);
         mv.visitCode();
         for (int i = 0; i < padding; i++) {
@@ -443,6 +453,88 @@ class DefaultProbeTest {
 
         assertNotNull(probed);
         assertArrayEquals(new int[] {offsetOfLine(2)}, DefaultProbe.offsetsOf(loader.define(name, probed)));
+    }
+
+    @Test
+    void twoPagesOfOneClassNameWaitingAtOnceAreNotProbedOnEachOthersLines() throws Exception {
+        // two mappings, one relative path: both pages are compiled before either class is defined, and nothing says which source is whose
+        String name = "pages.Shared$cf";
+        byte[] one = page(name, arm(0, 0, 2, Body.EXPRESSION));
+        byte[] other = page(name, arm(0, 0, 4, Body.EXPRESSION));
+        DefaultProbe.prepare(name, "a/T.cfm", source(20), 0);
+        DefaultProbe.prepare(name, "b/T.cfm", source(20), 0);
+        Loader first = new Loader(one);
+        Loader second = new Loader(other);
+
+        assertNull(DefaultProbe.rewrite(first, name.replace('.', '/'), one));
+        assertNull(DefaultProbe.rewrite(second, name.replace('.', '/'), other));
+
+        assertArrayEquals(new int[] {2}, DefaultProbe.missedLines(first.define(name, one)));
+        assertArrayEquals(new int[] {4}, DefaultProbe.missedLines(second.define(name, other)));
+        // one file compiled twice before a definition is not ambiguous, and neither is the name once the two are gone
+        DefaultProbe.prepare(name, "a/T.cfm", source(20), 0);
+        DefaultProbe.prepare(name, "a/T.cfm", source(20), 0);
+        assertNotNull(DefaultProbe.rewrite(new Loader(one), name.replace('.', '/'), one));
+    }
+
+    private static byte[] stamped(String name, java.io.File file, int line) {
+        stamp = new long[] {file.length(), file.lastModified()};
+        try {
+            return page(name, arm(0, 0, line, Body.EXPRESSION));
+        } finally {
+            stamp = null;
+        }
+    }
+
+    private static java.io.File written(java.io.File folder, String name, byte[] text, long modified) throws Exception {
+        java.io.File file = new java.io.File(folder, name);
+        java.nio.file.Files.write(file.toPath(), text);
+        assertTrue(file.setLastModified(modified));
+        return file;
+    }
+
+    @Test
+    void aClassIsProbedOnTheSourceItStatesWhateverElseOfItsNameIsWaiting(@org.junit.jupiter.api.io.TempDir java.io.File folder) throws Exception {
+        // two mappings, one relative path: both pages are compiled before either class is defined, and each class states its source
+        String name = "pages.Stated$cf";
+        java.io.File a = written(folder, "a.cfm", source(20), 1_000_000_000_000L);
+        java.io.File b = written(folder, "b.cfm", ("x\n" + new String(source(20), StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8), 1_000_000_000_000L);
+        byte[] ofA = stamped(name, a, 3);
+        byte[] ofB = stamped(name, b, 3);
+        DefaultProbe.prepare(name, a.getPath(), null, 0);
+        DefaultProbe.prepare(name, b.getPath(), null, 0);
+        Loader second = new Loader(ofB);
+        Loader first = new Loader(ofA);
+
+        byte[] probedB = DefaultProbe.rewrite(second, name.replace('.', '/'), ofB);
+        byte[] probedA = DefaultProbe.rewrite(first, name.replace('.', '/'), ofA);
+
+        assertArrayEquals(new int[] {DefaultProbe.lineOffsets(source(20), 0)[3]}, DefaultProbe.offsetsOf(first.define(name, probedA)));
+        assertArrayEquals(new int[] {DefaultProbe.lineOffsets(java.nio.file.Files.readAllBytes(b.toPath()), 0)[3]},
+            DefaultProbe.offsetsOf(second.define(name, probedB)));
+    }
+
+    @Test
+    void copiesOfOneFileAreProbedAndFilesThatCannotBeToldApartAreNot(@org.junit.jupiter.api.io.TempDir java.io.File folder) throws Exception {
+        String name = "pages.Copies$cf";
+        java.io.File a = written(folder, "a.cfm", source(20), 1_000_000_000_000L);
+        java.io.File copy = written(folder, "copy.cfm", source(20), 1_000_000_000_000L);
+        byte[] original = stamped(name, a, 3);
+        DefaultProbe.prepare(name, a.getPath(), null, 0);
+        DefaultProbe.prepare(name, copy.getPath(), null, 0);
+        assertNotNull(DefaultProbe.rewrite(new Loader(original), name.replace('.', '/'), original));
+        assertNotNull(DefaultProbe.rewrite(new Loader(original), name.replace('.', '/'), original));
+
+        // the same length and date, other lines: nothing says which is whose
+        byte[] moved = source(20);
+        moved[0] = '\n';
+        java.io.File other = written(folder, "other.cfm", moved, 1_000_000_000_000L);
+        DefaultProbe.forgetWritten();
+        DefaultProbe.prepare(name, a.getPath(), null, 0);
+        DefaultProbe.prepare(name, other.getPath(), null, 0);
+        Loader loader = new Loader(original);
+        assertNull(DefaultProbe.rewrite(loader, name.replace('.', '/'), original));
+        assertArrayEquals(new int[] {3}, DefaultProbe.missedLines(loader.define(name, original)));
     }
 
     @Test
