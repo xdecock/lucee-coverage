@@ -128,6 +128,17 @@ class ThreadCountsTest {
     }
 
     @Test
+    void aProbeOfAReleasedClassThatStillRunsKeepsNoCounters() throws Exception {
+        int first = jumps(3 * 2048);
+        int whole = first + 2048;
+        Probes.i1(0, whole, 153);
+        Probes.discard(loader, "threads$cf"); // the page was compiled again: its old class may still be running
+        Probes.i1(0, whole, 153);
+        run(new Thread(() -> Probes.i1(0, whole, 153)), new Thread(() -> Probes.i1(0, whole, 153)));
+        assertEquals(0, Probes.threadSetsHolding(whole), "nothing would free them again");
+    }
+
+    @Test
     void readsWhileThreadsComeAndGoNeverGoBackAndEndExact() throws Exception {
         int id = jumps(1);
         List<Thread> threads = new ArrayList<>();

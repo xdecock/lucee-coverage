@@ -5,6 +5,7 @@ import java.lang.invoke.VarHandle;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.function.Consumer;
@@ -35,18 +36,24 @@ final class ThreadCounts {
         private volatile long[][] chunks = new long[4][];
 
         /** Only by the thread of the set. */
-        private void add(int id, boolean taken) {
+        private void add(int id, boolean taken, ThreadCounts owner) {
             long[][] all = chunks;
             int chunk = id >>> BITS;
             long[] cells = chunk < all.length ? all[chunk] : null;
             if (cells == null) {
-                cells = grow(chunk);
+                cells = grow(chunk, owner);
+            }
+            if (cells == null) {
+                return; // the chunk was released: an old class is still running, and nothing reads its jumps
             }
             int cell = cell(id, taken);
             CELL.setOpaque(cells, cell, (long) CELL.getOpaque(cells, cell) + 1L);
         }
 
-        private synchronized long[] grow(int chunk) {
+        private synchronized long[] grow(int chunk, ThreadCounts owner) {
+            if (owner.released.get(chunk)) { // under the lock drop() takes: it sees the block made here, or this sees the release
+                return null; // counters made now would never be freed
+            }
             long[][] all = chunks;
             if (chunk >= all.length) {
                 all = Arrays.copyOf(all, Math.max(chunk + 1, all.length * 2));
@@ -93,6 +100,8 @@ final class ThreadCounts {
     /** Under {@link #lock}, as is everything that reads the sets. */
     private final List<Counts> sets = new ArrayList<>();
     private int reapAt = MIN_REAP;
+    /** The chunks of ids that were released (their ids are not given again): replaced whole, never changed in place. */
+    private volatile BitSet released = new BitSet();
     /** By thread id, to skip the ThreadLocal lookup, which costs more than the count: a collision only costs that lookup again. */
     private final Counts[] cache = new Counts[CACHE_SLOTS];
     private final Object lock;
@@ -117,7 +126,7 @@ final class ThreadCounts {
             }
             cache[slot] = s;
         }
-        s.add(id, taken);
+        s.add(id, taken, this);
     }
 
     private Counts register() {
@@ -167,6 +176,9 @@ final class ThreadCounts {
 
     /** Frees the counters of the ids in [from, to), which are whole chunks. Under the lock. */
     void drop(int from, int to) {
+        BitSet more = (BitSet) released.clone();
+        more.set(from >>> BITS, to >>> BITS);
+        released = more; // before the sets are gone through: see Counts.add
         sets.forEach(s -> s.drop(from, to));
     }
 
