@@ -621,8 +621,8 @@ it at its first character, right after the `>` of the tag before it. So:
   figure: a skipped branch can leave nothing uncovered, and an included file that starts with `</div>` and holds only HTML has no executable line, so it reads 100% whether it
   ran or not.
 - In `offsets.json`, whitespace-only text is not a statement, and a text statement is at the offset of its first visible character; a branch arm that holds only HTML starts there.
-- Keep Lucee's *externalize strings* setting off (`externalizeStringGte`, off by default) while recording: with it, the compiled page no longer holds the texts of that length
-  and over, so each is reported where Lucee logs it, on the line of the tag before it: a line of HTML can vanish from the report and lines between tags come back.
+- Lucee's *externalize strings* setting (`externalizeStringGte`, off by default) changes nothing here: the texts it moves out of the compiled page are read from the `.txt` file
+  Lucee writes beside the class. A page whose file cannot be read is not measured (`skipped`).
 
 **Script.** A statement is on the line where it starts: a statement over several lines, or a string over several lines, is one line. Not reported: the lines of `else if`,
 `else`, `case`, `default`, `catch` and `finally`, a closing brace, a continuation line, and `do {` on Lucee 7 (6.1 and 6.2 report it). A script `<cfscript>` block, a `lock`,

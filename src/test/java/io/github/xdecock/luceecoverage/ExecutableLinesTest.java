@@ -140,6 +140,62 @@ class ExecutableLinesTest {
     }
 
     @Test
+    void anExternalizedTextIsReadFromTheFileBesideTheClass() throws Exception {
+        // small and large ints for from and length; the file is UTF-8 and the offsets count chars
+        byte[] txt = ("é\n<p>a</p>" + " ".repeat(300) + "<b/>").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+
+        ExecutableLines.Statements statements = ExecutableLines.statements(externalized(txt, 13, 1, 9, 27, 10, 300, 40, 310, 4));
+
+        assertEquals(Set.of(13, 27, 40), statements.offsets());
+        assertEquals(java.util.Map.of(13, "\n<p>a</p>", 27, " ".repeat(300), 40, "<b/>"), statements.texts());
+    }
+
+    @Test
+    void externalizedTextsThatCannotBeReadAreAnError() {
+        for (byte[] txt : new byte[][] {null, {'a'}}) {
+            Class<?> page = externalized(txt, 13, 0, 20);
+
+            IllegalStateException e = assertThrows(IllegalStateException.class, () -> ExecutableLines.statements(page));
+            assertTrue(e.getMessage().contains("externalizeStringGte"), e.getMessage());
+        }
+    }
+
+    /** A page whose texts are externalized, as {offset, from, length} triples; {@code txt} is served beside the class unless null. */
+    private static Class<?> externalized(byte[] txt, int... triples) {
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V11, Opcodes.ACC_PUBLIC, "pages/Ext", null, "java/lang/Object", null);
+        MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, "call", "(Llucee/runtime/PageContext;)V", null, null);
+        mv.visitCode();
+        for (int i = 0; i < triples.length; i += 3) {
+            mv.visitVarInsn(Opcodes.ALOAD, 1);
+            mv.visitIntInsn(Opcodes.SIPUSH, triples[i]);
+            mv.visitLdcInsn("id");
+            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "lucee/runtime/PageContext", "exeLogStart", "(ILjava/lang/String;)V", false);
+            mv.visitVarInsn(Opcodes.ALOAD, 1);
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitVarInsn(Opcodes.ALOAD, 1);
+            mv.visitIntInsn(Opcodes.SIPUSH, triples[i + 1]);
+            mv.visitIntInsn(Opcodes.SIPUSH, triples[i + 2]);
+            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "pages/Ext", "str", "(Llucee/runtime/PageContext;II)Ljava/lang/String;", false);
+            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "lucee/runtime/PageContext", "write", "(Ljava/lang/String;)V", false);
+        }
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+        byte[] bytes = cw.toByteArray();
+        return new PageClasses.Loader("pages.Ext", bytes) {
+            @Override
+            public java.io.InputStream getResourceAsStream(String resource) {
+                if (resource.equals("pages/Ext.txt")) {
+                    return txt == null ? null : new java.io.ByteArrayInputStream(txt);
+                }
+                return super.getResourceAsStream(resource);
+            }
+        }.define();
+    }
+
+    @Test
     void aPageWithoutStatementsHasNoOffsets() throws Exception {
         assertTrue(ExecutableLines.offsets(PageClasses.page("pages.Empty")).isEmpty());
     }

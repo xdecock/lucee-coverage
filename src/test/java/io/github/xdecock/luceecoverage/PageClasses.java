@@ -17,7 +17,7 @@ final class PageClasses {
     private PageClasses() {
     }
 
-    static final class Loader extends ClassLoader {
+    static class Loader extends ClassLoader {
         private final String name;
         private final byte[] bytes;
 
