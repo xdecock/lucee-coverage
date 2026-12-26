@@ -88,9 +88,8 @@ jar {
 }
 
 // The agent: no OSGi, no Lucee types (LineRecorder is left out), and ASM relocated so it cannot meet the ASM Lucee ships.
-task agentJar(type: 'com.gradleup.shadow.tasks.ShadowJar') {
+shadowJar {
     archiveFileName = 'lucee-coverage-agent.jar'
-    // the same bytes for the same sources (the module zip embeds this jar and is checksummed)
     preserveFileTimestamps = false
     reproducibleFileOrder = true
     from sourceSets.main.output
@@ -104,6 +103,10 @@ task agentJar(type: 'com.gradleup.shadow.tasks.ShadowJar') {
             'Implementation-Version': version
         )
     }
+}
+
+task agentJar {
+    dependsOn shadowJar
 }
 
 // What a project downloads: the bundle, the config that turns it on, the scripts and the CFML components.
