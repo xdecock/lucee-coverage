@@ -15,3 +15,8 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    ignore:
+      # Shadow 9.2.0+ requires Java 17; this project uses Java 11.
+      # Pinned to 9.1.0 (highest Java 11-compatible version with com.gradleup.shadow).
+      - dependency-name: "com.gradleup.shadow:*"
+        versions: ["9.2.x", "9.3.x", "9.4.x", "9.5.x", "9.6.x", "9.7.x"]
