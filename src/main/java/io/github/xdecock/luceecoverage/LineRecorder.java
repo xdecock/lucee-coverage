@@ -12,13 +12,14 @@ import java.util.WeakHashMap;
  * PageSource operations to a {@link PageSourceAdapter} that is selected at runtime based on
  * the detected Lucee version.
  *
- * <p>NOTE: This class does NOT implement any ExecutionLog interface. Lucee's OSGi loader
- * loads this class by name and calls its methods by reflection. The interface names don't matter;
- * what matters is that the class has the required methods (init, release, start, end).
- * This design allows the same code to work across Lucee versions with different or missing
- * ExecutionLog interfaces.
+ * <p>NOTE: This class implements our own ExecutionLog interface (a stub compatible with
+ * lucee.runtime.engine.ExecutionLog from Lucee 5-7). The stub interface allows us to compile
+ * against Lucee 8.0.0.310 (which doesn't have ExecutionLog), while still implementing the
+ * methods needed by Lucee 5-7. At runtime on Lucee 5-7, instanceof checks and OSGi loading
+ * will treat our stub-implementing class as compatible with Lucee's ExecutionLog because they
+ * have identical method signatures.
  */
-public class LineRecorder extends StatementLog {
+public class LineRecorder extends StatementLog implements ExecutionLog {
 
     /** Weak: a page source Lucee drops (a recompiled page) must not be kept alive by what is remembered about it. */
     private static final Map<Object, String> PATHS = Collections.synchronizedMap(new WeakHashMap<>());
