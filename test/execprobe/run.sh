@@ -33,7 +33,10 @@ fi
 answers() {
   for s in "$@"; do
     echo "== ${image} ${mode} ${s}"
-    curl -s -m 300 "${base}run.cfm?scenario=${s}" | { jq . 2> /dev/null || cat; }
+    # the whole answer is kept first: jq eats the start of a page that is not JSON, and a `|| cat` after it would print only the rest
+    local body json
+    body=$(curl -s -m 300 "${base}run.cfm?scenario=${s}")
+    if json=$(jq . 2> /dev/null <<< "${body}"); then printf '%s\n' "${json}"; else printf '%s\n' "${body}"; fi
   done
 }
 # check_answers: the answers (stdin) are compared with expected-<series>.txt by check.cfm, on the server that gave them; with RECORD=1 the page gives back the new file, written here

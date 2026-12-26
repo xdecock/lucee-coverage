@@ -9,7 +9,7 @@
 == none stopped
 {"after": {"dropped": 0, "entries": 0, "requests": "[]", "running": 0}, "before": {"dropped": 0, "entries": 0, "requests": "[]", "running": 0}, "found": {"constant-output-merged": "unknown", "default-arguments-unlogged": "unknown", "do-statement-logged": "unknown", "reason": "no execution log on this request", "static-blocks-unlogged": "unknown", "try-finally-return": "unknown"}, "probeFileHitsInCapture": 0, "recorder": true, "scenario": "stopped", "statementsHit": {"ExecQuirks.cfc": 0, "User.cfc": 0, "run.cfm": 0}, "userFileLines": "{}"}
 == none requests
-NOT JSON: bsp; at java.base/java.lang.reflect.Method.invoke(Unknown Source) &nbsp; at lucee.runtime.reflection.pairs.MethodInstance.invoke(MethodInstance.java:56) &nbsp;
+NOT JSON: no execution log on this page context: is the agent (or the bundle's log) active, and does the engine give the log of a page context?
 == none static
 {"lines": {}, "recorder": true, "scenario": "static"}
 == none force
