@@ -653,6 +653,8 @@ Lucee's offsets count characters, so a file must be decoded here as Lucee decode
 
 When the engine cannot be asked, the server's template charset (else UTF-8) is assumed, and this is said: a line on the stderr of the JVM, a `WARNING <file>:` line in `summary.txt`, `charsetAssumed` in `offsets.json` and in `fileHits`. The lines of such a file may be off where it has non-ASCII text. An argument default of such a file is not probed by the agent: it is listed as [not probed](#what-the-agent-could-not-probe). Checked by `test/charset/run.sh`.
 
+`reportFromOffsets` can be run on any server. Its line figures use the charset the export records, but the branch analysis parses the source as this engine reads it. A file that this engine would read with another charset (an export recorded on a windows-1252 server, reported on a UTF-8 one) therefore has no branch figures: it keeps its lines and is listed as `BRANCHES NOT ANALYSED`, with both charsets. To have its branches, report on a server with the recording's template charset (`LUCEE_TEMPLATE_CHARSET`; `bin/offsets-to-report.sh` does this from the export). ASCII files, files with a byte order mark and files whose `pageencoding` both engines follow are not affected. When this engine cannot be asked, the assumed charset is compared; if it is the recorded one, the file is analysed and has the `WARNING` line.
+
 ## Safety
 
 - **Test runs, not production.** Every statement of an instrumented page calls the recorder, and an instrumented page is compiled with the log

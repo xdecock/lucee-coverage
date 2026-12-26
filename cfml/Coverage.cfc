@@ -429,6 +429,11 @@ component {
                 unanalysed.append({"file": file.file, "reason": "no statement offsets (coverage collected by TestBox)"});
                 continue;
             }
+            var mismatch = structKeyExists(file, "fromExport") ? charsetMismatch(file) : "";
+            if (len(mismatch)) {
+                unanalysed.append({"file": file.file, "reason": mismatch});
+                continue;
+            }
             var found = structKeyExists(variables, "prepared") ? variables.prepared[file.path] ?: "" : "";
             var current = isStruct(found) && found.stamp == sourceStamp(file.path);
             // A class the agent could not probe is analysed with no jump at all: the statements with a decision inside an expression are then
@@ -530,6 +535,28 @@ component {
             }
         }
         return unanalysed;
+    }
+
+    /**
+     * Why the branches of a file of an export cannot be analysed here, "" when they can: the analysis parses the source with the charset this engine
+     * reads it with, and the offsets of the export are those of the recorded one (no "charset" key: UTF-8, or a file that every charset reads alike).
+     * When the engine cannot say its charset and the assumed one is the recorded one, the file is analysed and marked charsetAssumed.
+     */
+    private string function charsetMismatch(required struct file) {
+        var how = {};
+        var bytes = fileReadBinary(arguments.file.path);
+        var here = new SourceText().charsetOf(arguments.file.path, bytes, how);
+        var recorded = arguments.file.charset ?: "";
+        here = len(here) ? here : "UTF-8";
+        recorded = len(recorded) ? recorded : "UTF-8";
+        if (compareNoCase(here, recorded) == 0) {
+            if (structKeyExists(how, "assumed")) {
+                arguments.file.charsetAssumed = true;
+            }
+            return "";
+        }
+        var reading = structKeyExists(how, "assumed") ? "cannot say which charset it reads it with (" & here & " is assumed)" : "reads it as " & here;
+        return "recorded as " & recorded & ", this engine " & reading & ": the offsets may not be those of this reading";
     }
 
     // ---- the API of the branch provider (docs/usage.md, "Asking for one file") ----
@@ -1387,7 +1414,7 @@ component {
                 byLine[toString(number)] = lines[number];
                 if (lines[number] > 0) covered++;
             }
-            var entry = {"file": name, "path": path, "lines": byLine, "offsets": offsets, "executable": structCount(byLine), "covered": covered};
+            var entry = {"file": name, "path": path, "lines": byLine, "offsets": offsets, "executable": structCount(byLine), "covered": covered, "fromExport": true};
             for (var key in ["jumps", "expressionsNotProbed", "defaultsNotLogged", "charset", "charsetAssumed"]) {
                 if (structKeyExists(export, key)) {
                     entry[key] = export[key];

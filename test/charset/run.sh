@@ -52,6 +52,18 @@ for tag in "${tags[@]}"; do
       else
         cat "${work}/offline.log"; echo "${what}: FAIL: offsets-to-report"; ok=0
       fi
+      # reported by a server whose default is UTF-8 (the export's templateCharset taken away): server.cfm, recorded as windows-1252, is read
+      # otherwise there, so its branches are left out and its lines stay; the files that both engines read alike are analysed
+      sed 's/,"templateCharset":"[^"]*"//;s/"templateCharset":"[^"]*",//' "${work}/offsets.json" > "${work}/utf8.json"
+      if "${repo}/bin/offsets-to-report.sh" "${work}/utf8.json" "${work}/utf8-${tag}-${mode}" --root "${app}" > "${work}/utf8.log" 2>&1; then
+        left=$(grep '^BRANCHES NOT ANALYSED' "${work}/utf8-${tag}-${mode}/summary.txt")
+        [ "${left}" = "BRANCHES NOT ANALYSED src/server.cfm: recorded as windows-1252, this engine reads it as UTF-8: the offsets may not be those of this reading" ] \
+          || { echo "${what}: FAIL: branches not analysed on a UTF-8 server: ${left:-none}"; ok=0; }
+        diff <(grep -o '<line number="[0-9]*" hits="[0-9]*"' "${work}/offline-${tag}-${mode}/cobertura.xml") <(grep -o '<line number="[0-9]*" hits="[0-9]*"' "${work}/utf8-${tag}-${mode}/cobertura.xml") \
+          || { echo "${what}: FAIL: the lines differ on a UTF-8 server"; ok=0; }
+      else
+        cat "${work}/utf8.log"; echo "${what}: FAIL: offsets-to-report on a UTF-8 server"; ok=0
+      fi
     fi
     if [ "${ok}" = 1 ]; then echo "${what}: ok"; else failed=1; fi
   done

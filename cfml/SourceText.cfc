@@ -22,9 +22,9 @@ component {
     /**
      * The charset this engine reads the file with, when it is not UTF-8 and it can matter (no byte order mark, a byte above 127): "" else.
      * The engine's compiler parses the file and tells: nothing of pageencoding is read here. When it cannot say, the server's template
-     * charset is assumed and stderr gets a line.
+     * charset is assumed, stderr gets a line and how.assumed is set.
      */
-    string function charsetOf(required string path, required binary bytes) {
+    string function charsetOf(required string path, required binary bytes, struct how = {}) {
         if (len(byteOrderMark(arguments.bytes)) || !find(chr(65533), charsetEncode(arguments.bytes, "US-ASCII"))) {
             return "";
         }
@@ -43,6 +43,7 @@ component {
             var name = config.getCompiler().transform(config, source, tags, functions, false, false).getSourceCode().getCharset().name();
             return name == "UTF-8" ? "" : name;
         } catch (any e) {
+            arguments.how.assumed = true;
             var assumed = "UTF-8";
             try {
                 assumed = getPageContext().getConfig().getTemplateCharset().toString();
