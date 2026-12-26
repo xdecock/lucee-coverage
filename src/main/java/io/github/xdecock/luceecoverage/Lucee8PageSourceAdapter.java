@@ -23,16 +23,18 @@ public class Lucee8PageSourceAdapter implements PageSourceAdapter {
             
             // Get loadPage(PageContext, boolean) method
             // In Lucee 8, it might be different, so we try to find it
+            Method loadMethod = null;
             try {
-                this.loadPageMethod = pageSourceClass.getMethod("loadPage", pageContextClass, boolean.class);
+                loadMethod = pageSourceClass.getMethod("loadPage", pageContextClass, boolean.class);
             } catch (NoSuchMethodException e) {
                 // Try alternative signatures
                 try {
-                    this.loadPageMethod = pageSourceClass.getMethod("loadPage", pageContextClass);
+                    loadMethod = pageSourceClass.getMethod("loadPage", pageContextClass);
                 } catch (NoSuchMethodException e2) {
                     throw new IllegalStateException("Cannot find loadPage method in Lucee 8.0 PageSource", e2);
                 }
             }
+            this.loadPageMethod = loadMethod;
         } catch (ClassNotFoundException | NoSuchMethodException e) {
             throw new IllegalStateException("Failed to initialize Lucee 8.0 PageSource adapter", e);
         }
