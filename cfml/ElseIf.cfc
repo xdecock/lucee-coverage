@@ -40,7 +40,9 @@ component {
         }
         var breaks = 0;
         for (var i = p - 1; i <= arguments.offset; i++) {
-            if (mid(t, i, 1) == chr(10)) {
+            // a line ends at a line feed, or at a carriage return that has none after it
+            var c = mid(t, i, 1);
+            if (c == chr(10) || (c == chr(13) && mid(t, i + 1, 1) != chr(10))) {
                 breaks++;
             }
         }

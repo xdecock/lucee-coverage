@@ -89,4 +89,12 @@ class ElseIfTest {
         // without the text the line of the test is kept
         assertEquals(3, Decisions.find(program(top), new HashSet<>()).get(1).line);
     }
+
+    @Test
+    void aCarriageReturnAloneEndsALine() {
+        assertEquals(2, lineOf("a\r} else if (\r  Q == 2\r) {", 3));
+        assertEquals(4, lineOf("} else\r\r\rif (\r\r Q == 2) {", 6));
+        assertEquals(1, lineOf("} else if ( // not the condition\r  Q == 2) {", 2));
+        assertEquals(2, lineOf("a\r\n} else if (\r\n  Q == 2\r\n) {", 3), "a CRLF is one line end");
+    }
 }

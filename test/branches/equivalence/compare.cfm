@@ -1,6 +1,6 @@
 <cfscript>
 // Runs the CFML analysis (Decisions, Expressions, ... : the reference) and the Java one (BranchAnalysis) on the same measured files and
-// writes both answers, canonically, so that run.sh can diff them. ?corpus=branches|expressions|edge|testbox  [&nsc=1]  [&timing=1]
+// writes both answers, canonically, so that run.sh can diff them. ?corpus=branches|expressions|edge|cr|testbox  [&nsc=1]  [&timing=1]
 header name="Content-Type" value="text/plain; charset=utf-8";
 setting requestTimeout=900;
 corpus = url.corpus ?: "branches";
@@ -100,6 +100,70 @@ if (corpus == "astquirks") {
         if (canon(cfmlFound.parts) != canon(javaFound.get("parts"))) { different++; writeOutput("DIFFERENT parts cfml=" & canon(cfmlFound.parts) & " java=" & canon(javaFound.get("parts")) & chr(10)); }
     }
     writeOutput("SUMMARY corpus=astquirks files=1 decisions=" & n & " notMeasured=0 different=" & different & chr(10));
+    abort;
+}
+
+if (corpus == "cr") {
+    // Line ends: a copy of the fixtures with carriage returns alone (old Mac files) must get the report of the copy with line feeds, line, column and offset,
+    // from the CFML analysis and from the Java one. The copies are made here, so that no file of the repository has such line ends. The fixtures are not run.
+    // Cr.cfc has what a fixture does not: an else if on several lines and // comments that end a line inside a condition and a ternary.
+    extra = ["component {", "function f( a ) {", "    if ( a == 1 // first", "    ) {", "        return 1;", "    } else if ( // not the test",
+        "        a == 2 && a > 0 // second", "    ) {", "        return 2;", "    }", "    var x = a // third", "        ? 1 // fourth", "        : 2;",
+        "    var y = a && // fifth", "        a;", "    return x;", "}", "}", ""];
+    base = getTempDirectory() & "lucee-coverage-cr/";
+    if (directoryExists(base)) directoryDelete(base, true);
+    for (eol in ["lf", "cr"]) {
+        for (part in ["edge", "branches", "expressions"]) {
+            from = {"edge": "/fx/edge/system", "branches": "/fx/branches/src", "expressions": "/fx/expressions/src"}[part];
+            for (path in directoryList(from, true, "path", "*.cf*")) {
+                to = base & eol & "/system/" & part & mid(path, len(from) + 1, len(path));
+                if (!directoryExists(getDirectoryFromPath(to))) directoryCreate(getDirectoryFromPath(to), true);
+                text = replace(charsetEncode(fileReadBinary(path), "utf-8"), chr(13) & chr(10), chr(10), "all");
+                fileWrite(to, charsetDecode(eol == "cr" ? replace(text, chr(10), chr(13), "all") : text, "utf-8"));
+            }
+        }
+        text = arrayToList(extra, eol == "cr" ? chr(13) : chr(10));
+        fileWrite(base & eol & "/system/Cr.cfc", charsetDecode(text, "utf-8"));
+    }
+    // an engine without the tree of astFromPath has no CFML finder: the Java analysis alone is compared then
+    analyses = structKeyExists(getFunctionList(), "astFromPath") ? ["cfml", "java"] : ["java"];
+    out = {};
+    for (eol in ["lf", "cr"]) {
+        for (name in analyses) {
+            v = new luceecoverage.Coverage(root = base & eol & "/", mapping = "/cr_" & eol, source = "system", analysis = name);
+            v.begin();
+            java.stop();
+            measured = v.measure();
+            unanalysed = v.analyzeBranches(measured.files);
+            files = {};
+            for (f in measured.files) {
+                structDelete(f, "path");
+                structDelete(f, "crc32");
+                files[f.file] = f;
+            }
+            out[name & " " & eol] = {"files": files, "unanalysed": unanalysed, "skipped": arrayLen(measured.skipped)};
+        }
+    }
+    reference = analyses[1] & " lf";
+    different = 0; decisionCount = 0;
+    names = structKeyArray(out[reference].files).sort("text");
+    for (n in names) {
+        decisionCount += arrayLen(out[reference].files[n].branches ?: []);
+        for (other in out) {
+            // "method" is the name the compiler generated for a compiled method: each copy is compiled on its own
+            if (reReplace(canon(out[other].files[n] ?: "missing"), "method:[^,}]+", "method", "all") != reReplace(canon(out[reference].files[n]), "method:[^,}]+", "method", "all")) {
+                different++;
+                writeOutput("DIFFERENT " & n & " " & other & chr(10) & "cfml: (" & reference & ") " & canon(out[reference].files[n]) & chr(10) & "java: (" & other & ") " & canon(out[other].files[n] ?: "missing") & chr(10));
+            }
+        }
+    }
+    for (other in out) {
+        if (canon(out[other].unanalysed) != canon(out[reference].unanalysed) || out[other].skipped != out[reference].skipped) {
+            different++;
+            writeOutput("DIFFERENT unanalysed " & other & " " & canon(out[other].unanalysed) & " skipped " & out[other].skipped & chr(10));
+        }
+    }
+    writeOutput("SUMMARY corpus=cr files=" & arrayLen(names) & " decisions=" & decisionCount & " notMeasured=0 different=" & different & chr(10));
     abort;
 }
 

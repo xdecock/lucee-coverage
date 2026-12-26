@@ -13,7 +13,7 @@ image="${1:-lucee/lucee:7.1}"
 tb="${2:-}"
 agent="${repo}/build/libs/lucee-coverage-agent.jar"
 [ -f "${agent}" ] || { echo "ERROR: ${agent} not found: run gradle dist" >&2; exit 1; }
-corpora=(branches expressions edge traits astquirks); [ -z "${tb}" ] || corpora+=(testbox)
+corpora=(branches expressions edge cr traits astquirks); [ -z "${tb}" ] || corpora+=(testbox)
 if [ -n "${CORPORA:-}" ]; then corpora=(${CORPORA}); else corpora+=("branches&nsc=1"); fi # e.g. CORPORA="traits astquirks": only those
 names=(); trap 'for n in "${names[@]}"; do docker rm -f "$n" > /dev/null 2>&1; done' EXIT
 failed=0

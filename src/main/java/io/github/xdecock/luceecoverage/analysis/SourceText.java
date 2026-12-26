@@ -70,6 +70,15 @@ public final class SourceText {
         return c == '\n' || c == '\r' && (i + 1 >= text.length() || text.charAt(i + 1) != '\n');
     }
 
+    /** Where the line of {@code from} ends: at its carriage return or line feed, or at the end of the text. */
+    static int lineEnd(String text, int from) {
+        int i = from;
+        while (i < text.length() && text.charAt(i) != '\n' && text.charAt(i) != '\r') {
+            i++;
+        }
+        return i;
+    }
+
     /** CFML comments nest: {@code <!--- a <!--- b ---> c --->} is one comment. */
     public static int endOfCfmlComment(String source, int start) {
         int depth = 0;

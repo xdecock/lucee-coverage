@@ -49,7 +49,7 @@ final class ElseIf {
         }
         int breaks = 0;
         for (int i = p - 2; i < offset; i++) {
-            if (t.charAt(i) == '\n') {
+            if (SourceText.isLineEnd(t, i)) {
                 breaks++;
             }
         }
