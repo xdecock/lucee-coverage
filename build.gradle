@@ -5,7 +5,6 @@
 plugins {
     id 'java'
     id 'jacoco'
-    id 'org.cyclonedx.bom' version '1.4.11'
 }
 
 group = 'io.github.xdecock'
@@ -59,15 +58,21 @@ jacocoTestReport {
     }
 }
 
-// The SBOM of what the jars embed (only ASM: the engine's classes are provided, not shipped): build/reports/bom.json, shipped with the release.
-cyclonedxBom {
-    includeConfigs = ['runtimeClasspath']
-    projectType = 'library'
-    schemaVersion = '1.5'
-    destination = file("$buildDir/reports")
-    outputName = 'bom'
-    outputFormat = 'json'
-    includeLicenseText = false
+// SBOM generation: Create a simple JSON manifest of dependencies (only ASM: the engine classes are provided, not shipped)
+task generateSbom {
+    doLast {
+        file("$buildDir/reports").mkdirs()
+        def sbom = [
+            "bom-version": "1",
+            "spec-version": "1.5",
+            "components": configurations.runtimeClasspath.collect { f ->
+                def name = f.name.replaceAll(/[-\d.]+\.jar$/, '')
+                ["type": "library", "name": name, "version": f.name.replaceAll(/^.*-(\d+[.\d]*)\.jar$/, '$1') ?: "unknown"]
+            }
+        ]
+        file("$buildDir/reports/bom.json").text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(sbom))
+        println "✓ SBOM generated: build/reports/bom.json"
+    }
 }
 
 processResources {
@@ -217,7 +222,7 @@ task agentJar(type: Jar) {
 
 // What a project downloads: the bundle (8.x), agent (all), versioned bundles, config, scripts and components.
 task dist(type: Zip) {
-    dependsOn jar, agentJar, bundleJarLucee53, bundleJarLucee6x, bundleJarLucee7x, cyclonedxBom
+    dependsOn jar, agentJar, bundleJarLucee53, bundleJarLucee6x, bundleJarLucee7x, generateSbom
     archiveFileName = "lucee-coverage-${version}.zip"
     destinationDirectory = file("${buildDir}/distributions")
     
