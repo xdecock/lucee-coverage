@@ -237,8 +237,10 @@ What it costs and what it does not do:
   (a text search: it also finds them in a string or a comment, which only costs probes). A function with a conditional jump on none of those lines gets no probes,
   one that has is probed whole (the analysis compares the jumps of a statement with the source's), and a page that cannot be read keeps all its probes. The figure above was
   measured before this; the cost on ordinary code is now within the noise of a benchmark, but it was not measured again on the specs of TestBox.
-- **The counts of a jump are not atomic.** Two threads going through one jump at the same moment can lose a count: a way that was taken is never reported as not taken, but
-  the number can be low under concurrency. The statements' counts are exact.
+- **The counts are exact, and cost memory per thread.** A thread that runs outside a per-request capture counts its jumps in counters of its own (no atomic, nothing shared, so nothing lost),
+  which are added up when read. A thread holds 1 KB for each block of 64 jump ids it touched, until it ends, `stop()` or a new capture: 16 bytes a jump when the jumps it goes through are
+  close together (about 160 KB for 10 000, 1.6 MB for 100 000), up to 1 KB a jump when they are spread out, times the threads of the server that ran the code. What an ended thread counted is moved to one shared table (at the next
+  read, or when new threads register: at most about twice the most threads that ran at once, and 64, keep counters).
 - **`include` and `exclude` apply.** `=expressions,include=/app/src` puts the calls only in the pages of those folders (the filter that leaves
   a page out of the execution log leaves it out of this too: the probes of vendor code and of the test framework would only cost time and memory).
   As for the log calls, the filter is applied when Lucee compiles a page: clear the compiled classes after changing it.
@@ -310,7 +312,7 @@ counters. [Usage](usage.md#per-request-coverage) has the calls; this is how the 
 - **Counters.** A counter is a `long` written with an opaque store by its one thread (no fence, no atomic) and read by whoever reports: a read while the thread runs can be low, never corrupt. The maps from path or page class to counters are `ConcurrentHashMap`s
   that only the request's thread writes (they are read by reporters), the per-statement site cache is a plain `HashMap` that only that thread touches (and, in front of it, the log's table of recent counters, see above) and that is dropped when the part ends (it holds page sources: it must not outlive the request).
 - **Memory.** A part holds one counter per distinct statement the request ran (about 200 bytes), bounded by `maxRequestEntries`, and, in `=expressions`, 4 KB for each 256 jumps of the pages it ran. When it ends it is merged into the request's report (the part
-  is garbage); reports are capped in number, age and size (usage). The jump counters of the JVM are not per request: the global ones, `Probes`, stay what they were and receive each part's jumps when it is folded (only for the capture the part began in).
+  is garbage); reports are capped in number, age and size (usage). The jump counters of the JVM are not per request. In `Probes`, a thread outside a request counts in a set of its own, and each part's jumps go to one shared table when it is folded (only for the capture the part began in). When a part is ended from another thread while its own still runs (a cap on threads or open requests, `endRequest` from elsewhere), its later jumps are counted globally; only the one in progress at that instant can be missed.
 - **Modes.** The agent (statements, with or without `=expressions`) and the bundle (`LineRecorder`, statements; it counts no jump) both support it; the integration suite runs it on both. Not supported: a log that is not the agent's or the bundle's (a configured debugging log
   replaced by the agent has no requests).
 - **Limits.** A request that begins and ends on different threads is not supported (explicit `begin`/`end`; automatic is unaffected: the part is found through the log). Lucee 5.3 and 6.x have no `getExecutionLog()`: the private field is read. A page context that a request creates

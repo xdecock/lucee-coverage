@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Exact expression counts
+
+The counts of the expression arms (`and`, `or`, ternary, `?:`; the agent with `=expressions`) no longer lose hits when threads go through the same jump at once: each thread counts in counters of its own, summed when read.
+`capabilities().exactCounts` is now `true` there (new `Coverage.exactCounts()`). Under eight concurrent requests of a jump-heavy page this is about twice as fast as the shared counters were; on a single thread the page is about 10%
+slower than it was. Memory: 1 KB per block of 64 jumps a thread went through (16 bytes a jump when they are close together), until the thread ends, `stop()` or a new capture; see [docs/agent.md](docs/agent.md). Counters of code that is compiled again are freed in every thread, a block of 2048 jumps at a time, once all the code of the block is gone.
+
 ### Threads that outlive their request (per-request coverage)
 
 **Behaviour change:** a request no longer waits for the `cfthread`s it does not join. It ends with its own page context, and `requestsRunning()` no longer counts such a thread.

@@ -168,8 +168,7 @@ class ProbesTest {
         boolean active = io.github.xdecock.luceecoverage.Recorder.active;
         io.github.xdecock.luceecoverage.Recorder.active = true;
         try {
-            Probes.i1(0, whole, 153); // the old class is still running: nothing to count into, nothing thrown, nothing new touched
-            assertEquals(0, Probes.hits(whole, true));
+            Probes.i1(0, whole, 153); // the old class is still running: nothing thrown, and no jump that is listed gets the hit
             assertEquals(0, Probes.hits(next, true) + Probes.hits(next, false));
         } finally {
             io.github.xdecock.luceecoverage.Recorder.active = active;

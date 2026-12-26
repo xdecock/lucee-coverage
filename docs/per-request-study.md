@@ -34,7 +34,7 @@ Fold into the global counters plus merge into the request's report, per recorded
 ## Expression jumps
 
 A jump probe with the feature on does one `ThreadLocal.get()` and an opaque add on the request's chunk (4 KB per 256 jumps, allocated when first touched); off, `Requests.on` is false and the probe is what it was plus one volatile read. The exactness test
-(`ProbesRequestsTest`: 12 threads, 300 000 jumps each, every thread its own request) finds every request's count exact and the global total (after the folds) exact; the global counters without the feature remain plain stores that can lose counts under concurrency.
+(`ProbesRequestsTest`: 12 threads, 300 000 jumps each, every thread its own request) finds every request's count exact and the global total (after the folds) exact; the global counters without the feature were plain stores that could lose counts under concurrency (since 2.0.0 each thread counts in counters of its own: nothing is lost).
 
 ## What was *not* measured
 
