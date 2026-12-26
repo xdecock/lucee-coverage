@@ -25,6 +25,10 @@ uploads that report as the `unit-test-coverage` artifact. The pages are generate
 under `src/test/java/lucee`. `LineRecorder` (it implements Lucee's real `ExecutionLog`) and `Agent` (`premain` needs a live JVM) are covered by the
 integration tests below instead.
 
+`gradle luceeApiCheck` (CI runs it; it needs JDK 21 or later, for Lucee 8's class files) compiles the sources against every supported Lucee: the one
+jar that is shipped must link on all of them, and its classes must come out byte for byte the same. The versions are in `build.gradle`; it covers
+Lucee's public API only (`src/luceeApi/java` states what the agent reaches by reflection), the engine's core is covered by the tests on real engines.
+
 The agent's execution log is a class generated at run time (`GeneratedLog`), with a `java.lang.reflect.Proxy` as the fallback (see [docs/agent.md](docs/agent.md#how-a-statement-event-is-recorded)); both end in `StatementLog.hit`, which also holds the per-log cache, so a change to how a statement is recorded
 goes there and nowhere else (`LineRecorder`, the bundle's log, extends it). `HookLogTest` and `HookRequestsTest` run twice, over the generated class and over the Proxy (`HookLogProxyTest`, `HookRequestsProxyTest`). To compare the two, or to run an integration suite over the Proxy,
 start the agent with `-Dlucee.coverage.generatedLog=false` (or `LUCEE_COVERAGE_GENERATED_LOG=false`): that is the only reason for the property. `StatementLogTest` has one test for each reason the cache is dropped and the stress test (hits racing resets, forgets and requests); a new reason
@@ -92,7 +96,7 @@ projects download by version.
 ## When TestBox or Lucee changes
 
 - `bin/patch-testbox.sh` fails on purpose if the line it patches moved: update it and the integration test together.
-- To support a new Lucee version, add it to the `integration` matrix: a failure in `check.sh` on the script component
+- To support a new Lucee version, add it to `luceeMatrix` in `build.gradle` and to the `integration` matrix: a failure in `check.sh` on the script component
   means its offsets need a correction (see `scriptOffsetShift()` in `cfml/Coverage.cfc`).
 - `ExecutableLines` depends on how Lucee emits `exeLogStart` calls. A new Lucee major is worth an integration run with
   `LUCEE_ENGINE=lucee@<version>` before anyone relies on it.

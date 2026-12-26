@@ -53,6 +53,60 @@ jacocoTestReport {
     }
 }
 
+// The compile matrix: one jar is shipped, and it has to link on every Lucee it is tested on. Each version below compiles all of src/main (and
+// src/luceeApi, the public API the agent reaches by reflection) against that version's org.lucee:lucee jar and its servlet API: javax up to 6.2,
+// jakarta from 7.0. Then the classes must be the very bytes that are shipped: same descriptors, so the shipped jar links the same way there.
+// Lucee 8's jar is Java 21 class files: javac has to be JDK 21 or later to read it (the output stays Java 11).
+// The versions are written apart from the group and artifact on purpose: Dependabot leaves them alone; add a line for a new Lucee.
+def luceeMatrix = [
+    '5.3.12.1' : 'javax',
+    '5.4.8.2'  : 'javax',
+    '6.0.4.10' : 'javax',
+    '6.1.2.47' : 'javax',
+    '6.2.3.35' : 'javax',
+    '7.0.6.10' : 'jakarta',
+    '7.1.1.17' : 'jakarta',
+    '8.0.0.310': 'jakarta',
+]
+def servletApis = [
+    javax  : ['javax.servlet:javax.servlet-api:4.0.1', 'javax.servlet.jsp:javax.servlet.jsp-api:2.3.3'],
+    jakarta: ['jakarta.servlet:jakarta.servlet-api:5.0.0', 'jakarta.servlet.jsp:jakarta.servlet.jsp-api:3.0.0'],
+]
+
+tasks.register('luceeApiCheck') {
+    group = 'verification'
+    description = 'Compiles the sources against every supported Lucee'
+}
+
+luceeMatrix.each { lucee, servlet ->
+    // Detached and not transitive: only these jars, whatever the Lucee POM or its JVM target say.
+    def apis = configurations.detachedConfiguration(
+        (["org.lucee:lucee:${lucee}".toString()] + servletApis[servlet]).collect { dependencies.create(it) } as Dependency[])
+    apis.transitive = false
+
+    def compile = tasks.register("compileLucee_${lucee}", JavaCompile) {
+        source = [sourceSets.main.java, fileTree('src/luceeApi/java')]
+        classpath = apis + configurations.runtimeClasspath
+        destinationDirectory = layout.buildDirectory.dir("lucee-api/${lucee}")
+        // the same Java level as compileJava (both from the java block above): anything else reorders the constant pool
+    }
+    def check = tasks.register("checkLucee_${lucee}") {
+        dependsOn compile, compileJava
+        doLast {
+            def shipped = compileJava.destinationDirectory.get().asFile
+            def built = compile.get().destinationDirectory.get().asFile
+            def different = fileTree(shipped).matching { include '**/*.class' }.files.findAll { file ->
+                def other = new File(built, shipped.toPath().relativize(file.toPath()).toString())
+                !other.isFile() || other.bytes != file.bytes
+            }
+            if (different) {
+                throw new GradleException("Lucee ${lucee}: not the shipped bytes: ${different*.name.sort()}")
+            }
+        }
+    }
+    tasks.named('luceeApiCheck') { dependsOn check }
+}
+
 // The SBOM of what the jars embed (only ASM: the engine's classes are provided, not shipped): build/reports/bom.json, shipped with the release.
 cyclonedxDirectBom {
     includeConfigs = ['runtimeClasspath']
