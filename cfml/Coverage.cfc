@@ -436,9 +436,9 @@ component {
                 unanalysed.append({"file": file.file, "reason": "no statement offsets (coverage collected by TestBox)"});
                 continue;
             }
-            var mismatch = structKeyExists(file, "fromExport") ? charsetMismatch(file) : "";
-            if (len(mismatch)) {
-                unanalysed.append({"file": file.file, "reason": mismatch});
+            var recorded = structKeyExists(file, "fromExport") ? otherReading(file) : "";
+            if (len(recorded)) {
+                unanalysed.append(analyzeAsRecorded(file, recorded), true);
                 continue;
             }
             var found = structKeyExists(variables, "prepared") ? variables.prepared[file.path] ?: "" : "";
@@ -545,25 +545,58 @@ component {
     }
 
     /**
-     * Why the branches of a file of an export cannot be analysed here, "" when they can: the analysis parses the source with the charset this engine
-     * reads it with, and the offsets of the export are those of the recorded one (no "charset" key: UTF-8, or a file that every charset reads alike).
-     * When the engine cannot say its charset and the assumed one is the recorded one, the file is analysed and marked charsetAssumed.
+     * The charset a file of an export was recorded with, when this engine does not read the file with it, "" when it does: the analysis parses
+     * the source as this engine reads it, and the offsets of the export are those of the recorded reading (no "charset" key: UTF-8, or a file that
+     * every charset reads alike). An engine that cannot say which charset it reads the file with counts as one that reads it otherwise.
      */
-    private string function charsetMismatch(required struct file) {
+    private string function otherReading(required struct file) {
         var how = {};
-        var bytes = fileReadBinary(arguments.file.path);
-        var here = new SourceText().charsetOf(arguments.file.path, bytes, how);
-        var recorded = arguments.file.charset ?: "";
+        var here = new SourceText().charsetOf(arguments.file.path, fileReadBinary(arguments.file.path), how);
         here = len(here) ? here : "UTF-8";
+        var recorded = arguments.file.charset ?: "";
         recorded = len(recorded) ? recorded : "UTF-8";
-        if (compareNoCase(here, recorded) == 0) {
-            if (structKeyExists(how, "assumed")) {
-                arguments.file.charsetAssumed = true;
+        return compareNoCase(here, recorded) == 0 && !structKeyExists(how, "assumed") ? "" : recorded;
+    }
+
+    /**
+     * analyzeBranches() for one file of an export that this engine reads otherwise: it analyses a temporary copy of the source, decoded with the
+     * recorded charset and written as UTF-8 with a byte order mark, which every engine reads alike (the mark wins over the template charset and
+     * pageencoding) and which counts the same characters. The figures go to the file, under its own path; the copy is deleted. When it cannot be
+     * made or parsed, the file keeps its lines and is returned with the reason.
+     */
+    private array function analyzeAsRecorded(required struct file, required string recorded) {
+        var cannot = "recorded as " & arguments.recorded & ", which this engine does not read it as, and it cannot be analysed with that charset";
+        // the same extension: it says whether the source is a component, a template or a script
+        var copy = getTempDirectory() & "luceecoverage-charset-" & createUUID() & "." & listLast(arguments.file.path, ".");
+        try {
+            fileWrite(copy, chr(65279) & new SourceText().decode(fileReadBinary(arguments.file.path), arguments.recorded), "utf-8");
+            var copied = structCopy(arguments.file);
+            copied.path = copy;
+            structDelete(copied, "fromExport");
+            var failed = analyzeBranches([copied]);
+            if (arrayLen(failed)) {
+                return [{"file": arguments.file.file, "reason": cannot & ": " & withoutCopy(failed[1].reason, copy, arguments.file.file)}];
             }
-            return "";
+            structDelete(copied, "path");
+            if (structKeyExists(copied, "expressionError")) {
+                copied.expressionError = withoutCopy(copied.expressionError, copy, arguments.file.file);
+            }
+            structAppend(arguments.file, copied, true);
+            return [];
+        } catch (any e) {
+            return [{"file": arguments.file.file, "reason": cannot & ": " & withoutCopy(left(e.message, 160), copy, arguments.file.file)}];
+        } finally {
+            if (fileExists(copy)) {
+                fileDelete(copy);
+            }
         }
-        var reading = structKeyExists(how, "assumed") ? "cannot say which charset it reads it with (" & here & " is assumed)" : "reads it as " & here;
-        return "recorded as " & recorded & ", this engine " & reading & ": the offsets may not be those of this reading";
+    }
+
+    // A message about the copy of a source, about the source: a message that was cut in the middle of the copy's path loses the rest of it.
+    private string function withoutCopy(required string message, required string copy, required string name) {
+        var text = replace(arguments.message, arguments.copy, arguments.name, "all");
+        var cut = find(getTempDirectory(), text);
+        return cut ? left(text, cut - 1) & arguments.name : text;
     }
 
     // ---- the API of the branch provider (docs/usage.md, "Asking for one file") ----
