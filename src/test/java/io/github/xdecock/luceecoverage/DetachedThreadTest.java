@@ -284,6 +284,61 @@ class DetachedThreadTest {
         assertEquals(1, Requests.threadsRunning());
     }
 
+    /** A task whose first statement is still to come keeps what it remembers of its spawner, never the released report. */
+    @Test
+    void aThreadThatHasNotRunDoesNotKeepTheReleasedReport() throws InterruptedException {
+        WeakReference<Requests.Part> root = releaseBeforeTheThreadRuns();
+        for (int i = 0; i < 100 && root.get() != null; i++) {
+            System.gc();
+            Thread.sleep(10);
+        }
+        assertNull(root.get());
+        assertNull(Requests.attach(keptRunning), "and it is still a thread of a released request");
+    }
+
+    private static WeakReference<Requests.Part> releaseBeforeTheThreadRuns() {
+        RequestTasksTest.Page page = new RequestTasksTest.Page();
+        Requests.begin("outer", page);
+        Requests.begin("r", page);
+        Requests.Part root = Requests.current();
+        keptRunning = new RequestTasksTest.Task(page.log);
+        Requests.end("r");
+        Requests.release("r");
+        Requests.end("outer");
+        return new WeakReference<>(root);
+    }
+
+    @Test
+    void aReleasedReportTakesNoMoreSources() {
+        RequestTasksTest.Page page = new RequestTasksTest.Page();
+        Requests.begin("r", page);
+        Requests.Part part = Requests.attach(new RequestTasksTest.Task(page.log));
+        Recorder.State.Source source = Recorder.state().noteSource(PATH);
+        Requests.end("r");
+        Requests.release("r");
+        part.request.noteSource(PATH, source);
+        assertTrue(part.request.sources.isEmpty());
+    }
+
+    @Test
+    void aBackgroundThreadTakesNoFinishedReportsPlaceWhileItRuns() {
+        System.setProperty("lucee.coverage.maxRequests", "1");
+        try {
+            RequestTasksTest.Page page = new RequestTasksTest.Page();
+            Requests.begin("r", page);
+            Requests.end("r");
+            Coverage.perRequestAuto(true);
+            RequestTasksTest.Task thread = new RequestTasksTest.Task(null);
+            Requests.attach(thread).cell(PATH, 7).inc();
+            assertTrue(Requests.ids().contains("r"), "ids: " + Requests.ids());
+            Requests.released(thread);
+            assertEquals(1, Requests.ids().size(), "over, it counts like any finished one: " + Requests.ids());
+            assertTrue(!Requests.ids().contains("r"));
+        } finally {
+            System.clearProperty("lucee.coverage.maxRequests");
+        }
+    }
+
     private static RequestTasksTest.Task keptRunning;
 
     private static WeakReference<Requests.Part> spawnAndRelease() {

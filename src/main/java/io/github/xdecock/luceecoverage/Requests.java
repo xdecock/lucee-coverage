@@ -1,5 +1,6 @@
 package io.github.xdecock.luceecoverage;
 
+import java.lang.ref.WeakReference;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.lang.reflect.Field;
@@ -76,20 +77,24 @@ public final class Requests {
      * another one.
      */
     public static final class Origin {
-        static final Origin UNKNOWN = new Origin(0, null);
+        static final Origin UNKNOWN = new Origin(0, (WeakReference<Request>) null);
         /** logs and requests' parts are numbered in the order they are made; 0: not known */
         final long number;
-        /** the part the creating thread wrote to; dropped once the log has its own, so that a long task does not hold its spawner's */
-        volatile Part part;
+        /**
+         * The request of the part the creating thread wrote to, or null when it wrote to none. Weak: a task that has not run yet must not keep a
+         * released report; a request that may still be joined is held by the table or by its parts.
+         */
+        volatile WeakReference<Request> request;
 
-        private Origin(long number, Part part) {
+        private Origin(long number, WeakReference<Request> request) {
             this.number = number;
-            this.part = part;
+            this.request = request;
         }
 
         /** Call where the log is made. */
         public static Origin here() {
-            return new Origin(NUMBERS.incrementAndGet(), on ? underScratch(current()) : null);
+            Part p = on ? underScratch(current()) : null;
+            return new Origin(NUMBERS.incrementAndGet(), p == null ? null : p.request.weak);
         }
     }
 
@@ -727,6 +732,12 @@ public final class Requests {
                     request.report.kept = null; // no part left to merge
                     last = true;
                 }
+                if (request.unretained && request.detached.isEmpty()) { // its thread ended: from now on a finished report like any other
+                    request.unretained = false;
+                    request.endedAt = System.nanoTime(); // its time to live starts here
+                    request.report.kept = null;
+                    last = true;
+                }
                 sites = new HashMap<>();
                 droppedSites = new HashMap<>();
                 epoch++; // before ended: the single writer of this field (end is under the request's lock)
@@ -790,6 +801,10 @@ public final class Requests {
     static final class Request {
         final String id;
         final long seq = SEQ.incrementAndGet();
+        /** The one reference that every {@link Origin} of this request shares. */
+        final WeakReference<Request> weak = new WeakReference<>(this);
+        /** A request of a thread that no request started: not among the finished reports until that thread ends. Under this request's lock. */
+        private boolean unretained;
         final Recorder.State state;
         final boolean automatic;
         /** The files the request recorded -> their source as the capture had it then: what its figures belong to (see {@link #forget}). */
@@ -821,15 +836,23 @@ public final class Requests {
             DETACHED.incrementAndGet();
         }
 
+        /** No lock, a statement is on its way: a release that runs meanwhile is seen after the put, and the entry is taken back. */
+        void noteSource(String path, Recorder.State.Source source) {
+            sources.putIfAbsent(path, source);
+            if (released) {
+                sources.clear();
+            }
+        }
+
         /** A part for a task of a request that is over, or null when its report is gone. */
         synchronized Part newDetachedPart(Holder holder) {
             if (released || state != Recorder.state()) {
                 return null;
             }
             Part p = new Part(this, holder, false);
+            RUNNING.incrementAndGet(); // before detach(): running() is RUNNING - DETACHED and must not dip meanwhile
             detach(p);
             RUNNING_PARTS.add(p);
-            RUNNING.incrementAndGet();
             refresh();
             return p;
         }
@@ -977,8 +1000,9 @@ public final class Requests {
                 return null; // a task looking for the request of its parent: nothing would ever end a part given to it now
             }
             Origin origin = h.origin();
-            boolean spawned = origin.part != null && h.isTask();
-            Request r = spawned ? origin.part.request : requestOfParent(h, origin);
+            WeakReference<Request> from = origin.request;
+            boolean spawned = from != null && h.isTask();
+            Request r = spawned ? from.get() : requestOfParent(h, origin); // a collected one was released: as if refused
             if (r != null && r.state != Recorder.state()) {
                 r = null;
             }
@@ -1006,7 +1030,7 @@ public final class Requests {
                 }
             }
             if (p != null) {
-                origin.part = null;
+                origin.request = null;
                 h.requestPart(p);
                 if (own) {
                     p.bind();
@@ -1024,7 +1048,7 @@ public final class Requests {
     private static Request newBackground() {
         Request r = newAuto();
         r.endedAt = System.nanoTime();
-        retain(r);
+        r.unretained = true; // retained when its thread ends: while it runs it takes no finished report's place, nor expires
         return r;
     }
 
@@ -1062,7 +1086,7 @@ public final class Requests {
      */
     private static Request explicitRequestAround(Origin origin) {
         Part p = underScratch(current());
-        return p == null || p.request.automatic || origin.part == null || origin.part.request != p.request ? null : p.request;
+        return p == null || p.request.automatic || origin.request == null || origin.request.get() != p.request ? null : p.request;
     }
 
     // ---- explicit requests ---------------------------------------------------------------------------------------------------------

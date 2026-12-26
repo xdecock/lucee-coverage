@@ -512,7 +512,7 @@ The thread is then like a sub-request of its own, kept beside it until it ends:
 - **It is read where it is.** Reads of a request and global reads (`lines()`, `measure()`, `branches()`, `droppedHits()`, `fileHits()`) add what the running threads have counted so far, without `stop()` and whatever `liveGlobalRead()` says; a thread that
   goes on while it is read can only be counted low. `cov.withThreads( false )` leaves them out (on by default); their counts are then added when they end, or at `stop()`, and `liveGlobalRead( true )`, which adds everything that runs, still adds them to global reads.
   An instance keeps the global figures of a capture it has read: ask a new `Coverage` for later ones.
-- **`cov.threadsRunning()`** is how many there are. They are not in `requestsRunning()`.
+- **`cov.threadsRunning()`** is how many there are. They are not in `requestsRunning()`. A thread that was started but has not run a statement yet is in neither count (what a thread is, is only known once it runs): a request that does not join its threads may still gain one after both read 0.
 - **A new capture takes them over.** After `begin()`, a thread that was already running records into the new capture's global counters; it is no longer a thread of the old request. (A task of a request that is still running at `begin()` follows its request: it moves when the request ends.)
 - **Releasing the report** (`releaseRequest( id )`, or its expiry) drops what the request holds; the thread goes on and is counted globally.
 - **There is a cap.** At most `-Dlucee.coverage.maxDetachedThreads` threads (default 256) keep counters of their own: over it, the oldest are added to the global counters and their request's report, and what they run from then on is counted globally only.
@@ -523,7 +523,7 @@ The thread is then like a sub-request of its own, kept beside it until it ends:
 The global counters are the sum of the requests **that have ended**, plus, by default, what the [threads that outlived their request](#threads-that-outlive-their-request) have counted. While a request runs, its counts are in its own report, not in the global one:
 
 - A **global read during a running request does not include it** (it is not lost: it is added when the request ends). `requestsRunning()` (`Coverage.requestsRunning()`) is the number of requests, and of tasks of running requests, that have not ended: when it and
-  `threadsRunning()` are 0 the global counters and every report are final. A consumer that reads the global report before gets a count that can only be low.
+  `threadsRunning()` are 0 the global counters and every report are final, save for a thread that has not started yet (see above). A consumer that reads the global report before gets a count that can only be low.
 - **`stop()` does not wait.** It stops recording and adds the requests that are still running to the global counters at that moment (each once: their end adds nothing more); what a running thread records in the very instant of the call is the only
   thing it can miss. After `stop()` those requests keep their own report (what they counted before it). `requestsRunning()` and `threadsRunning()` after `stop()` say how many were still running, if the caller wants to know that the figures are complete.
 - **Optionally, a global read can include the running requests**: `cov.liveGlobalRead( true )` (off by default) makes `lines()`, `measure()`, `jumps` and `droppedHits()` of the global report read the folded counters plus what the running requests

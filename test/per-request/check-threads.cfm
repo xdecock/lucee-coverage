@@ -1,5 +1,5 @@
 <cfscript>
-// Read after threads.cfm answered. Work.cfc: line 3 is alpha (the request), 8 beta (the late thread), 15 gamma's loop body (the forever thread).
+// Read after threads.cfm answered. Work.cfc: line 3 is alpha (the request), 8 beta (the thread that outlives it), 15 gamma's loop body (the forever thread).
 header name="Content-Type" value="text/plain";
 function check(ok, what) { writeOutput((ok ? "PASS" : "FAIL") & ": " & what & chr(10)); }
 cov = server.pr.cov;
@@ -10,7 +10,7 @@ sleep(3000); // the late thread is done, the other one is not
 r = cov.lines(work, "bg");
 g = global();
 check(cov.requestsRunning() == 0, "no request waits for the threads it did not join: " & cov.requestsRunning());
-check(r["3"] == 1 && r["8"] == 1, "the thread that ran after its request was over is credited to it: " & serializeJSON(r));
+check(r["3"] == 1 && r["8"] == 1, "what a thread ran after its request was over is credited to it: " & serializeJSON(r));
 check(r["15"] > 0 && g["15"] >= r["15"], "the thread still running is in the request's figures and in the global ones: " & r["15"] & " and " & g["15"]);
 check(cov.requestThreadsRunning("bg") == 1 && cov.threadsRunning() == 1, "one thread is still running: " & cov.requestThreadsRunning("bg") & " of " & cov.threadsRunning());
 cov.withThreads(false);

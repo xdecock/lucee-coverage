@@ -176,7 +176,8 @@ public final class Coverage {
 
     /**
      * How many threads are still running after their request ended (a cfthread that is not joined, one that stays in the background). They are not
-     * in {@link #requestsRunning()}: no request waits for them. 0 means no report can still grow from a thread.
+     * in {@link #requestsRunning()}: no request waits for them. A thread that was started and has not run a statement yet is in neither count: 0 says
+     * that no report can still grow from a thread that has run.
      */
     public static int threadsRunning() {
         return Requests.threadsRunning();

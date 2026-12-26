@@ -1,5 +1,5 @@
 <cfscript>
-// An explicit request that joins neither of its threads: one that runs only once the request is over, one that stays in the background (until
+// An explicit request that joins neither of its threads: one that is still running when the request is over, one that stays in the background (until
 // check-threads.cfm stops it, or two minutes at most).
 header name="Content-Type" value="text/plain";
 server.prStop = false;
