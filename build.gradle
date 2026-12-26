@@ -5,7 +5,7 @@
 plugins {
     id 'java'
     id 'jacoco'
-    id 'org.cyclonedx.bom' version '1.7.10'
+    id 'org.cyclonedx.bom' version '1.4.11'
 }
 
 group = 'io.github.xdecock'
