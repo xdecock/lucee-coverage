@@ -59,6 +59,7 @@ jobs:
           cp "artifact/distributions/lucee-coverage-${VERSION}.zip" release/
           cp artifact/libs/lucee-coverage.jar "release/lucee-coverage-${VERSION}.jar"
           cp artifact/libs/lucee-coverage-agent.jar "release/lucee-coverage-agent-${VERSION}.jar"
+          cp "artifact/commandbox/commandbox-lucee-coverage-${VERSION}.zip" release/
           # The CycloneDX SBOM the build wrote is inside the zip; it is also published next to it.
           unzip -p "release/lucee-coverage-${VERSION}.zip" lucee-coverage-sbom.cdx.json > "release/lucee-coverage-${VERSION}.cdx.json"
           (cd release && sha256sum * > SHA256SUMS && cat SHA256SUMS)

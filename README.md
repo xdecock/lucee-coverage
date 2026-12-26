@@ -34,7 +34,7 @@ coverage classes) and instruments every page; the bundle takes the server's exec
 | `cfml/Decisions.cfc`, `cfml/Branches.cfc` | Branch analysis, used by `Coverage.cfc` at `level = "full"` (see [usage](docs/usage.md#branch-coverage)) |
 | `cfml/TestBoxCoverageGenerator.cfc` | TestBox coverage generator on top of `Coverage.cfc` |
 
-Releases are on the [GitHub Releases](../../releases) page: the zip, the two jars on their own, a CycloneDX SBOM (`lucee-coverage-<version>.cdx.json`, also in the zip) and `SHA256SUMS`.
+Releases are on the [GitHub Releases](../../releases) page: the zip, the two jars on their own, the [CommandBox module](docs/commandbox.md) zip, a CycloneDX SBOM (`lucee-coverage-<version>.cdx.json`, also in the zip) and `SHA256SUMS`.
 Verify a download before using it: fetch `SHA256SUMS` from the same release and run `sha256sum -c --ignore-missing SHA256SUMS` (the files must be next to it), then check the signed build provenance, which proves the file came from this repository's release workflow: `gh attestation verify <file> --repo xdecock/lucee-coverage`.
 
 ## Quick start
