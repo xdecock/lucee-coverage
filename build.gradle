@@ -21,7 +21,7 @@ repositories {
 
 dependencies {
     // Embedded in the bundle (see jar below): reads the exeLogStart calls Lucee emits into a page's bytecode.
-    implementation 'org.ow2.asm:asm:9.7.1'
+    implementation 'org.ow2.asm:asm:9.10.1'
 
     // Provided by the engine at runtime. PageContext extends the JSP one, so javac needs both.
     compileOnly 'org.lucee:lucee:6.2.3.35'
@@ -29,8 +29,8 @@ dependencies {
     compileOnly 'javax.servlet.jsp:javax.servlet.jsp-api:2.3.3'
 
     testImplementation 'org.junit.jupiter:junit-jupiter:5.14.5'
-    testImplementation 'org.ow2.asm:asm:9.7.1'
-    testImplementation 'org.ow2.asm:asm-util:9.7.1' // CheckClassAdapter: the rewritten class must verify
+    testImplementation 'org.ow2.asm:asm:9.10.1'
+    testImplementation 'org.ow2.asm:asm-util:9.10.1' // CheckClassAdapter: the rewritten class must verify
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.14.5'
 }
 
