@@ -733,7 +733,7 @@ component {
             throw(type = "lucee.coverage.page", message = found.error);
         }
         if (changedSince(found)) {
-            var now = fileExists(found.file.path) ? sourceHash(fileReadBinary(found.file.path)) : "none: the file is not there";
+            var now = diskHash(found.file.path);
             throw(type = "lucee.coverage.page", message = "The " & staleReason(now, "the recording", found.file.crc32) & ": " & found.file.path);
         }
         return duplicate(found.file.lines);
@@ -858,20 +858,25 @@ component {
         }
         var canonical = normalize(createObject("java", "java.io.File").init(arguments.path).getCanonicalPath());
         if (structKeyExists(variables.analysed, canonical)) {
-            return variables.analysed[canonical];
+            var kept = variables.analysed[canonical];
+            // an error or a stale source is kept only while the file is the one it was made from: restored or edited again, it is looked at again
+            if (!structKeyExists(kept, "onDisk") || kept.onDisk == diskHash(canonical)) {
+                return kept;
+            }
         }
+        var onDisk = diskHash(canonical); // read first: an edit made during the analysis is seen by the next call
         var made = analyseFile(canonical);
-        // Made from a source that is not the recorded one: not kept, so that a file put back as it was is analysed from that source.
-        if (!changedSince(made)) {
-            variables.analysed[canonical] = made;
+        if (structKeyExists(made, "error") || changedSince(made)) {
+            made.onDisk = onDisk;
         }
+        variables.analysed[canonical] = made;
         return made;
     }
 
     // Whether the source on disk is not the recorded one: its CRC-32 is not the one the capture noted when it first recorded the file.
     private boolean function changedSince(required struct found) {
-        return structKeyExists(arguments.found, "file") && arguments.found.file.instrumented
-            && (!fileExists(arguments.found.file.path) || sourceHash(fileReadBinary(arguments.found.file.path)) != arguments.found.file.crc32);
+        // also for a page that logs nothing now: a file that ran and was emptied since is not the recorded one
+        return structKeyExists(arguments.found, "file") && diskHash(arguments.found.file.path) != arguments.found.file.crc32;
     }
 
     /**
@@ -1289,7 +1294,7 @@ component {
             }
             if (changedSince(one)) {
                 // the recorded offsets are not those of the source on disk: no figure rather than one on the wrong lines
-                skipped.append({"file": relative, "reason": "the " & staleReason(sourceHash(fileReadBinary(path)), "the recording", one.file.crc32)});
+                skipped.append({"file": relative, "reason": "the " & staleReason(diskHash(path), "the recording", one.file.crc32)});
                 continue;
             }
             measured.append(one.file);
@@ -1383,6 +1388,11 @@ component {
             files.append(entry);
         }
         return {"files": files, "skipped": skipped};
+    }
+
+    // The CRC-32 of the file as it is on disk, or words saying that it is not there (they equal no CRC-32).
+    private string function diskHash(required string path) {
+        return fileExists(arguments.path) ? sourceHash(fileReadBinary(arguments.path)) : "none: the file is not there";
     }
 
     // Why a file's figures are not given: the CRC-32 on disk, and the one the figures belong to ("" when the file could not be read at the recording).

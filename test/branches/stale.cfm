@@ -5,6 +5,7 @@
 // with the Java and the CFML analysis. Prints PASS/FAIL lines (see stale.sh).
 header name="Content-Type" value="text/plain";
 function check(ok, what) { writeOutput((ok ? "PASS" : "FAIL") & ": " & what & chr(10)); }
+function analysisKept(p) { return structKeyExists(variables.analysed, arguments.p); }
 function typeOf(cov, path, id) {
     try { arguments.id.len() ? cov.lines(path, id) : cov.lines(path); return "no error"; } catch (any e) { return e.type; }
 }
@@ -159,6 +160,49 @@ new stale.Again().f(true);
 check(typeOf(cov, again, "") == "no error" && java.fileHits(again).crc32 == crcOf(again), "a request ending after recompile(): lines() answers for the new source, got " & typeOf(cov, again, ""));
 java.stop();
 check(typeOf(cov, again, "") == "no error", "recompiled: the capture's lines() answers for the new source, got " & typeOf(cov, again, ""));
+// A file that ran and was then left with nothing to execute is stale too: the page compiled now logs nothing, the recording had statements.
+empties = {"Emptied.cfm": "", "Commented.cfm": "<!--- nothing left --->", "Bare.cfc": "component {}"};
+fileWrite(root & "/src/Emptied.cfm", "<cfset a = 1>");
+fileWrite(root & "/src/Commented.cfm", "<cfset a = 1>");
+fileWrite(root & "/src/Bare.cfc", source);
+cov = new luceecoverage.Coverage(root = root, mapping = "/stale", source = "src");
+cov.begin();
+include "/stale/Emptied.cfm";
+include "/stale/Commented.cfm";
+new stale.Bare().f(true);
+java.stop();
+for (file in empties) fileWrite(root & "/src/" & file, empties[file]);
+pagePoolClear();
+measured = cov.measure();
+for (file in empties) {
+    path = root & "/src/" & file;
+    label = "nothing left to execute / " & file & " (instrumented " & java.fileHits(path).instrumented & "): ";
+    check(typeOf(cov, path, "") == "lucee.coverage.page", label & "lines() throws, got " & typeOf(cov, path, ""));
+    check(serializeJSON(cov.getBranchesNotMeasured(path)) == '[{"line":1,"reason":"stale-source"}]', label & "stale-source: " & serializeJSON(cov.getBranchesNotMeasured(path)));
+    check(!arrayLen(measured.files.filter(function(f) { return f.file == "src/" & file; })) && arrayLen(measured.skipped.filter(function(s) { return s.file == "src/" & file; })) == 1, label & "measure() skips it");
+}
+// the analysis of a stale file is kept, and made again once the file changes: put back, it answers
+kept = root & "/src/Kept.cfc";
+fileWrite(kept, source);
+cov = new luceecoverage.Coverage(root = root, mapping = "/stale", source = "src");
+cov.analysisKept = analysisKept; // a function of the template, not a closure: it reads the variables of the component it is put in
+cov.begin();
+new stale.Kept().f(true);
+java.stop();
+canonical = replace(createObject("java", "java.io.File").init(kept).getCanonicalPath(), "\", "/", "all");
+fileWrite(kept, source & " // edited");
+check(typeOf(cov, kept, "") == "lucee.coverage.page" && cov.analysisKept(canonical), "a stale file's analysis is kept, not made again by each call");
+fileWrite(kept, source);
+check(typeOf(cov, kept, "") == "no error" && arrayLen(cov.getBranchesNotMeasured(kept)) == 0, "a stale file put back as it was answers again, got " & typeOf(cov, kept, ""));
+// a file that did not compile when asked about answers once it is restored, in the same capture
+fileWrite(kept, "component { function f( }");
+pagePoolClear();
+cov.begin();
+check(typeOf(cov, kept, "") == "lucee.coverage.page", "a file that does not compile: lines() throws");
+fileWrite(kept, source);
+pagePoolClear();
+check(typeOf(cov, kept, "") == "no error" && arrayLen(cov.getBranchesNotMeasured(kept)) == 0, "restored, it answers: " & typeOf(cov, kept, ""));
+java.stop();
 // a new capture records the new source
 fileWrite(early, source & " // another");
 cov.begin();
