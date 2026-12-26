@@ -21,6 +21,17 @@ public class PageContext {
         return current;
     }
 
+    /** The file of the code that is running: a function's own, when a call of it is under way (here: what a test sets). */
+    private PageSource running;
+
+    public PageSource getCurrentPageSource() {
+        return running == null ? current : running;
+    }
+
+    public void setRunning(PageSource running) {
+        this.running = running;
+    }
+
     public PageContext getParentPageContext() {
         return parent;
     }

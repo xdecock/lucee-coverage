@@ -73,9 +73,9 @@ both = fileOf(cov, "src/Base3.cfc");
 note("Base3.cfc, ran once through /viaA and twice through the webroot: " & figures(both) & ", hits " & serializeJSON(both.lines) & ", mappings " & serializeJSON(both.mappings ?: []));
 check(both.lines["4"] == 3 && both.lines["5"] == 3 && both.lines["10"] == 6 && both.lines["15"] == 0, "a file run through two mappings has the sum of their hits: " & both.lines["4"] & "," & both.lines["5"] & "," & both.lines["10"] & "," & both.lines["15"]);
 
-// 4. A file edited between the loads through two mappings. Lucee 6 and later drop the page of the earlier compilation: it is not measured (what it
-// recorded belongs to a source that is gone, as for any file compiled again) and the report is the one of the latest compilation. Lucee 5.3 keeps it:
-// two classes of two sources, and nothing is guessed, the file is reported as not measured.
+// 4. A file edited between the loads through two mappings, inside one capture: its source is no longer the recorded one, so it is not measured (the
+// stale-source rule). Lucee 6 and later drop the page of the earlier compilation, and fileHits() shows the latest one. Lucee 5.3 keeps it: two classes
+// of two sources, and nothing is guessed.
 fileWrite(root & "gen/Edited.cfc", "component {" & chr(10) & "function a() { var x = 1; return x; }" & chr(10) & "}");
 cov = coverage("/gen", "gen");
 cov.begin();
@@ -86,12 +86,12 @@ j.stop();
 m = cov.measure();
 mine = m.files.filter(function(f) { return f.file == "gen/Edited.cfc"; });
 refused = m.skipped.filter(function(f) { return f.file == "gen/Edited.cfc"; });
-if (arrayLen(mine)) {
-    note("Edited.cfc, compiled again through the other mapping: " & figures(mine[1]) & ", offsets " & serializeJSON(mine[1].offsets) & ", mappings " & serializeJSON(mine[1].mappings ?: []));
-    check(structCount(mine[1].offsets) == 3 && !structKeyExists(mine[1], "mappings"), "the earlier compilation is left out: the latest one has its 3 statements");
+reason = arrayLen(refused) ? refused[1].reason : "";
+note("Edited.cfc, compiled again through the other mapping: " & (len(reason) ? "not measured, " & reason : "measured"));
+if (findNoCase("not the one that was recorded", reason)) {
+    check(arrayLen(mine) == 0 && structCount(j.fileHits(root & "gen/Edited.cfc").offsets) == 3, "the edited file is skipped, and the earlier compilation is left out: the latest one has its 3 statements");
 } else {
-    note("Edited.cfc, compiled again through the other mapping: not measured, " & (arrayLen(refused) ? refused[1].reason : "no reason"));
-    check(arrayLen(refused) == 1 && findNoCase("do not list the same statements", refused[1].reason), "both compilations are still loaded: the file is reported as not measured, nothing is guessed");
+    check(arrayLen(mine) == 0 && findNoCase("do not list the same statements", reason), "both compilations are still loaded: the file is reported as not measured, nothing is guessed");
 }
 
 // 5. The counted jumps of an expression (agent started with =expressions): added jump by jump.

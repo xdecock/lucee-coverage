@@ -1,7 +1,7 @@
 #!/bin/bash
 # Checks the stale-source rule (docs/usage.md, contract v2 4.7) in Docker, on any Lucee that has the bundle (5.3 and later; on 5.x the bundle's log is configured in lucee-server.xml, see test/lib/config.sh): on a file whose source is not
 # the one that was recorded, lines() throws lucee.coverage.page, branches() and partialLines() are [], getBranchesNotMeasured() is
-# [{line: 1, reason: "stale-source"}] and fileHits() answers with the crc32 of the compile; an unchanged file answers as before. Global instance,
+# [{line: 1, reason: "stale-source"}] and fileHits() answers with the crc32 of the recording; an unchanged file answers as before. Global instance,
 # forRequest( id ) and the trailing id; Java and CFML analysis. See stale.cfm.
 # SHARED_URL (with a trailing /): a server already running in that MODE (test/shared/run.sh): nothing is started, waited for or removed.
 # Usage: test/branches/stale.sh [image]   (default lucee/lucee:7.1; needs docker and the jars: gradle dist). MODE=agent runs with the Java agent instead of the bundle. NAME_PREFIX names the containers.

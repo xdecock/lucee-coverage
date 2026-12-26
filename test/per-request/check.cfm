@@ -34,7 +34,7 @@ check(arrayLen(m5.files) == 0, "request 5 ran no file of src and its report list
 check(arrayLen(cov.forRequest(r[7]).measure().files) == 1 && cov.forRequest(r[7]).measure().files[1].file == "src/Other.cfc", "request 7 lists Other.cfc only");
 check(line(hitsOf(r[7], work), 3) == 0, "request 7 did not run Work.cfc (asked directly: its lines are 0)");
 // abort and timeout
-check(line(hitsOf(r[3]), 3) == 1 && line(hitsOf(r[3]), 8) == 0, "the request that timed out kept what it ran (alpha once, not beta)");
+check(line(hitsOf(r[3]), 3) == 1 && line(hitsOf(r[3]), 8) == 0, "the request that timed out kept what it ran (alpha once, not beta): " & serializeJSON(hitsOf(r[3])) & ", id " & r[3] & ", seen " & (st.seen["3"] ?: "nothing"));
 check(line(hitsOf(r[6]), 3) == 1, "the request that aborted kept what it ran");
 check(cov.requestsRunning() == 0, "no request is left running after the abort and the timeout: " & cov.requestsRunning());
 // cfthread

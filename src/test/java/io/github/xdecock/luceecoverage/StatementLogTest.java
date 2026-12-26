@@ -2,9 +2,13 @@ package io.github.xdecock.luceecoverage;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -18,6 +22,7 @@ import java.util.concurrent.atomic.LongAdder;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import lucee.runtime.Page;
 import lucee.runtime.PageContext;
@@ -101,6 +106,16 @@ class StatementLogTest {
         @Override
         protected String pathOf(Object s) {
             return ((PageSource) s).getDisplayPath();
+        }
+
+        @Override
+        protected Object runningSource() {
+            return pc.getCurrentPageSource();
+        }
+
+        @Override
+        protected String virtualPathOf(Object s) {
+            return ((PageSource) s).getRealpathWithVirtual();
         }
 
         @Override
@@ -398,6 +413,213 @@ class StatementLogTest {
 
         assertTrue(s.hashes.get() > before, "the lookup of the class is still being retried: not cached");
         assertEquals(2, hits("/app/a.cfm", 5));
+    }
+
+    // ---- the CRC-32 of the source is the one of the recording (the stale-source rule) ----------------------------------------
+
+    private static final String RECORDED = "a = 1;";
+
+    private static String crc(String text) {
+        return Recorder.crc32(text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String file(Path dir, String name) throws Exception {
+        Path file = dir.resolve(name);
+        Files.writeString(file, RECORDED);
+        return Recorder.canonical(file.toString());
+    }
+
+    @Test
+    void theSourceIsReadAtTheFirstHitAndNotAgain(@TempDir Path dir) throws Exception {
+        String path = file(dir, "a.cfm");
+        Log log = new Log(new Source(path));
+        assertNull(Recorder.state().source(path), "nothing recorded yet");
+
+        log.hit(5, "a");
+        Files.writeString(Path.of(path), "edited");
+        log.hit(5, "a");
+        log.hit(6, "b");
+
+        assertEquals(crc(RECORDED), Recorder.state().source(path));
+
+        Coverage.start();
+        log.hit(5, "a");
+        assertEquals(crc("edited"), Recorder.state().source(path), "a new capture reads it again");
+    }
+
+    @Test
+    void aForgetDropsTheSourceAndTheNextHitReadsIt(@TempDir Path dir) throws Exception {
+        String path = file(dir, "a.cfm");
+        Log log = new Log(new Source(path));
+        log.hit(5, "a");
+        Files.writeString(Path.of(path), "edited");
+
+        Recorder.state().forget(path, Collections.emptyList());
+        assertNull(Recorder.state().source(path));
+        log.hit(5, "a");
+
+        assertEquals(crc("edited"), Recorder.state().source(path));
+    }
+
+    @Test
+    void aRequestsFirstHitReadsTheSourceForItsCapture(@TempDir Path dir) throws Exception {
+        String path = file(dir, "a.cfm");
+        Log log = new Log(new Source(path));
+        Requests.begin("crc", log.pc);
+        log.hit(5, "a");
+        Files.writeString(Path.of(path), "edited");
+        Requests.end("crc"); // the part folds into the capture after the edit
+
+        assertEquals(crc(RECORDED), Recorder.state().source(path));
+    }
+
+    @Test
+    void theSourceOfStatementsKeptByPageClassIsTheRunningPages(@TempDir Path dir) throws Exception {
+        String template = file(dir, "template.cfm");
+        String closure = file(dir, "closure.cfc");
+        Source current = new Source(template);
+        Log log = new Log(current) {
+            @Override
+            protected String virtualPathOf(Object s) {
+                return "StatementLogTest.java"; // what the class of the calling code names, as Lucee writes a mapping path
+            }
+        };
+        log.pc.setRunning(new Source(closure));
+
+        new PageB().statement(log, current, 7, "x"); // the closure's statement, run on behalf of the template
+
+        assertEquals(crc(RECORDED), Recorder.state().source(closure));
+        assertNull(Recorder.state().source(template));
+    }
+
+    @Test
+    void aSourceThatCannotBeReadIsKeptAsUnknownAndTheHitCounts(@TempDir Path dir) {
+        String path = Recorder.canonical(dir.resolve("gone.cfm").toString());
+        new Log(new Source(path)).hit(5, "a");
+
+        assertEquals("", Recorder.state().source(path));
+        assertEquals(1, hits(path, 5));
+    }
+
+    @Test
+    void aRecompileDropsTheSourceARequestKeptWithItsCounters(@TempDir Path dir) throws Exception {
+        String path = file(dir, "a.cfm");
+        Log log = new Log(new Source(path));
+        Requests.begin("done", log.pc);
+        log.hit(5, "a");
+        Requests.end("done");
+
+        Files.writeString(Path.of(path), "edited");
+        Recorder.state().forget(path, Collections.emptyList());
+
+        assertNull(Requests.view("done").source(path), "the report has no figure of the file left to have a source for");
+        new Log(new Source(path)).hit(5, "a");
+        assertEquals(crc("edited"), Recorder.state().source(path));
+    }
+
+    @Test
+    void aRequestEndingAfterARecompileDoesNotBringTheOldSourceBack(@TempDir Path dir) throws Exception {
+        String path = file(dir, "a.cfm");
+        Log log = new Log(new Source(path));
+        Requests.begin("run", log.pc);
+        log.hit(5, "a");
+        Files.writeString(Path.of(path), "edited");
+        Recorder.state().forget(path, Collections.emptyList());
+        Requests.end("run"); // ends before the file runs again
+
+        assertNull(Recorder.state().source(path), "nothing of the file is left in the capture");
+        new Log(new Source(path)).hit(5, "a");
+        assertEquals(crc("edited"), Recorder.state().source(path), "the next run is of the new source");
+    }
+
+    // ---- a first hit racing recompile() ----------------------------------------------------------------------------------------
+
+    /** A forget() of the file from another thread, started between the note of the source and what goes with it: it waits, or runs through. */
+    private static final class Racing extends Log {
+        private final String path;
+        Thread forget;
+
+        Racing(String path) {
+            super(new Source(path));
+            this.path = path;
+        }
+
+        @Override
+        void sourceNoted() {
+            if (forget == null) {
+                Recorder.State state = Recorder.state();
+                forget = new Thread(() -> state.forget(path, Collections.emptyList()));
+                forget.start();
+                try {
+                    forget.join(500);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }
+    }
+
+    @Test
+    void aForgetDuringARequestsFirstHitDoesNotLeaveTheRequestTheSource(@TempDir Path dir) throws Exception {
+        String path = file(dir, "a.cfm");
+        Racing log = new Racing(path);
+        Requests.begin("race", log.pc);
+        log.hit(5, "a");
+        log.forget.join();
+
+        assertTrue(Requests.view("race").byPath(path).isEmpty(), "the forget dropped the figure");
+        assertNull(Requests.view("race").source(path), "and the source with it");
+        Files.writeString(Path.of(path), "edited");
+        log.hit(5, "a");
+        assertEquals(crc("edited"), Requests.view("race").source(path));
+    }
+
+    @Test
+    void aForgetDuringAFirstHitDoesNotLeaveACounterWithoutItsSource(@TempDir Path dir) throws Exception {
+        String path = file(dir, "a.cfm");
+        Racing log = new Racing(path);
+        log.hit(5, "a");
+        log.forget.join();
+
+        log.hit(5, "a");
+
+        assertEquals(1, hits(path, 5));
+        assertEquals(crc(RECORDED), Recorder.state().source(path), "a counter has the source it belongs to");
+    }
+
+    @Test
+    void aFileWhoseSourceHadNoRoomIsUnknownNotCurrent(@TempDir Path dir) throws Exception {
+        String first = file(dir, "a.cfm");
+        String second = file(dir, "b.cfm");
+        Class<?> page = PageClasses.page("pages.NoRoom", 5);
+        Coverage.setMaxEntries(1);
+        try {
+            new Log(new Source(first)).hit(5, "a");
+            Log log = new Log(new Source(second));
+            Requests.begin("full", log.pc); // a request has a budget of its own
+            log.hit(5, "a");
+            Requests.end("full");
+
+            assertEquals("", Coverage.pageHitsOf(java.util.List.of(page), second, 0, "full").getCrc32());
+        } finally {
+            Coverage.setMaxEntries(0);
+        }
+    }
+
+    @Test
+    void aClassWhoseSourceCannotBeToldIsMarked(@TempDir Path dir) throws Exception {
+        Source current = new Source(file(dir, "template.cfm"));
+        Log log = new Log(current) {
+            @Override
+            protected String virtualPathOf(Object s) {
+                return "another";
+            }
+        };
+
+        new PageB().statement(log, current, 7, "x");
+
+        assertEquals("", Recorder.state().classPath(PageB.class));
+        assertEquals(1, Recorder.state().counter(PageB.class, 7).sum());
     }
 
     // ---- an explicit request that is never ended is ended by the release of its log --------------------------------------------------

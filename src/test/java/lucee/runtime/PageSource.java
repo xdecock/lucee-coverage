@@ -16,6 +16,10 @@ public class PageSource {
         return displayPath;
     }
 
+    public String getRealpathWithVirtual() {
+        return displayPath;
+    }
+
     public Page loadPage(PageContext pc, boolean force) {
         loads++;
         if (failing) {

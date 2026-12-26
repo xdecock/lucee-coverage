@@ -614,6 +614,8 @@ public final class Requests {
         final long seq = SEQ.incrementAndGet();
         final Recorder.State state;
         final boolean automatic;
+        /** The files the request recorded -> their source as the capture had it then: what its figures belong to (see {@link #forget}). */
+        final Map<String, Recorder.State.Source> sources = new ConcurrentHashMap<>();
         /** what the parts that ended added up to */
         final Part report;
         final Set<Part> live = ConcurrentHashMap.newKeySet();
@@ -1166,6 +1168,7 @@ public final class Requests {
                     removed = p.byPage.remove(pageClass);
                     freed += removed == null ? 0 : removed.size();
                 }
+                p.request.sources.remove(canonicalPath); // the CRC-32 of figures that are gone: a later run notes its own
                 p.forgotten += freed;
                 p.sitesStale = true;
                 p.epoch++; // and the logs theirs (written under the request's lock, as in end())
@@ -1253,6 +1256,17 @@ public final class Requests {
 
         private View(Request request) {
             this.request = request;
+        }
+
+        /** The capture the request recorded in, null for an unknown request. */
+        Recorder.State capture() {
+            return request == null ? null : request.state;
+        }
+
+        /** The CRC-32 of the file as the request recorded it, null when it recorded nothing of it. */
+        String source(String canonicalPath) {
+            Recorder.State.Source source = request == null ? null : request.sources.get(canonicalPath);
+            return source == null ? null : source.crc32();
         }
 
         public boolean known() {

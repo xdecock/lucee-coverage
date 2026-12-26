@@ -81,6 +81,22 @@ class CoverageTest {
     }
 
     @Test
+    void theCrcIsTheOneNotedWhenTheFileWasRecordedNotTheDisksAtReportTime() throws Exception {
+        String path = source("r.cfm", SOURCE);
+        String canonical = Recorder.canonical(path);
+        Class<?> page = PageClasses.page("pages.Crc", 11);
+        Coverage.start();
+        String asRecorded = Coverage.pageHitsOf(java.util.List.of(page), path, 0).getCrc32(); // nothing recorded: the disk's
+        Recorder.state().noteSource(canonical);
+        source("r.cfm", SOURCE + " ");
+
+        assertEquals(asRecorded, Coverage.pageHitsOf(java.util.List.of(page), path, 0).getCrc32());
+
+        Coverage.start();
+        assertFalse(asRecorded.equals(Coverage.pageHitsOf(java.util.List.of(page), path, 0).getCrc32()));
+    }
+
+    @Test
     void aHitOfAnotherPageIsNotCounted() throws Exception {
         String path = source("a.cfm", SOURCE);
         Class<?> page = PageClasses.page("pages.Mine", 11);

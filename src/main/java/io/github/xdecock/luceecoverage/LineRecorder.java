@@ -90,6 +90,16 @@ public class LineRecorder extends StatementLog implements ExecutionLog {
     }
 
     @Override
+    protected Object runningSource() {
+        return pc.getCurrentPageSource();
+    }
+
+    @Override
+    protected String virtualPathOf(Object source) {
+        return ((PageSource) source).getRealpathWithVirtual();
+    }
+
+    @Override
     public void end(int position, String id) {
     }
 }

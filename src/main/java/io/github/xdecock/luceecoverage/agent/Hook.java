@@ -311,6 +311,9 @@ public final class Hook {
         final Class<?> pageBase;
         final Method currentPageSource;
         final Method displayPath;
+        /** PageContext.getCurrentPageSource() and PageSource.getRealpathWithVirtual(), or null where an engine has no such method */
+        final Method runningPageSource;
+        final Method virtualPath;
         /** PageSource.getClassName(), or null where an engine has no such method */
         final Method className;
         final Method loadPage;
@@ -323,6 +326,14 @@ public final class Hook {
          * is held weakly: a page class reaches its page source, and a strong value would keep the key of this weak map alive.
          */
         final Map<Object, java.lang.ref.WeakReference<Class<?>>> pageClasses = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+        private static Method optional(ClassLoader loader, String type, String name) throws ClassNotFoundException {
+            try {
+                return loader.loadClass(type).getMethod(name);
+            } catch (NoSuchMethodException e) {
+                return null;
+            }
+        }
 
         Reflection(ClassLoader loader) {
             try {
@@ -337,6 +348,8 @@ public final class Hook {
                     // the pages of that engine keep their probes
                 }
                 className = named;
+                runningPageSource = optional(loader, "lucee.runtime.PageContext", "getCurrentPageSource");
+                virtualPath = optional(loader, "lucee.runtime.PageSource", "getRealpathWithVirtual");
                 pageContextClass = loader.loadClass("lucee.runtime.PageContext");
                 loadPage = loader.loadClass("lucee.runtime.PageSource").getMethod("loadPage", pageContextClass, boolean.class);
             } catch (ReflectiveOperationException e) {
@@ -401,6 +414,16 @@ public final class Hook {
                 r.paths.put(source, path);
             }
             return path;
+        }
+
+        @Override
+        protected Object runningSource() throws Exception {
+            return r.runningPageSource == null ? null : r.runningPageSource.invoke(pageContext);
+        }
+
+        @Override
+        protected String virtualPathOf(Object source) throws Exception {
+            return r.virtualPath == null ? null : (String) r.virtualPath.invoke(source);
         }
 
         @Override
