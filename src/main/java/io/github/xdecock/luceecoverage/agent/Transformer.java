@@ -26,6 +26,7 @@ public final class Transformer implements ClassFileTransformer {
     private final boolean expressions;
     private final boolean pseudoConstructor;
     private final boolean freshLabels;
+    private final boolean closingText;
 
     // "off" (the option), "failed" (the class was not as expected: nothing was changed); else the agent rewrites ExpressionUtil when Lucee loads it
     private static volatile boolean pseudoConstructorOff;
@@ -54,9 +55,17 @@ public final class Transformer implements ClassFileTransformer {
      * @param freshLabels also make Lucee's statements write labels of their own each time they are written, see {@link FreshLabels}
      */
     public Transformer(boolean expressions, boolean pseudoConstructor, boolean freshLabels) {
+        this(expressions, pseudoConstructor, freshLabels, true);
+    }
+
+    /**
+     * @param closingText also give the {@code </} that closes no CFML tag its position, see {@link ClosingText}
+     */
+    public Transformer(boolean expressions, boolean pseudoConstructor, boolean freshLabels, boolean closingText) {
         this.expressions = expressions;
         this.pseudoConstructor = pseudoConstructor;
         this.freshLabels = freshLabels;
+        this.closingText = closingText;
         pseudoConstructorOff = !pseudoConstructor;
         pseudoConstructorFailed = false;
         freshLabelsOn = freshLabels;
@@ -187,6 +196,10 @@ public final class Transformer implements ClassFileTransformer {
         if (freshLabels && name != null && FreshLabels.handles(name)) {
             return freshLabels(name, bytes);
         }
+        byte[] positioned = closingText && CFML_TRANSFORMER.equals(name) ? positionClosingText(bytes) : null;
+        if (positioned != null) {
+            bytes = positioned;
+        }
         if (name == null || !(name.startsWith("lucee/runtime/config/") || name.equals(FACTORY) || name.equals(CFML_TRANSFORMER))) {
             return null;
         }
@@ -242,12 +255,26 @@ public final class Transformer implements ClassFileTransformer {
                     return super.visitMethod(access, method, desc, sig, ex);
                 }
             }, 0);
-            return changed[0] ? writer.toByteArray() : null;
+            return changed[0] ? writer.toByteArray() : positioned;
         } catch (Throwable t) {
             // A broken transformer must not stop Lucee from starting: it would only lose the coverage.
             System.err.println("lucee-coverage agent: cannot transform " + name + ": " + t);
             return null;
         }
+    }
+
+    private static byte[] positionClosingText(byte[] bytes) {
+        String[] why = {null};
+        try {
+            byte[] changed = ClosingText.rewrite(bytes, why);
+            if (changed != null) {
+                return changed;
+            }
+        } catch (Throwable t) {
+            why[0] = String.valueOf(t);
+        }
+        System.err.println("lucee-coverage agent: a text that starts with </ may have no line: " + CFML_TRANSFORMER + " is not as expected (" + why[0] + "), left unchanged");
+        return null;
     }
 
     private static byte[] gateDefaults(byte[] bytes) {

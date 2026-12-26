@@ -130,6 +130,25 @@ counts.
   `not-instrumented` when it has a statement the agent logs, which since this change includes a component with nothing but statements outside
   its functions (with the bundle, or `pseudoconstructor=off`, it is still 0 of 0).
 
+## A text that starts with `</`
+
+Lucee's CFML transformer gives a `</` that closes no CFML tag (the start of `</td>`) no position. When a text starts with one (right after a tag or an
+`#expr#`, or first in a file or a body), the whole text has none and no statement is logged for it: skipped, it left nothing uncovered, and a file of
+only such HTML had no executable line. The agent gives the three `addPrintOut` calls of `CFMLTransformer` that do this the position of the `</`, so the
+text is one more statement of the page, reported like any other text (on the line of its first visible character).
+
+- **The output of the page is the same.** Only the position argument changes; the text, and how Lucee joins it with its neighbours, do not.
+  `test/closingtext` compares what its pages write with what they write on Lucee without any agent, on every engine of CI.
+- **Fail closed.** The class is rewritten only when it has exactly the three calls and already uses the position methods the added instructions call
+  (they are the same on Lucee 5.3 to 8.0); otherwise it is left unchanged and the agent says so in one line on stderr.
+- **Very large pages.** Each new statement is one more log call, with its constants, in the class of the page, like any statement: a page of the order of 20 000
+  logged statements can pass the JVM's class limit (`ClassTooLargeException`). Measured on Lucee 7.1: a template repeating `<cfset a = 1><cfif a></cfif></td>` compiled
+  about 6 900 times with the patch and more than 7 900 times with `closingtext=off`, which, like leaving the page out with [`exclude`](#only-instrument-your-own-code), avoids it.
+- **Switch it off** with `-javaagent:lucee-coverage-agent.jar=closingtext=off`: the pages are compiled as before and so are the figures.
+- **Compiled classes.** As for `include` and `exclude`, a page Lucee already compiled keeps its class: clear the `cfclasses` folders when the option or the agent changes.
+- **AST positions.** The same transformer serves `astFromPath()`: with the agent, those literals carry a position there too.
+- The bundle cannot rewrite Lucee's classes: with the bundle such a text stays in no figure.
+
 ## Only instrument your own code
 
 By default Lucee compiles the log calls into every page it compiles: the application, but also the test framework, the specs

@@ -625,10 +625,11 @@ it at its first character, right after the `>` of the tag before it. So:
 - Text with something to read (a line of HTML) is counted on the line of its first visible character (a `<!--- --->` comment before it is not part of it), so **a block of HTML skipped by a `<cfif>` is an uncovered
   line**. The expression text of `<cfoutput>#x#</cfoutput>` is a statement of its own and is reported where it is.
   A run of text is one statement: it is on the line of its first visible character only.
-- **Some HTML is never logged**, because Lucee gives no position to a text that starts with a `</` right against a tag (`<cfelse></td>`, `<cfcase value="1"></li>`,
-  `<cfcatch></p>`), against an `#expr#` (`#x#</b>`) or at the start of a file or of a body. That text, with what follows it up to the next tag or `#expr#`, is in no
-  figure: a skipped branch can leave nothing uncovered, and an included file that starts with `</div>` and holds only HTML has no executable line, so it reads 100% whether it
-  ran or not.
+- **With the bundle, some HTML is never logged**, because Lucee gives no position to a text that starts with a `</` right against a tag (`<cfelse></td>`,
+  `<cfcase value="1"></li>`, `<cfcatch></p>`), against an `#expr#` (`#x#</b>`) or at the start of a file or of a body. That text, with what follows it up
+  to the next tag or `#expr#`, is in no figure: a skipped branch can leave nothing uncovered, and an included file that starts with `</div>` and holds
+  only HTML has no executable line, so it reads 100% whether it ran or not. **The agent gives these texts a position** and they are reported like any other
+  (see [agent.md](agent.md#a-text-that-starts-with-); `closingtext=off` restores the behaviour above).
 - In `offsets.json`, whitespace-only text is not a statement, and a text statement is at the offset of its first visible character; a branch arm that holds only HTML starts there.
 - Lucee's *externalize strings* setting (`externalizeStringGte`, off by default) changes nothing here: the texts it moves out of the compiled page are read from the `.txt` file
   Lucee writes beside the class. A page whose file cannot be read is not measured (`skipped`).
