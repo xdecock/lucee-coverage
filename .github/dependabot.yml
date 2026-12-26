@@ -5,18 +5,45 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    groups:
+      # One pull request for the small bumps; a major stays on its own, to be read.
+      actions:
+        patterns: ["*"]
+        update-types: [minor, patch]
   # test/lib/images/Dockerfile lists the Lucee images the tests pin by digest; a bump here must be copied into test/lib/images.sh (test/lib/check-images.sh, run by CI, fails otherwise).
   - package-ecosystem: docker
     directory: /test/lib/images
     schedule:
       interval: monthly
+    ignore:
+      # Each FROM line is one Lucee minor the tests cover: only its digest moves, never its tag (a new Lucee is added by hand, to images.sh, the CI matrix and here).
+      # Without this, Dependabot takes the eight tags for one dependency, tries to move 5.3 to another tag and fails ("No files changed!").
+      - dependency-name: "lucee/lucee"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   # build.gradle pins its dependencies by version (no verification metadata, by decision): this proposes the bumps.
   - package-ecosystem: gradle
     directory: /
     schedule:
       interval: monthly
+    groups:
+      # asm-util brings its own version of asm onto the test classpath: apart, the tests would not run against the ASM that ships.
+      asm:
+        patterns: ["org.ow2.asm:*"]
+      junit:
+        patterns: ["org.junit*"]
     ignore:
-      # Shadow 9.2.0+ requires Java 17; this project uses Java 11.
-      # Pinned to 9.1.0 (highest Java 11-compatible version with com.gradleup.shadow).
-      - dependency-name: "com.gradleup.shadow:*"
-        versions: ["9.2.x", "9.3.x", "9.4.x", "9.5.x", "9.6.x", "9.7.x"]
+      # compileOnly, the oldest Lucee API the recorder is built against. Lucee 8 is compiled for Java 21, which this build (javac 17) cannot read.
+      # A new major is a change to the build, not a bump.
+      - dependency-name: "org.lucee:lucee"
+        update-types: ["version-update:semver-major"]
+      # JUnit 6 requires Java 17; the tests are compiled for Java 11, like the jars.
+      - dependency-name: "org.junit*"
+        update-types: ["version-update:semver-major"]
+      # Shadow 9.3.0 requires Gradle 9; CI runs Gradle 8.14.9. Remove when Gradle moves to 9.2 or later (which Shadow 9.5+ needs).
+      # The name is the plugin id, without a ":artifact" part.
+      - dependency-name: "com.gradleup.shadow"
+        versions: [">= 9.3"]
+      # ASM 9.11 no longer throws where FreshLabelsTest expects it to (the NullPointerException Lucee gets from its own ASM).
+      # Remove once that test no longer depends on the version of ASM.
+      - dependency-name: "org.ow2.asm:*"
+        versions: [">= 9.11"]
