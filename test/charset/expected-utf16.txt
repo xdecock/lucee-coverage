@@ -1,0 +1,30 @@
+BigEndian: 3=1 4=1 5=1 6=1 7=1 11=1 13=1
+BigEndian 3 and: 1,0
+BigEndian 3 and: 0,1
+BigEndian 4 or: 1,0
+BigEndian 4 or: 0,0
+BigEndian 5 and: 1,0
+BigEndian 5 and: 0,1
+BigEndian 6 or: 1,0
+BigEndian 6 or: 0,0
+BigEndian not measured: 0
+LittleEndian: 3=1 4=1 5=1 6=1 7=1 11=1 13=1
+LittleEndian 3 and: 1,0
+LittleEndian 3 and: 0,1
+LittleEndian 4 or: 1,0
+LittleEndian 4 or: 0,0
+LittleEndian 5 and: 1,0
+LittleEndian 5 and: 0,1
+LittleEndian 6 or: 1,0
+LittleEndian 6 or: 0,0
+LittleEndian not measured: 0
+NoMark: 3=1 4=1 5=1 6=1 7=1 11=1 13=1
+NoMark 3 and: 1,0
+NoMark 3 and: 0,1
+NoMark 4 or: 1,0
+NoMark 4 or: 0,0
+NoMark 5 and: 1,0
+NoMark 5 and: 0,1
+NoMark 6 or: 1,0
+NoMark 6 or: 0,0
+NoMark not measured: 0

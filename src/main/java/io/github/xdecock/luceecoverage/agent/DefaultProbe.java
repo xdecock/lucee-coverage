@@ -606,13 +606,13 @@ public final class DefaultProbe {
                 missed(loader, dotted, byMethod);
                 return null; // changed since it was compiled
             }
-            boolean script = io.github.xdecock.luceecoverage.Coverage.isScriptComponent(known.path.replace('\\', '/'), SourceText.raw(bytesOfSource));
             // the offsets count characters of the charset the engine reads the file with: a guess would put the hits on another line
             EngineCharset.Reading read = EngineCharset.from(loader, known.path, bytesOfSource);
             if (read.assumed) {
                 missed(loader, dotted, byMethod);
                 return null;
             }
+            boolean script = io.github.xdecock.luceecoverage.Coverage.isScriptComponent(known.path.replace('\\', '/'), SourceText.decode(bytesOfSource, read.charset));
             int[] lines = lineOffsets(bytesOfSource, read.charset, script ? known.shift : 0);
             List<Integer> offsets = new ArrayList<>();
             Map<String, Map<Integer, Object[]>> plan = new HashMap<>();

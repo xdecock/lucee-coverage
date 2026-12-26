@@ -1,6 +1,9 @@
 package io.github.xdecock.luceecoverage.agent;
 
+import java.nio.charset.StandardCharsets;
 import java.util.BitSet;
+
+import io.github.xdecock.luceecoverage.analysis.SourceText;
 
 /**
  * The lines of a CFML source where an expression with a branch in it may be: a ternary ({@code ?}, which holds the Elvis
@@ -16,7 +19,25 @@ final class ExpressionLines {
     }
 
     /**
-     * @param source the file, as text (the bytes read as Latin-1: only ASCII is looked for)
+     * As {@link #scan(CharSequence)}, from the bytes of the file. The engine's charset is not asked here (inside its compilation): a UTF-16 byte
+     * order mark says it; without one, a NUL byte says that the file may not keep ASCII as it is (UTF-16 under the server's template charset).
+     *
+     * @return null when the lines cannot be told: the page keeps all its probes
+     */
+    static BitSet scan(byte[] source) {
+        boolean marked = source.length >= 2 && (source[0] == (byte) 0xFE && source[1] == (byte) 0xFF || source[0] == (byte) 0xFF && source[1] == (byte) 0xFE);
+        if (!marked) {
+            for (byte b : source) {
+                if (b == 0) {
+                    return null;
+                }
+            }
+        }
+        return scan(SourceText.raw(source, StandardCharsets.ISO_8859_1));
+    }
+
+    /**
+     * @param source the file, as text (only ASCII is looked for)
      * @return the line numbers (1-based) that may hold an expression with a branch
      */
     static BitSet scan(CharSequence source) {

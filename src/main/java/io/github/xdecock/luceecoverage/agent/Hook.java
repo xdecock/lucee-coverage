@@ -75,7 +75,7 @@ public final class Hook {
         try {
             java.nio.file.Path file = java.nio.file.Paths.get(path);
             if (java.nio.file.Files.isRegularFile(file)) {
-                lines = ExpressionLines.scan(new String(java.nio.file.Files.readAllBytes(file), java.nio.charset.StandardCharsets.ISO_8859_1));
+                lines = ExpressionLines.scan(java.nio.file.Files.readAllBytes(file));
             }
         } catch (java.io.IOException | RuntimeException e) {
             // the page keeps its probes: it costs time, not figures

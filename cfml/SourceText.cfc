@@ -20,12 +20,15 @@ component {
     }
 
     /**
-     * The charset this engine reads the file with, when it is not UTF-8 and it can matter (no byte order mark, a byte above 127): "" else.
+     * The charset this engine reads the file with, when it is not UTF-8 and it can matter (no byte order mark, a byte above 127 or a NUL): "" else.
      * The engine's compiler parses the file and tells: nothing of pageencoding is read here. When it cannot say, the server's template
      * charset is assumed, stderr gets a line and how.assumed is set.
      */
     string function charsetOf(required string path, required binary bytes, struct how = {}) {
-        if (len(byteOrderMark(arguments.bytes)) || !find(chr(65533), charsetEncode(arguments.bytes, "US-ASCII"))) {
+        var ascii = charsetEncode(arguments.bytes, "US-ASCII");
+        // a byte above 127, or a NUL (UTF-16 has no other sign of it); chr(0) is an empty string in Lucee
+        var nul = charsetEncode(binaryDecode("00", "hex"), "US-ASCII");
+        if (len(byteOrderMark(arguments.bytes)) || !find(chr(65533), ascii) && !find(nul, ascii)) {
             return "";
         }
         try {

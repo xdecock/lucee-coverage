@@ -26,9 +26,10 @@ class SourceCharsetTest {
     }
 
     @Test
-    void theCharsetMattersOnlyAboveAscii() {
+    void theCharsetMattersOnlyAboveAsciiOrForUtf16() {
         assertFalse(EngineCharset.matters("<cfset a = 1>".getBytes(StandardCharsets.US_ASCII)));
         assertTrue(EngineCharset.matters("é".getBytes(StandardCharsets.ISO_8859_1)));
+        assertTrue(EngineCharset.matters("<cfset a = 1>".getBytes(StandardCharsets.UTF_16LE)));
     }
 
     @Test
