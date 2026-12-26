@@ -56,7 +56,13 @@ test/commandbox/run.sh build/commandbox/commandbox-lucee-coverage-*.zip [lucee@7
 Real CommandBox in Docker (containers `cbm-*`, removed at the end; the image is the one `test/docker.sh` pins). Per engine: no agent unless enabled; the user's JVM arguments kept; the mapping
 resolves and `Coverage.cfc` runs through it (a recording of a fixture component); a mapping of the user's wins; `cfmlMapping=false`; a server that already has an execution log; `server.defaults`; a CommandBox without the cfconfig module.
 
-## What a ForgeBox package would need (notes, nothing is published)
+## Publishing to ForgeBox
 
-`box.json` has `type: commandbox-modules`, a `slug`, `shortDescription`, `homepage` and `repository`; the version is stamped at build time, so the zip's `box.json` is the one to publish.
-The zip is about 0.45 MB. ForgeBox's size limit is not documented offline: check it before the first publish. `box publish` would be run from the unzipped `commandbox-lucee-coverage/` folder, by hand: no automation is added.
+By hand, after a release; no automation. The release attaches `commandbox-lucee-coverage-<version>.zip`, whose `box.json` carries the version and asks ForgeBox to host the zip (`"location": "forgeboxStorage"`).
+
+1. Once per machine, in CommandBox: `forgebox login` (or `forgebox register` for a new account).
+2. Download the module zip and `SHA256SUMS` from the release, [verify it](../README.md#what-is-in-the-release), and unzip.
+3. `cd commandbox-lucee-coverage`, then `publish`.
+4. On a clean CommandBox, check `install commandbox-lucee-coverage`.
+
+Treat a published version as final.
