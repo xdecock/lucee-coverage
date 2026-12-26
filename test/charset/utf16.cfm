@@ -12,6 +12,8 @@ for (name in names) {
     subject.g();
 }
 coverage.report(url.out, true);
+include "dump.cfm";
+writeDecisions(coverage, url.out);
 for (name in names) {
     path = root & "src/" & name & ".cfc";
     lines = coverage.lines(path);

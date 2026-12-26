@@ -1,7 +1,12 @@
+Decided.cfc: 4=2 5=1 6=1 7=1
 Script.cfc: 2=1 5=1 6=1 7=1 8=0 10=1 14=1 16=1
+decided.cfm: 1=1 2=1 3=1 4=1 5=0 6=0 8=2 9=1 10=3 11=1 12=2 14=1
 declared.cfm: 1=1 2=1 3=1 4=1 5=1 6=0 8=1
+marked.cfm: 1=1 2=1 3=2
 server.cfm: 1=1 2=1 3=1 4=1 5=0 7=1
 fileHits declared.cfm ISO-8859-1: 1=1 2=1 3=1 4=1 5=1 6=0 8=1
 fileHits server.cfm windows-1252: 1=1 2=1 3=1 4=1 5=0 7=1
-same: files=5 branches not analysed:
-other: files=5 branches not analysed: src/server.cfm (recorded as UTF-8, this engine reads it as windows-1252: the offsets may not be those of this reading)
+same: files=9 branches not analysed:
+other: files=9 branches not analysed:
+broken: broken/Broken.cfc says recorded true names a copy false
+copies left 0
