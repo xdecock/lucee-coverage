@@ -152,8 +152,10 @@ component {
 
     /** Frees the report of a request (nothing for an unknown id). */
     void function releaseRequest(required string id) {
-        requests().releaseRequest(arguments.id);
-        variables.scopes.remove(arguments.id);
+        lock name="luceecoverage.scopes" type="exclusive" timeout="60" { // see forRequest()
+            requests().releaseRequest(arguments.id);
+            variables.scopes.remove(arguments.id);
+        }
     }
 
     /**
@@ -162,28 +164,33 @@ component {
      * measure() or report(); lines( path ) of such a file answers with 0 hits. Unknown, released or expired ids answer as a request that ran nothing.
      */
     any function forRequest(required string id) {
-        var known = createObject("java", "java.util.HashSet").init(requests().requests());
-        // the scopes of the ids the recorder no longer knows (released, expired) are let go
-        variables.scopes.keySet().retainAll(known);
-        if (!known.contains(arguments.id)) {
-            // unknown, released or expired: a request that ran nothing, one scope for all of them (none is kept for the id the caller asked about)
-            var empty = variables.emptyScope ?: "";
-            if (!isObject(empty)) {
-                empty = createObject("component", getMetadata(this).name).init(argumentCollection = variables.initArgs);
-                empty.scopeTo(chr(0) & "no-request", structKeyExists(variables, "prepared") ? variables.prepared : "");
-                variables.emptyScope = empty;
+        // One thread at a time, for Lucee 6.1: it writes the class of a Java method at its first call without the lock its readers take, and on a Map a
+        // thread that reads half of it is told "The function [putIfAbsent] does not exist in the Struct" (docs/usage.md#troubleshooting). Serialized, the
+        // first calls of this method and of releaseRequest() cannot overlap; the name is the server's, the classes being shared by every instance.
+        lock name="luceecoverage.scopes" type="exclusive" timeout="60" {
+            var known = createObject("java", "java.util.HashSet").init(requests().requests());
+            // the scopes of the ids the recorder no longer knows (released, expired) are let go
+            variables.scopes.keySet().retainAll(known);
+            if (!known.contains(arguments.id)) {
+                // unknown, released or expired: a request that ran nothing, one scope for all of them (none is kept for the id the caller asked about)
+                var empty = variables.emptyScope ?: "";
+                if (!isObject(empty)) {
+                    empty = createObject("component", getMetadata(this).name).init(argumentCollection = variables.initArgs);
+                    empty.scopeTo(chr(0) & "no-request", structKeyExists(variables, "prepared") ? variables.prepared : "");
+                    variables.emptyScope = empty;
+                }
+                return empty;
             }
-            return empty;
+            // a local reference throughout: another thread's call can let the scope of the map go at any time
+            var scoped = variables.scopes.get(arguments.id);
+            if (isNull(scoped)) {
+                var made = createObject("component", getMetadata(this).name).init(argumentCollection = variables.initArgs);
+                made.scopeTo(arguments.id, structKeyExists(variables, "prepared") ? variables.prepared : "");
+                var first = variables.scopes.putIfAbsent(arguments.id, made);
+                return isNull(first) ? made : first;
+            }
+            return scoped;
         }
-        // a local reference throughout: another thread's call can let the scope of the map go at any time
-        var scoped = variables.scopes.get(arguments.id);
-        if (isNull(scoped)) {
-            var made = createObject("component", getMetadata(this).name).init(argumentCollection = variables.initArgs);
-            made.scopeTo(arguments.id, structKeyExists(variables, "prepared") ? variables.prepared : "");
-            var first = variables.scopes.putIfAbsent(arguments.id, made);
-            return isNull(first) ? made : first;
-        }
-        return scoped;
     }
 
     /** For forRequest(): binds this instance to a request, and shares the parse of the sources that the parent prepared. */
