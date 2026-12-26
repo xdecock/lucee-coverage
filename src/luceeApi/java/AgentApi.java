@@ -28,5 +28,22 @@ final class AgentApi {
         log.end(0, "");
         log.release();
         CFMLEngine engine = CFMLEngineFactory.getInstance();
+        Object version = engine.getInfo().getVersion(); // DefaultProbe.readVersion(), PageFiles.engineVersion()
+        Object linked = engine.getCreationUtil().createStruct("linked"); // PageFiles.struct()
+        Object plain = engine.getCreationUtil().createStruct();
+        // PageFiles.mappings()
+        lucee.runtime.config.ConfigWeb config = pc.getConfig();
+        lucee.runtime.listener.ApplicationContext application = pc.getApplicationContext();
+        lucee.runtime.Mapping[] mappings = application.getMappings();
+        mappings = config.getMappings();
+        mappings = application.getComponentMappings();
+        mappings = config.getComponentMappings();
+        mappings = application.getCustomTagMappings();
+        mappings = config.getCustomTagMappings();
+        lucee.runtime.Mapping mapping = mappings[0];
+        boolean physical = mapping.hasPhysical();
+        String folder = mapping.getPhysical().getAbsolutePath();
+        String virtual = mapping.getVirtual();
+        PageSource found = mapping.getPageSource("/x.cfm");
     }
 }
