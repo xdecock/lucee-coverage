@@ -503,7 +503,7 @@ public final class Requests {
 
         /** Counts a jump of an {@code =expressions} page; false when this part is over (the probe counts it globally then). */
         public boolean jump(int id, boolean taken) {
-            if (ended || closing) {
+            if (isEnded()) {
                 return false; // counted globally from now on
             }
             addJump(id, taken, 1L, true);
@@ -544,8 +544,9 @@ public final class Requests {
             return overflow.get();
         }
 
+        /** Over, or about to be: a writer on another thread than the one ending it stops counting here before the counters are read. */
         boolean isEnded() {
-            return ended;
+            return closing || ended;
         }
 
         public boolean isScratch() {
@@ -710,7 +711,7 @@ public final class Requests {
                 if (ended) {
                     return;
                 }
-                closing = true; // before the counters are read, or what the writer counts until ended is in neither
+                closing = true; // before the counters are read, or what the writer counts until ended is in neither (see isEnded())
                 foldIntoGlobal();
                 if (!request.released) { // a released report is read by nobody
                     mergeInto(request.report);
