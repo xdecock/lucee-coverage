@@ -69,5 +69,19 @@ for (t = 1; t <= 8; t++) {
 }
 thread action="join" name="#arrayToList(names)#" timeout=300000;
 check(failures.size() == 0, "forRequest() from several threads at once: " & failures.size() & " failures, first: " & (failures.size() ? failures.peek() : "none"));
+// forRequest() and releaseRequest() take turns under one lock (Lucee 6.1, docs/usage.md#troubleshooting): while a thread holds it, they wait
+function waitsForTheLock(required string name, required any call) {
+    var state = createObject("java", "java.util.concurrent.atomic.AtomicInteger").init(); // 1: the lock is held, 2: it is about to be let go
+    thread name=name action="run" state=state {
+        lock name="luceecoverage.scopes" type="exclusive" timeout="30" { attributes.state.set(1); sleep(1000); attributes.state.set(2); }
+    }
+    for (var waited = 0; state.get() == 0 && waited < 20000; waited += 10) sleep(10);
+    arguments.call();
+    var seen = state.get();
+    thread action="join" name=arguments.name;
+    return seen == 2;
+}
+check(waitsForTheLock("holds-1", function() { cov.forRequest("expired-or-unknown"); }), "forRequest() waits for the lock");
+check(waitsForTheLock("holds-2", function() { cov.releaseRequest("never-existed"); }), "releaseRequest() waits for the lock");
 // a second begin of an id still running is refused, and a request begun and never ended is folded when the page context is released (see run.sh)
 </cfscript>
