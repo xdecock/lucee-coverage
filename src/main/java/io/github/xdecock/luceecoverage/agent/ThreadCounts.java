@@ -118,8 +118,9 @@ final class ThreadCounts {
         long tid = Thread.currentThread().getId();
         int slot = (int) tid & (CACHE_SLOTS - 1);
         Counts s = cache[slot];
-        // only its own thread matches a set, so it needs no synchronization: a thread reads what it wrote, and a final field of another's
-        if (s == null || s.tid != tid) {
+        // Only its own thread matches a set, so it needs no synchronization. By identity, the id only picks the slot: the JVM may give an ended
+        // thread's id to a new one, whose hits would then go to a set being reaped.
+        if (s == null || s.thread.get() != Thread.currentThread()) {
             s = mine.get();
             if (s == null) {
                 s = register();
