@@ -1,12 +1,13 @@
 #!/bin/bash
 # The suites of the matrix that differ only by the JVM options, on ONE Lucee container per engine, the JVM restarted in place between the groups (and inside a group when a suite wants a fresh JVM):
-#   none          execprobe none (boot, caps and concurrent each in a fresh JVM)
+#   none          execprobe none (boot, caps and concurrent each in a fresh JVM); closingtext (the reference output)
 #   nopseudo      preagent (its runs: no agent, pseudoconstructor=off, agent for the page of before the agent and its recompile): execprobe nopseudo runs in the second
-#   agent         execprobe agent; branches/statements, filehits, per-request, branches/stale, multimapping; offsets-corpus (plain: the collecting half)
+#   agent         execprobe agent; closingtext; branches/statements, filehits, per-request, branches/stale, multimapping; offsets-corpus (plain: the collecting half)
 #   nofresh       execprobe nofresh
+#   closingtext=off  closingtext
 #   expressions   execprobe expressions; multimapping; branches/expressions (the listing of the engine kind: the engine says which); equivalence (1.5 GB); expressions-engines and offsets-corpus (collecting halves)
 #   defaults=all  branches/defaults (real and walk, a JVM each: the script asks for them itself)
-#   bundle        execprobe bundle; recorder; branches; filehits; branches/stale; multimapping; engines (the collecting half)
+#   bundle        execprobe bundle; closingtext; recorder; branches; filehits; branches/stale; multimapping; engines (the collecting half)
 # The suites that compare engines (engines.sh, expressions-engines.sh, offsets-corpus.sh) are cut in two: each engine exports what it produced into EXPORTS_DIR (above); the comparisons run once, in the
 # Lucee 7.1 container (this one when the image is 7.1; else one more container that only compares, at the end): the analysis of the exports on 7.1, the SHA-256 of the offsets against the 7.1 ones.
 # Usage: [EXPORTS_DIR=<dir>] test/shared/run.sh [image ...]   (default lucee/lucee:7.1; with several images each runs in a container of its own, one after the other, 7.1 last; EXPORTS_DIR keeps the exports for a later run; needs docker, jq and the jars: gradle dist).
@@ -63,7 +64,7 @@ docker create --name "${name}" "${pinned}" > /dev/null && docker cp "${name}:/us
 sed -i 's#<param-value>/opt/lucee/web/</param-value>#<param-value>/opt/lucee/web/{web-context-label}/</param-value>#' "${work}/web.xml"
 # one context per suite folder
 declare -A folder=([branches]=branches [filehits]=filehits [per-request]=per-request [recorder]=recorder [execprobe]=execprobe [preagent]=branches/preagent [offsets-corpus]=branches/offsets-corpus
-  [multimapping]=multimapping [expressions]=branches/expressions [equivalence]=branches/equivalence)
+  [multimapping]=multimapping [closingtext]=closingtext [expressions]=branches/expressions [equivalence]=branches/equivalence)
 for s in "${!folder[@]}"; do echo "<Context docBase=\"/var/www/${s}\"><JarScanner scanClassPath=\"false\"/></Context>" > "${work}/ctx/${s}.xml"; done
 cat > "${work}/opts/loop.sh" <<'LOOP'
 while :; do
@@ -75,7 +76,7 @@ while :; do
 done
 LOOP
 agent="-javaagent:/agent/lucee-coverage-agent.jar"
-opts_none="-Xmx768m"; opts_nopseudo="-Xmx768m ${agent}=pseudoconstructor=off"; opts_agent="-Xmx1500m ${agent}"; opts_nofresh="-Xmx768m ${agent}=freshlabels=off"
+opts_none="-Xmx768m"; opts_nopseudo="-Xmx768m ${agent}=pseudoconstructor=off"; opts_agent="-Xmx1500m ${agent}"; opts_nofresh="-Xmx768m ${agent}=freshlabels=off"; opts_noclosing="-Xmx768m ${agent}=closingtext=off"
 opts_expr="-Xmx1500m ${agent}=expressions"
 echo "export LUCEE_JAVA_OPTS='${opts_none}'" > "${work}/opts/current"; echo "${opts_none}" > "${work}/cur_opts"
 echo 1 > "${work}/jvms"; : > "${work}/summary"; : > "${work}/failed"; echo "1 ${SECONDS}" > "${work}/jvm_start"
@@ -142,12 +143,14 @@ if [ -n "${SHARED_COMPARE:-}" ]; then
 fi
 if [ -z "${SHARED_ANALYSE_ONLY:-}" ]; then
 group none "${opts_none}"                                                         # no agent, no recorder configured
+suite closingtext-none closingtext MODE=none OUTPUT_DIR="${work}/closingtext" bash "${repo}/test/closingtext/run.sh" "${image}"   # what stock Lucee writes: the reference
 # preagent (the class cache of the engine, 7.0 and later: docs/agent.md) and equivalence (astFromPath with positions, 7.0.1.100 and later) are scoped to the 7.x and 8.x engines by their own headers
 major=$(sed -n 's/^\([0-9]*\)\..*/\1/p' <<< "${tag}")
 only7() { if [ "${major:-0}" -ge 7 ]; then "$@"; else printf '%-24s JVM %s  SKIP  (needs Lucee 7.0 or later)\n' "${2}" "$(cat "${work}/jvms")" >> "${work}/summary"; fi; }
 only7 suite preagent preagent bash "${repo}/test/branches/preagent.sh" "${tag}"   # its runs: none, nopseudo (execprobe nopseudo in it), agent (on, recompile)
 [ "${major:-0}" -ge 7 ] || group nopseudo "${opts_nopseudo}"   # execprobe nopseudo runs in a JVM of preagent's; where preagent is skipped it gets its own
 group agent "${opts_agent}"
+suite closingtext-agent closingtext MODE=agent OUTPUT_DIR="${work}/closingtext" bash "${repo}/test/closingtext/run.sh" "${image}"
 suite statements-agent branches bash "${repo}/test/branches/statements.sh" "${image}"
 suite filehits-agent filehits MODE=agent bash "${repo}/test/filehits/run.sh" "${image}"
 suite per-request-agent per-request MODE=agent bash "${repo}/test/per-request/run.sh" "${image}"
@@ -155,6 +158,8 @@ suite stale-agent branches MODE=agent bash "${repo}/test/branches/stale.sh" "${i
 suite multimapping-agent multimapping MODE=agent bash "${repo}/test/multimapping/run.sh" "${image}"
 suite offsets-plain offsets-corpus MODES=plain COLLECT_DIR="${ex}/offsets" bash "${repo}/test/branches/offsets-corpus.sh" "${tag}"
 group nofresh "${opts_nofresh}"
+shared_restart "${opts_noclosing}" wipe force noprobe || exit 1
+suite closingtext-off closingtext MODE=off OUTPUT_DIR="${work}/closingtext" bash "${repo}/test/closingtext/run.sh" "${image}"
 group expressions "${opts_expr}"
 suite multimapping-expr multimapping MODE=expressions bash "${repo}/test/multimapping/run.sh" "${image}"
 suite chain-expressions branches MODE=expressions bash "${repo}/test/branches/chain.sh" "${image}"
@@ -166,6 +171,7 @@ suite offsets-expr offsets-corpus MODES=expressions COLLECT_DIR="${ex}/offsets" 
 suite defaults-all branches bash "${repo}/test/branches/defaults.sh" "${image}"
 cat "${work}/bundle" > "${work}/config"; echo bundle > "${work}/config_mode"
 group bundle "${opts_none}"                                                       # the execution log of the bundle, no agent
+suite closingtext-bundle closingtext MODE=bundle OUTPUT_DIR="${work}/closingtext" bash "${repo}/test/closingtext/run.sh" "${image}"
 suite recorder-bundle recorder bash "${repo}/test/recorder/run.sh" "${image}"
 suite branches-bundle branches bash "${repo}/test/branches/run.sh" "${image}"
 suite filehits-bundle filehits MODE=bundle bash "${repo}/test/filehits/run.sh" "${image}"
