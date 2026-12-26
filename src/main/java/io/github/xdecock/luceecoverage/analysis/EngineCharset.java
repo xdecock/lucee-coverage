@@ -12,7 +12,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * The charset Lucee reads a source with: the server's template charset, or the {@code pageencoding} of the file, which wins. Nothing of it
  * is guessed here: the engine's compiler parses the file and says which it used. Only a file where it can matter is parsed: one with a
- * byte above 127 and no byte order mark (which wins over both). When the engine cannot say, the server's template charset (else UTF-8) is
+ * byte above 127 (or a NUL: UTF-16) and no byte order mark (which wins over both). When the engine cannot say, the server's template charset (else UTF-8) is
  * assumed, {@link Reading#assumed} says so and stderr gets one line for the file.
  */
 public final class EngineCharset {
@@ -87,7 +87,7 @@ public final class EngineCharset {
         return SourceText.decode(bytes, of(hint, path, bytes).charset);
     }
 
-    /** Whether the charset changes the text: not for ASCII, and not after a byte order mark. */
+    /** Whether the charset changes the text: not for ASCII (a NUL aside: it may be UTF-16), and not after a byte order mark. */
     static boolean matters(byte[] bytes) {
         if (bytes.length >= 2 && (bytes[0] == (byte) 0xFE && bytes[1] == (byte) 0xFF || bytes[0] == (byte) 0xFF && bytes[1] == (byte) 0xFE)) {
             return false;
@@ -96,7 +96,7 @@ public final class EngineCharset {
             return false;
         }
         for (byte b : bytes) {
-            if (b < 0) {
+            if (b <= 0) {
                 return true;
             }
         }
