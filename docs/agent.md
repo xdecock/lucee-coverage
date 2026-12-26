@@ -237,8 +237,10 @@ What it costs and what it does not do:
   (a text search: it also finds them in a string or a comment, which only costs probes). A function with a conditional jump on none of those lines gets no probes,
   one that has is probed whole (the analysis compares the jumps of a statement with the source's), and a page that cannot be read keeps all its probes. The figure above was
   measured before this; the cost on ordinary code is now within the noise of a benchmark, but it was not measured again on the specs of TestBox.
-- **The counts of a jump are not atomic.** Two threads going through one jump at the same moment can lose a count: a way that was taken is never reported as not taken, but
-  the number can be low under concurrency. The statements' counts are exact.
+- **The counts are exact, and cost memory per thread.** A thread that runs outside a per-request capture counts its jumps in counters of its own (no atomic, nothing shared, so nothing lost),
+  which are added up when read. A thread holds 1 KB for every 64 jumps it went through (16 bytes a jump when they are close together), for as long as it lives: about 160 KB for a thread that
+  went through 10 000 jumps, 1.6 MB for one that went through 100 000, times the threads of the server that ran the code. What an ended thread counted is moved to one shared table (at the next
+  read, or when new threads register: at most about twice the running threads, and 64, keep counters).
 - **`include` and `exclude` apply.** `=expressions,include=/app/src` puts the calls only in the pages of those folders (the filter that leaves
   a page out of the execution log leaves it out of this too: the probes of vendor code and of the test framework would only cost time and memory).
   As for the log calls, the filter is applied when Lucee compiles a page: clear the compiled classes after changing it.

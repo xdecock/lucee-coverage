@@ -107,6 +107,14 @@ public final class Coverage {
         }
     }
 
+    /**
+     * Whether the counts of the expression arms are exact when threads go through the same jump at the same time: true for the agent that counts
+     * jumps (each thread counts in a set of its own), false where nothing counts them (the bundle, an agent without {@code expressions}).
+     */
+    public static boolean exactCounts() {
+        return countsJumps();
+    }
+
     /** The build version of lucee-coverage (the version the release or the local build was given), "unknown" when the jar carries none. */
     public static String version() {
         try (java.io.InputStream in = Coverage.class.getResourceAsStream("/lucee-coverage-version.properties")) {

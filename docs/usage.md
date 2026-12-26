@@ -344,8 +344,8 @@ A decision is `{kind, line, reached, arms: [{label, hits, measurable}], conditio
 - `kind`: `if`, `switch`, `loop`, `catch`, `and`, `or`, `ternary`, `elvis`. One `&&` is two decisions (`left true`/`left false`, then `right true`/`right false`, each
   with its own `reached`); `a && b && c` is nested. `reached` is how often the decision was evaluated, `-1` when that cannot be known (a do-while loop: Lucee logs no
   offset for it; an `else if` whose parent is unknown). The `line` of a do-while is the line of the first statement of its body.
-- The counts of `and`, `or`, `ternary` and `elvis` arms are plain stores in shared arrays: `hits > 0` is exact, the number may be low when threads went through the same jump
-  at the same moment. The counts of statement decisions are exact.
+- The counts of `and`, `or`, `ternary` and `elvis` arms are exact once the code that ran them has finished (`exactCounts`), as the counts of statement decisions are: each thread counts in counters of
+  its own (their memory: [docs/agent.md](agent.md#branches-inside-expressions)).
 - **Spans** are the parts of the source a decision tells about: for `and`/`or` the operand tested (`hits` = `reached`); for a `ternary` the then result and the else result;
   for an `elvis` the left side (`hits` = `reached`) and the right side. Statement decisions have none. A span carries **`arm`** (additive, optional: absent means the part
   belongs to no arm) when it is the part that runs for one arm of its decision: the value is the `label` of that arm in the decision's own `arms`, and the span's `hits` is that arm's
@@ -531,7 +531,7 @@ The global counters are the sum of the requests **that have ended**, plus, by de
   goes on counting while it is read is read as of that moment), **never high**, never goes down from one read to the next, and equals the exact total once the requests have finished. It costs a pass over the running requests' counters on each global read,
   and nothing on the hit path. `hits > 0` is exact once the thread has run the statement. It does not make a count exact while a request runs.
 - **Exactness.** A request's counts are written by one thread: they are exact once it has ended (and, for a running request, as of the moment they are read). The expression-arm counts of `=expressions` are per request too, so they are exact per
-  request; the global ones stay plain stores (`exactCounts` is `false`: two requests that are not in the per-request mode, or code that runs outside any request, can still lose a count).
+  request. The global ones are exact too (see `exactCounts`): outside a request each thread counts in counters of its own.
 
 ### What it costs
 

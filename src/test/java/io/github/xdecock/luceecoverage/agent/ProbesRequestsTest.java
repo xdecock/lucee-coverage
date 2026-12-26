@@ -94,24 +94,4 @@ class ProbesRequestsTest {
         assertEquals(total, Probes.hits(id, false) + Probes.hits(id, true));
     }
 
-    @Test
-    void aCountThatWritesItsCellBackAfterARequestWasAddedDoesNotEraseIt() {
-        ClassLoader loader = new URLClassLoader(new URL[0], null);
-        Probes.begin(loader, "late$cf");
-        int id = Probes.add(loader, "late$cf", "m", 1, 153);
-        Coverage.start();
-        Coverage.perRequestAuto(true);
-        ExecutionLog log = (ExecutionLog) Hook.log(new PageContext(new PageSource(new File("/x/a.cfm").getPath(), new Page() {
-        })), ProbesRequestsTest.class.getClassLoader());
-        log.start(1, "s");
-        for (int i = 0; i < 5; i++) {
-            Probes.i1(0, id, 153);
-        }
-        long read = Probes.liveCell(id, true); // another thread is in count(): it has read the cell
-        log.release(); // the request ends and its five jumps are added
-        Probes.liveCell(id, true, read + 1); // that thread writes back
-        assertEquals(6, Probes.hits(id, true));
-        Coverage.start();
-        assertEquals(0, Probes.hits(id, true));
-    }
 }

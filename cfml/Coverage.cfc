@@ -646,7 +646,7 @@ component {
      *         expressions (the agent counts the jumps, so decisions of &&, ||, ?: and ternaries are there: a fact of the running JVM),
      *         spans (the decisions carry the parts of the source they tell about),
      *         offsets (the spans and the conditions carry offsets, in the coordinates of fileHits( path ).offsets: same as spans, false where branches is false),
-     *         exactCounts (false: the counts of expression arms may be low when threads share a jump; hits > 0 is exact),
+     *         exactCounts (true: the counts of expression arms are exact when threads share a jump; false: nothing counts them, or a recorder that predates this, whose counts may then be low),
      *         and, informational and additive (apiVersion stays 1): lucee (the engine's version string), astFromPath (the engine has the
      *         astFromPath function: not a promise that its tree is the one used, see parser), parser ("compiler": the sources are parsed by the engine's own
      *         compiler, Lucee 5.3 to 7.0.1.50; "astFromPath": by the tree of astFromPath, Lucee 7.0.1.100 and later; "none": branches is false) and analysis ("java" or "cfml": the implementation this instance
@@ -686,7 +686,7 @@ component {
             // the spans and the conditions carry offsets (0-based UTF-16 units of the file, a byte order mark not counted): wherever the analysis has a tree with positions
             "offsets": canParse(),
             // the counts of the arms of an expression (and, or, ternary, elvis) are plain stores: hits > 0 is exact, the number may be low under concurrency
-            "exactCounts": false,
+            "exactCounts": recorderFlag("exactCounts"),
             "lucee": server.lucee.version,
             "astFromPath": hasAstFromPath(),
             // where the tree of the analysis comes from: "compiler" (the engine's own compiler: Lucee 5.3 to 7.0.1.50, whose astFromPath, if any, has no usable positions), "astFromPath" (7.0.1.100 and later), "none" (branches is false)

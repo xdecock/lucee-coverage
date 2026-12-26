@@ -11,8 +11,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.VarHandle;
 
 import io.github.xdecock.luceecoverage.Recorder;
 import io.github.xdecock.luceecoverage.Requests;
@@ -97,25 +95,20 @@ public final class Probes {
      */
     private static volatile Site[] sites = new Site[1024];
     private static int count;
-    /** For each chunk of {@link #chunks}, how many of its jumps are not released. */
+    /** For each chunk of {@link #ended}, how many of its jumps are not released. */
     private static int[] liveInChunk = new int[8];
     private static volatile boolean enabled;
 
     /**
-     * The counters: two a jump (fall through, taken) in chunks of {@link #CHUNK} jumps, so that growing never copies a chunk
-     * that a page is writing to. A count is a plain read and write of a cell (opaque, so that it is seen eventually, without a
-     * fence): two threads on one jump can lose a hit. What it never loses is whether a way was taken at all, which is what the
-     * branch figures are made of, and the cost is a store where an atomic add (a LongAdder) was.
+     * The counts that are of no running request are in two places, and no hit is lost in either. What a thread counts is in a set of its own
+     * ({@link ThreadCounts}: a plain store that no other thread makes, so nothing is overwritten and no cache line goes from core to core).
+     * What the requests and the threads that ended counted is here: two cells a jump (fall through, taken) in chunks of {@link #CHUNK} jumps,
+     * guarded by the lock of this class.
      */
-    private static volatile long[][] chunks = new long[8][];
+    private static long[][] ended = new long[8][];
     private static final int CHUNK_BITS = 11;
     private static final int CHUNK = 1 << CHUNK_BITS;
-    private static final VarHandle CELL = MethodHandles.arrayElementVarHandle(long[].class);
-    /**
-     * What the requests that ended counted, in chunks like {@link #chunks} and added to them when read. Only written under the lock of this class:
-     * {@code count()} reads a cell and writes it back without one, which could put back the value from before a whole request was added to it.
-     */
-    private static volatile long[][] folded = new long[8][];
+    private static final ThreadCounts PER_THREAD = new ThreadCounts(Probes.class, Probes::addEnded);
 
     private Probes() {
     }
@@ -160,16 +153,14 @@ public final class Probes {
         }
         sites[count] = site;
         int chunk = count >>> CHUNK_BITS;
-        long[][] all = chunks;
-        if (chunk >= all.length) {
-            all = java.util.Arrays.copyOf(all, Math.max(chunk + 1, all.length * 2));
+        if (chunk >= ended.length) {
+            ended = java.util.Arrays.copyOf(ended, Math.max(chunk + 1, ended.length * 2));
         }
-        if (all[chunk] == null) {
-            all[chunk] = new long[CHUNK * 2];
-            chunks = all;
+        if (ended[chunk] == null) {
+            ended[chunk] = new long[CHUNK * 2];
         }
         if (chunk >= liveInChunk.length) {
-            liveInChunk = java.util.Arrays.copyOf(liveInChunk, all.length);
+            liveInChunk = java.util.Arrays.copyOf(liveInChunk, ended.length);
         }
         liveInChunk[chunk]++;
         return count++;
@@ -191,14 +182,8 @@ public final class Probes {
                 int chunk = site.id >>> CHUNK_BITS;
                 // every id of the chunk was given and released: no new jump comes to it, and nothing lists the counts it holds
                 if (--liveInChunk[chunk] == 0 && count >= (chunk + 1) << CHUNK_BITS) {
-                    long[][] all = chunks;
-                    all[chunk] = null;
-                    chunks = all;
-                    long[][] sums = folded;
-                    if (chunk < sums.length) {
-                        sums[chunk] = null;
-                        folded = sums;
-                    }
+                    ended[chunk] = null;
+                    PER_THREAD.drop(chunk << CHUNK_BITS, (chunk + 1) << CHUNK_BITS);
                 }
             }
         }
@@ -238,25 +223,21 @@ public final class Probes {
         }
     }
 
-    /** Adds the jump cells of a part that ended (or that stop() folds) to the global ones, in {@link #folded}. */
+    /** Adds the jump cells of a part that ended (or that stop() folds) to the global ones. */
     public static synchronized void fold(Requests.Part part) {
-        part.forEachJump((id, taken, n) -> {
-            long[][] live = chunks;
-            int chunk = id >>> CHUNK_BITS;
-            if (chunk >= live.length || live[chunk] == null) {
-                return;
-            }
-            long[][] all = folded;
-            if (chunk >= all.length) {
-                all = java.util.Arrays.copyOf(all, live.length);
-            }
-            if (all[chunk] == null) {
-                all[chunk] = new long[CHUNK * 2];
-            }
-            folded = all;
-            int cell = ((id & (CHUNK - 1)) << 1) | (taken ? 1 : 0);
-            CELL.setOpaque(all[chunk], cell, (long) CELL.getOpaque(all[chunk], cell) + n);
-        });
+        part.forEachJump(Probes::addEnded);
+    }
+
+    /** Under the lock of this class. An id whose chunk was released is dropped: nothing lists it any more. */
+    private static void addEnded(int id, boolean taken, long n) {
+        int chunk = id >>> CHUNK_BITS;
+        if (chunk < ended.length && ended[chunk] != null) {
+            ended[chunk][cell(id, taken)] += n;
+        }
+    }
+
+    private static int cell(int id, boolean taken) {
+        return ((id & (CHUNK - 1)) << 1) | (taken ? 1 : 0);
     }
 
     /**
@@ -272,14 +253,16 @@ public final class Probes {
 
     private static List<Map<String, Object>> jumpsOf(Class<?> pageClass, Requests.View view, boolean live) {
         List<Site> found = sitesOf(pageClass);
+        long[] counts = view == null ? global(found) : null;
         List<Map<String, Object>> out = new ArrayList<>(found.size());
-        for (Site s : found) {
+        for (int i = 0; i < found.size(); i++) {
+            Site s = found.get(i);
             Map<String, Object> m = new HashMap<>();
             m.put("line", s.line);
             m.put("method", s.method);
             m.put("opcode", s.opcode);
-            m.put("fall", view != null ? view.jump(s.id, false) : counter(s.id, false) + (live ? Requests.liveJump(s.id, false) : 0L));
-            m.put("taken", view != null ? view.jump(s.id, true) : counter(s.id, true) + (live ? Requests.liveJump(s.id, true) : 0L));
+            m.put("fall", view != null ? view.jump(s.id, false) : counts[2 * i] + (live ? Requests.liveJump(s.id, false) : 0L));
+            m.put("taken", view != null ? view.jump(s.id, true) : counts[2 * i + 1] + (live ? Requests.liveJump(s.id, true) : 0L));
             out.add(m);
         }
         return out;
@@ -288,49 +271,59 @@ public final class Probes {
     /** Forgets the counts (a new capture), not the jumps. */
     public static synchronized void reset() {
         purge();
-        zero(chunks);
-        zero(folded);
-    }
-
-    private static void zero(long[][] all) {
-        for (long[] chunk : all) {
-            if (chunk != null) {
-                for (int i = 0; i < chunk.length; i++) {
-                    CELL.setOpaque(chunk, i, 0L);
-                }
+        PER_THREAD.clear();
+        for (long[] cells : ended) {
+            if (cells != null) {
+                java.util.Arrays.fill(cells, 0L);
             }
         }
     }
 
-    private static long counter(int id, boolean taken) {
-        return read(chunks, id, taken) + read(folded, id, taken);
+    /**
+     * The global counts of the jumps (fall through and taken, in their order), of one moment: no thread's set moves to {@link #ended} while they
+     * are added up. A chunk can be released after the sites were copied (the class was replaced during the read): it then reads 0.
+     */
+    private static synchronized long[] global(List<Site> found) {
+        PER_THREAD.reap(); // first: what a read costs grows with the sets
+        long[] counts = new long[2 * found.size()];
+        for (int i = 0; i < found.size(); i++) {
+            int id = found.get(i).id;
+            long[] cells = ended[id >>> CHUNK_BITS];
+            if (cells != null) {
+                counts[2 * i] = cells[cell(id, false)];
+                counts[2 * i + 1] = cells[cell(id, true)];
+            }
+        }
+        PER_THREAD.forEach(set -> {
+            for (int i = 0; i < found.size(); i++) {
+                counts[2 * i] += set.get(found.get(i).id, false);
+                counts[2 * i + 1] += set.get(found.get(i).id, true);
+            }
+        });
+        return counts;
     }
 
-    private static long read(long[][] all, int id, boolean taken) {
-        int chunk = id >>> CHUNK_BITS;
-        // a chunk can be released after its sites were copied (see jumpsOf): the class was replaced during the read
-        long[] cells = chunk < all.length ? all[chunk] : null;
-        return cells == null ? 0L : (long) CELL.getOpaque(cells, ((id & (CHUNK - 1)) << 1) | (taken ? 1 : 0));
+    /** For the tests: whether counters are kept for the chunk that holds the id. */
+    static synchronized boolean holdsCounters(int id) {
+        return ended[id >>> CHUNK_BITS] != null;
     }
 
-    /** For the tests: the cell count() reads and writes back. */
-    static long liveCell(int id, boolean taken) {
-        return read(chunks, id, taken);
+    /** For the tests: how many threads hold counters for the chunk of {@link ThreadCounts} that holds the id. */
+    static synchronized int threadSetsHolding(int id) {
+        int[] n = new int[1];
+        PER_THREAD.forEach(set -> n[0] += set.holds(id) ? 1 : 0);
+        return n[0];
     }
 
-    /** For the tests: the write of a count() that read its cell earlier. */
-    static void liveCell(int id, boolean taken, long value) {
-        CELL.setOpaque(chunks[id >>> CHUNK_BITS], ((id & (CHUNK - 1)) << 1) | (taken ? 1 : 0), value);
-    }
-
-    /** For the tests: whether the counters of the chunk that holds the id are kept. */
-    static boolean holdsCounters(int id) {
-        return chunks[id >>> CHUNK_BITS] != null;
+    /** For the tests: the threads that have a set of counters. */
+    static synchronized int threadSets() {
+        return PER_THREAD.size();
     }
 
     /** For the tests: how often the jump went the way (fall through, or taken). */
     static long hits(int id, boolean taken) {
-        return counter(id, taken);
+        Site asked = new Site(id, "", 0, 0);
+        return global(Collections.singletonList(asked))[taken ? 1 : 0];
     }
 
     /** For the tests: the jump behind an id. */
@@ -351,16 +344,7 @@ public final class Probes {
             if (!Recorder.active) {
                 return;
             }
-            // Never throws into the page: an id that is not here (a table that grew meanwhile) is not counted.
-            long[][] all = chunks;
-            int chunk = id >>> CHUNK_BITS;
-            if (chunk < all.length) {
-                long[] cells = all[chunk];
-                if (cells != null) {
-                    int cell = ((id & (CHUNK - 1)) << 1) | (taken ? 1 : 0);
-                    CELL.setOpaque(cells, cell, (long) CELL.getOpaque(cells, cell) + 1L);
-                }
-            }
+            PER_THREAD.hit(id, taken);
         }
     }
 
