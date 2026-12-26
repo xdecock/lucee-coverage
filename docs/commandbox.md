@@ -14,7 +14,7 @@ It is built from this repository; it is not published anywhere yet.
 
 ```sh
 docker run --rm --user $(id -u):$(id -g) -e GRADLE_USER_HOME=/tmp/gradle -v "$PWD":/w -w /w \
-  gradle:7.6.4-jdk11@sha256:06c99a26fc18becd96b848324f21729e30a77dc1c4ac719edd2747c78a951347 gradle --no-daemon commandboxModule -Pversion=0.0.0-local -PgitSha=$(git rev-parse --short=7 HEAD)
+  gradle:8.14.9-jdk17@sha256:0da1c6e88b4ecd8bb23aeb8969dff86067e20370e7a8c6cf8dcd1d005d077401 gradle --no-daemon commandboxModule -Pversion=0.0.0-local -PgitSha=$(git rev-parse --short=7 HEAD)
 ```
 
 gives `build/commandbox/commandbox-lucee-coverage-<version>.zip` and `build/commandbox/SHA256SUMS`. The zip holds the module source
