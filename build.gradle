@@ -28,10 +28,10 @@ dependencies {
     compileOnly 'javax.servlet:javax.servlet-api:4.0.1'
     compileOnly 'javax.servlet.jsp:javax.servlet.jsp-api:2.3.3'
 
-    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.0'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.14.5'
     testImplementation 'org.ow2.asm:asm:9.7.1'
     testImplementation 'org.ow2.asm:asm-util:9.7.1' // CheckClassAdapter: the rewritten class must verify
-    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.0'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.14.5'
 }
 
 java {
