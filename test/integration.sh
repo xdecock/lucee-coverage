@@ -6,6 +6,14 @@
 set -euo pipefail
 dist=$(cd "${1:?usage: integration.sh <unzipped release dir>}" && pwd)
 here=$(cd "$(dirname "$0")" && pwd)
+. "${here}/lib/lucee61.sh"
+if [[ "${LUCEE_ENGINE:-}" = lucee@6.1* ]] && [ -z "${LUCEE61_ATTEMPT:-}" ]; then   # a second run, only for Lucee's own bug (lib/lucee61.sh)
+  seen=$(mktemp)
+  LUCEE61_ATTEMPT=1 bash "$0" "$@" 2>&1 | tee "${seen}" && exit 0
+  lucee61_truncated_class "${seen}" || exit 1
+  echo "integration: ${LUCEE61_NOTICE}"
+  LUCEE61_ATTEMPT=2 exec bash "$0" "$@"
+fi
 out="${here}/out"
 rm -rf "${out}" && mkdir -p "${out}"
 export LUCEE_COVERAGE_HOME="${dist}"
