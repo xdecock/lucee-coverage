@@ -1166,8 +1166,7 @@ public final class Requests {
                         if (old.isOpen()) {
                             throw new IllegalStateException("the request " + id + " is not ended");
                         }
-                        ENDED.remove(old);
-                        REQUESTS.remove(id, old);
+                        drop(old); // its report goes too, or a thread that outlives it would go on feeding it
                     }
                 }
                 r.markCounted();

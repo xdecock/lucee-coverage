@@ -120,6 +120,25 @@ class DetachedThreadTest {
     }
 
     @Test
+    void reusingTheIdReleasesTheReportTheThreadWouldFeed() {
+        RequestTasksTest.Page page = new RequestTasksTest.Page();
+        Requests.begin("r", page);
+        RequestTasksTest.Task thread = new RequestTasksTest.Task(page.log);
+        Requests.Part part = Requests.attach(thread);
+        part.cell(PATH, 7).inc();
+        Requests.end("r");
+        Requests.begin("r", page); // the id again, while the first request's thread is still running
+        assertEquals(0, part.request.report.held(), "the replaced report is let go");
+        assertTrue(part.request.report.byPath.isEmpty());
+        part.cell(PATH, 7).inc();
+        Requests.released(thread);
+        Requests.end("r");
+        assertEquals(2, global(7));
+        assertEquals(0, inRequest("r", 7), "the new request has none of it");
+        assertTrue(part.request.report.byPath.isEmpty(), "nothing is merged into a replaced report");
+    }
+
+    @Test
     void aNewCaptureSendsTheThreadToTheGlobalCounters() {
         RequestTasksTest.Page page = new RequestTasksTest.Page();
         Requests.begin("r", page);
