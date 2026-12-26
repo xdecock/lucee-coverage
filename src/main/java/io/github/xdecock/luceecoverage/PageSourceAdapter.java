@@ -7,6 +7,7 @@ import lucee.runtime.PageContext;
  * Version-agnostic adapter for PageSource operations.
  * Lucee's PageSource API changed significantly between versions; this adapter
  * provides a stable interface for the operations LineRecorder needs.
+ * All implementations use reflection to avoid compile-time dependencies.
  */
 public interface PageSourceAdapter {
 
@@ -41,20 +42,24 @@ public interface PageSourceAdapter {
             // Fallthrough to try older versions
         }
 
-        // Try Lucee 6.x-7.x (lucee.runtime.PageSource)
+        // Try Lucee 5.3-7.x (lucee.runtime.PageSource)
+        // Try Lucee 6.x/7.x first
         try {
             Class.forName("lucee.runtime.PageSource");
-            return new Lucee6PageSourceAdapter();
+            // Could be 5.3, 6.x, or 7.x - they all use lucee.runtime.PageSource
+            // Try Lucee 6.x/7.x with loadPage(PageContext, boolean)
+            Class<?> pageSourceClass = Class.forName("lucee.runtime.PageSource");
+            try {
+                pageSourceClass.getMethod("loadPage", PageContext.class, boolean.class);
+                return new Lucee6PageSourceAdapter();
+            } catch (NoSuchMethodException e) {
+                // If loadPage(PageContext, boolean) doesn't exist, might be Lucee 5.3
+                return new Lucee5PageSourceAdapter();
+            }
         } catch (ClassNotFoundException e) {
-            // Fallthrough to try older versions
+            // Fallthrough
         }
 
-        // Try Lucee 5.x (lucee.runtime.PageSource, same location but different structure)
-        try {
-            Class.forName("lucee.runtime.PageSource");
-            return new Lucee5PageSourceAdapter();
-        } catch (ClassNotFoundException e) {
-            throw new IllegalStateException("No compatible Lucee version found. Supported: 5.3+, 6.x, 7.x, 8.x", e);
-        }
+        throw new IllegalStateException("No compatible Lucee version found. Supported: 5.3+, 6.x, 7.x, 8.x");
     }
 }

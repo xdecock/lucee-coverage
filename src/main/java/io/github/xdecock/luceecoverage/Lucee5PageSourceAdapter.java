@@ -2,27 +2,49 @@ package io.github.xdecock.luceecoverage;
 
 import lucee.runtime.Page;
 import lucee.runtime.PageContext;
-import lucee.runtime.PageSource;
+import java.lang.reflect.Method;
 
 /**
- * PageSource adapter for Lucee 5.3.x versions.
- * Uses the same lucee.runtime.PageSource class as 6.x, with compatible APIs.
+ * PageSource adapter for Lucee 5.3.x versions using reflection.
+ * Uses reflection to avoid compile-time dependency on specific Lucee version.
  */
 public class Lucee5PageSourceAdapter implements PageSourceAdapter {
 
+    private final Method getDisplayPathMethod;
+    private final Method loadPageMethod;
+    private final Class<?> pageSourceClass;
+
+    public Lucee5PageSourceAdapter() {
+        try {
+            pageSourceClass = Class.forName("lucee.runtime.PageSource");
+            getDisplayPathMethod = pageSourceClass.getMethod("getDisplayPath");
+            
+            // Lucee 5.3 uses loadPage(PageContext, boolean)
+            try {
+                loadPageMethod = pageSourceClass.getMethod("loadPage", PageContext.class, boolean.class);
+            } catch (NoSuchMethodException e) {
+                throw new IllegalStateException("Cannot find loadPage(PageContext, boolean) in Lucee 5.3 PageSource", e);
+            }
+        } catch (ClassNotFoundException | NoSuchMethodException e) {
+            throw new IllegalStateException("Failed to initialize Lucee 5.3 PageSource adapter", e);
+        }
+    }
+
     @Override
     public String getDisplayPath(Object source) {
-        if (source instanceof PageSource) {
-            return ((PageSource) source).getDisplayPath();
+        try {
+            return (String) getDisplayPathMethod.invoke(source);
+        } catch (ReflectiveOperationException e) {
+            throw new RuntimeException("Failed to get display path from PageSource", e);
         }
-        throw new IllegalArgumentException("Expected PageSource, got: " + source.getClass().getName());
     }
 
     @Override
     public Page loadPage(Object source, PageContext pc) throws Exception {
-        if (source instanceof PageSource) {
-            return ((PageSource) source).loadPage(pc, false);
+        try {
+            return (Page) loadPageMethod.invoke(source, pc, false);
+        } catch (ReflectiveOperationException e) {
+            throw new Exception("Failed to load page from PageSource", e);
         }
-        throw new IllegalArgumentException("Expected PageSource, got: " + source.getClass().getName());
     }
 }
