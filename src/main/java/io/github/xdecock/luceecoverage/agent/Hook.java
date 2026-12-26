@@ -329,16 +329,37 @@ public final class Hook {
                 executionLog = loader.loadClass("lucee.runtime.engine.ExecutionLog");
                 pageBase = loader.loadClass("lucee.runtime.Page");
                 currentPageSource = loader.loadClass("lucee.runtime.PageContext").getMethod("getCurrentTemplatePageSource");
-                displayPath = loader.loadClass("lucee.runtime.PageSource").getMethod("getDisplayPath");
+                
+                // Try to load PageSource from Lucee 8.0+ location first, then fall back to older versions
+                Class<?> pageSourceClass;
+                try {
+                    pageSourceClass = loader.loadClass("lucee.runtime.source.PageSource");
+                } catch (ClassNotFoundException e) {
+                    pageSourceClass = loader.loadClass("lucee.runtime.PageSource");
+                }
+                
+                displayPath = pageSourceClass.getMethod("getDisplayPath");
                 Method named = null;
                 try {
-                    named = loader.loadClass("lucee.runtime.PageSource").getMethod("getClassName");
+                    named = pageSourceClass.getMethod("getClassName");
                 } catch (NoSuchMethodException e) {
                     // the pages of that engine keep their probes
                 }
                 className = named;
                 pageContextClass = loader.loadClass("lucee.runtime.PageContext");
-                loadPage = loader.loadClass("lucee.runtime.PageSource").getMethod("loadPage", pageContextClass, boolean.class);
+                
+                // Try to load page with both parameters, then fall back to single parameter
+                Method load = null;
+                try {
+                    load = pageSourceClass.getMethod("loadPage", pageContextClass, boolean.class);
+                } catch (NoSuchMethodException e) {
+                    try {
+                        load = pageSourceClass.getMethod("loadPage", pageContextClass);
+                    } catch (NoSuchMethodException e2) {
+                        throw new IllegalStateException("Cannot find loadPage method in PageSource", e2);
+                    }
+                }
+                loadPage = load;
             } catch (ReflectiveOperationException e) {
                 throw new IllegalStateException(e);
             }

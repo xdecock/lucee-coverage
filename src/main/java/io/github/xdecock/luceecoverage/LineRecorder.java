@@ -6,23 +6,28 @@ import java.util.WeakHashMap;
 
 import lucee.runtime.Page;
 import lucee.runtime.PageContext;
-import lucee.runtime.PageSource;
 import lucee.runtime.engine.ExecutionLog;
 
 /**
  * Lucee ExecutionLog that counts, per template, how many times each source offset was executed.
  * Lucee calls start(offset, id) for every statement it runs while an execution log is configured.
+ *
+ * <p>This class is version-agnostic: it supports Lucee 5.3 through 8.0+ by delegating
+ * PageSource operations to a {@link PageSourceAdapter} that is selected at runtime based on
+ * the detected Lucee version.
  */
 public class LineRecorder extends StatementLog implements ExecutionLog {
 
     /** Weak: a page source Lucee drops (a recompiled page) must not be kept alive by what is remembered about it. */
-    private static final Map<PageSource, String> PATHS = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, String> PATHS = Collections.synchronizedMap(new WeakHashMap<>());
 
-    private static final Map<PageSource, Class<?>> PAGE_CLASSES = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, Class<?>> PAGE_CLASSES = Collections.synchronizedMap(new WeakHashMap<>());
 
     /** Failed lookups of a page's class; after {@link #MAX_LOOKUPS} the statement is recorded by path and remembered. */
-    private static final Map<PageSource, Integer> FAILED_LOOKUPS = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, Integer> FAILED_LOOKUPS = Collections.synchronizedMap(new WeakHashMap<>());
     private static final int MAX_LOOKUPS = 3;
+
+    private static final PageSourceAdapter PAGE_SOURCE_ADAPTER = PageSourceAdapter.create();
 
     private PageContext pc;
 
@@ -62,18 +67,17 @@ public class LineRecorder extends StatementLog implements ExecutionLog {
 
     @Override
     protected Class<?> loadedClass(Object source) {
-        PageSource page = (PageSource) source;
-        Class<?> current = PAGE_CLASSES.get(page);
+        Class<?> current = PAGE_CLASSES.get(source);
         if (current == null) {
             try {
-                Page loaded = page.loadPage(pc, false);
+                Page loaded = PAGE_SOURCE_ADAPTER.loadPage(source, pc);
                 if (loaded != null) {
                     current = loaded.getClass();
-                    PAGE_CLASSES.put(page, current);
+                    PAGE_CLASSES.put(source, current);
                 }
             } catch (Exception e) {
                 // Not remembered: this hit is recorded by path and the next one tries again, a few times.
-                FAILED_LOOKUPS.merge(page, 1, Integer::sum);
+                FAILED_LOOKUPS.merge(source, 1, Integer::sum);
             }
         }
         return current;
@@ -81,12 +85,12 @@ public class LineRecorder extends StatementLog implements ExecutionLog {
 
     @Override
     protected boolean lookupsGivenUp(Object source) {
-        return FAILED_LOOKUPS.getOrDefault((PageSource) source, 0) >= MAX_LOOKUPS;
+        return FAILED_LOOKUPS.getOrDefault(source, 0) >= MAX_LOOKUPS;
     }
 
     @Override
     protected String pathOf(Object source) {
-        return PATHS.computeIfAbsent((PageSource) source, s -> Recorder.canonical(s.getDisplayPath()));
+        return PATHS.computeIfAbsent(source, s -> Recorder.canonical(PAGE_SOURCE_ADAPTER.getDisplayPath(s)));
     }
 
     @Override
