@@ -4,10 +4,6 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-import lucee.runtime.Page;
-import lucee.runtime.PageContext;
-import lucee.runtime.engine.ExecutionLog;
-
 /**
  * Lucee ExecutionLog that counts, per template, how many times each source offset was executed.
  * Lucee calls start(offset, id) for every statement it runs while an execution log is configured.
@@ -16,7 +12,7 @@ import lucee.runtime.engine.ExecutionLog;
  * PageSource operations to a {@link PageSourceAdapter} that is selected at runtime based on
  * the detected Lucee version.
  */
-public class LineRecorder extends StatementLog implements ExecutionLog {
+public class LineRecorder extends StatementLog implements lucee.runtime.engine.ExecutionLog {
 
     /** Weak: a page source Lucee drops (a recompiled page) must not be kept alive by what is remembered about it. */
     private static final Map<Object, String> PATHS = Collections.synchronizedMap(new WeakHashMap<>());
@@ -28,11 +24,19 @@ public class LineRecorder extends StatementLog implements ExecutionLog {
     private static final int MAX_LOOKUPS = 3;
 
     private static final PageSourceAdapter PAGE_SOURCE_ADAPTER = PageSourceAdapter.create();
+    private static final Class<?> PAGE_CLASS;
+    static {
+        try {
+            PAGE_CLASS = Class.forName("lucee.runtime.Page");
+        } catch (ClassNotFoundException e) {
+            throw new ExceptionInInitializerError("lucee.runtime.Page not found", e);
+        }
+    }
 
-    private PageContext pc;
+    private Object pc;
 
     @Override
-    public void init(PageContext pc, Map<String, String> arguments) {
+    public void init(Object pc, Map<String, String> arguments) {
         this.pc = pc;
         origin = Requests.Origin.here(); // init() runs on the thread that makes the page context
     }
@@ -49,10 +53,16 @@ public class LineRecorder extends StatementLog implements ExecutionLog {
             return;
         }
         try {
-            hit(pc.getCurrentTemplatePageSource(), position, id);
+            Object currentPageSource = getCurrentTemplatePageSource(pc);
+            hit(currentPageSource, position, id);
         } catch (Throwable t) {
             // Losing a hit is better than failing the request being measured (the agent's log does the same).
         }
+    }
+
+    private static Object getCurrentTemplatePageSource(Object pc) throws Exception {
+        // Reflection: pc.getCurrentTemplatePageSource()
+        return pc.getClass().getMethod("getCurrentTemplatePageSource").invoke(pc);
     }
 
     @Override
@@ -62,7 +72,7 @@ public class LineRecorder extends StatementLog implements ExecutionLog {
 
     @Override
     protected Class<?> pageBase() {
-        return Page.class;
+        return PAGE_CLASS;
     }
 
     @Override
@@ -70,7 +80,7 @@ public class LineRecorder extends StatementLog implements ExecutionLog {
         Class<?> current = PAGE_CLASSES.get(source);
         if (current == null) {
             try {
-                Page loaded = PAGE_SOURCE_ADAPTER.loadPage(source, pc);
+                Object loaded = PAGE_SOURCE_ADAPTER.loadPage(source, pc);
                 if (loaded != null) {
                     current = loaded.getClass();
                     PAGE_CLASSES.put(source, current);

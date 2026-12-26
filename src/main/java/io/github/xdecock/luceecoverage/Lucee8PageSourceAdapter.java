@@ -1,7 +1,5 @@
 package io.github.xdecock.luceecoverage;
 
-import lucee.runtime.Page;
-import lucee.runtime.PageContext;
 import java.lang.reflect.Method;
 
 /**
@@ -13,10 +11,12 @@ public class Lucee8PageSourceAdapter implements PageSourceAdapter {
 
     private final Method getDisplayPathMethod;
     private final Method loadPageMethod;
+    private final Class<?> pageContextClass;
 
     public Lucee8PageSourceAdapter() {
         try {
             Class<?> pageSourceClass = Class.forName("lucee.runtime.source.PageSource");
+            pageContextClass = Class.forName("lucee.runtime.PageContext");
             
             // Get getDisplayPath() method
             this.getDisplayPathMethod = pageSourceClass.getMethod("getDisplayPath");
@@ -24,11 +24,11 @@ public class Lucee8PageSourceAdapter implements PageSourceAdapter {
             // Get loadPage(PageContext, boolean) method
             // In Lucee 8, it might be different, so we try to find it
             try {
-                this.loadPageMethod = pageSourceClass.getMethod("loadPage", PageContext.class, boolean.class);
+                this.loadPageMethod = pageSourceClass.getMethod("loadPage", pageContextClass, boolean.class);
             } catch (NoSuchMethodException e) {
                 // Try alternative signatures
                 try {
-                    this.loadPageMethod = pageSourceClass.getMethod("loadPage", PageContext.class);
+                    this.loadPageMethod = pageSourceClass.getMethod("loadPage", pageContextClass);
                 } catch (NoSuchMethodException e2) {
                     throw new IllegalStateException("Cannot find loadPage method in Lucee 8.0 PageSource", e2);
                 }
@@ -48,14 +48,14 @@ public class Lucee8PageSourceAdapter implements PageSourceAdapter {
     }
 
     @Override
-    public Page loadPage(Object source, PageContext pc) throws Exception {
+    public Object loadPage(Object source, Object pc) throws Exception {
         try {
             // Try with both parameters first (standard signature)
             try {
-                return (Page) loadPageMethod.invoke(source, pc, false);
+                return loadPageMethod.invoke(source, pc, false);
             } catch (IllegalArgumentException e) {
                 // If that fails, try with just PageContext
-                return (Page) loadPageMethod.invoke(source, pc);
+                return loadPageMethod.invoke(source, pc);
             }
         } catch (ReflectiveOperationException e) {
             throw new Exception("Failed to load page from PageSource", e);

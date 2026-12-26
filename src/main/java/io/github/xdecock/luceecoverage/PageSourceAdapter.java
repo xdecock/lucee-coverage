@@ -1,8 +1,5 @@
 package io.github.xdecock.luceecoverage;
 
-import lucee.runtime.Page;
-import lucee.runtime.PageContext;
-
 /**
  * Version-agnostic adapter for PageSource operations.
  * Lucee's PageSource API changed significantly between versions; this adapter
@@ -25,7 +22,7 @@ public interface PageSourceAdapter {
      * @return the loaded Page class, or null if loading failed
      * @throws Exception if loading fails
      */
-    Page loadPage(Object source, PageContext pc) throws Exception;
+    Object loadPage(Object source, Object pc) throws Exception;
 
     /**
      * Creates the appropriate adapter for the current Lucee version.
@@ -43,14 +40,13 @@ public interface PageSourceAdapter {
         }
 
         // Try Lucee 5.3-7.x (lucee.runtime.PageSource)
-        // Try Lucee 6.x/7.x first
         try {
-            Class.forName("lucee.runtime.PageSource");
-            // Could be 5.3, 6.x, or 7.x - they all use lucee.runtime.PageSource
-            // Try Lucee 6.x/7.x with loadPage(PageContext, boolean)
             Class<?> pageSourceClass = Class.forName("lucee.runtime.PageSource");
+            Class<?> pageContextClass = Class.forName("lucee.runtime.PageContext");
+            
+            // Try Lucee 6.x/7.x with loadPage(PageContext, boolean)
             try {
-                pageSourceClass.getMethod("loadPage", PageContext.class, boolean.class);
+                pageSourceClass.getMethod("loadPage", pageContextClass, boolean.class);
                 return new Lucee6PageSourceAdapter();
             } catch (NoSuchMethodException e) {
                 // If loadPage(PageContext, boolean) doesn't exist, might be Lucee 5.3
