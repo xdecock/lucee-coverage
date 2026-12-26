@@ -1,6 +1,7 @@
-// Builds two jars from one source tree:
-//  - lucee-coverage.jar: the OSGi bundle Lucee loads its execution log from (a plain jar can't see Lucee's classes);
-//  - lucee-coverage-agent.jar: the same recorder as a -javaagent, which needs no Lucee configuration.
+// Builds multiple artifacts from one source tree:
+//  - lucee-coverage.jar: the default OSGi bundle for Lucee 8.x (agent mode is recommended);
+//  - lucee-coverage-agent.jar: the same recorder as a -javaagent, works on all versions;
+//  - lucee-coverage-{lucee53,lucee6x,lucee7x}.jar: OSGi bundles for other Lucee versions.
 plugins {
     id 'java'
     id 'jacoco'
@@ -87,6 +88,99 @@ jar {
     }
 }
 
+task bundleJarLucee53(type: Jar) {
+    archiveFileName = "lucee-coverage-lucee53.jar"
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from sourceSets.main.output
+    exclude 'module-info.class', 'META-INF/*.SF', 'META-INF/*.RSA'
+    exclude 'io/github/xdecock/luceecoverage/agent/**'
+    
+    // For this variant, include ASM from runtimeClasspath
+    from { configurations.runtimeClasspath
+        .findAll { it.name.contains('asm') }
+        .collect { it.isDirectory() ? it : zipTree(it) } }
+    
+    doFirst {
+        println "⚠️  bundleJarLucee53: This bundle uses reflection-based code compatible with Lucee 5.3+"
+        println "   For true Lucee version-specific compilation, use: gradle -Dlucee.version=5.3.9.183"
+    }
+    
+    manifest {
+        attributes(
+            'Bundle-ManifestVersion': '2',
+            'Bundle-SymbolicName': 'io.github.xdecock.luceecoverage',
+            'Bundle-Name': 'Lucee line coverage (Lucee 5.3)',
+            'Bundle-Version': osgiVersion,
+            'Export-Package': "io.github.xdecock.luceecoverage;version=\"${osgiVersion}\"",
+            'Import-Package': 'lucee.runtime,lucee.runtime.engine,javax.servlet.jsp;resolution:=optional,javax.servlet;resolution:=optional',
+            'Bundle-RequiredExecutionEnvironment': 'JavaSE-11',
+            'X-Lucee-Version': '5.3.9.183'
+        )
+    }
+}
+
+task bundleJarLucee6x(type: Jar) {
+    archiveFileName = "lucee-coverage-lucee6x.jar"
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from sourceSets.main.output
+    exclude 'module-info.class', 'META-INF/*.SF', 'META-INF/*.RSA'
+    exclude 'io/github/xdecock/luceecoverage/agent/**'
+    
+    from { configurations.runtimeClasspath
+        .findAll { it.name.contains('asm') }
+        .collect { it.isDirectory() ? it : zipTree(it) } }
+    
+    doFirst {
+        println "⚠️  bundleJarLucee6x: This bundle uses reflection-based code compatible with Lucee 6.x+"
+        println "   For true Lucee version-specific compilation, use: gradle -Dlucee.version=6.2.3.35"
+    }
+    
+    manifest {
+        attributes(
+            'Bundle-ManifestVersion': '2',
+            'Bundle-SymbolicName': 'io.github.xdecock.luceecoverage',
+            'Bundle-Name': 'Lucee line coverage (Lucee 6.x)',
+            'Bundle-Version': osgiVersion,
+            'Export-Package': "io.github.xdecock.luceecoverage;version=\"${osgiVersion}\"",
+            'Import-Package': 'lucee.runtime,lucee.runtime.engine,javax.servlet.jsp;resolution:=optional,javax.servlet;resolution:=optional',
+            'Bundle-RequiredExecutionEnvironment': 'JavaSE-11',
+            'X-Lucee-Version': '6.2.3.35'
+        )
+    }
+}
+
+task bundleJarLucee7x(type: Jar) {
+    archiveFileName = "lucee-coverage-lucee7x.jar"
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from sourceSets.main.output
+    exclude 'module-info.class', 'META-INF/*.SF', 'META-INF/*.RSA'
+    exclude 'io/github/xdecock/luceecoverage/agent/**'
+    
+    from { configurations.runtimeClasspath
+        .findAll { it.name.contains('asm') }
+        .collect { it.isDirectory() ? it : zipTree(it) } }
+    
+    doFirst {
+        println "⚠️  bundleJarLucee7x: This bundle uses reflection-based code compatible with Lucee 7.x"
+        println "   For true Lucee version-specific compilation, use: gradle -Dlucee.version=7.4.4.212"
+    }
+    
+    manifest {
+        attributes(
+            'Bundle-ManifestVersion': '2',
+            'Bundle-SymbolicName': 'io.github.xdecock.luceecoverage',
+            'Bundle-Name': 'Lucee line coverage (Lucee 7.x)',
+            'Bundle-Version': osgiVersion,
+            'Export-Package': "io.github.xdecock.luceecoverage;version=\"${osgiVersion}\"",
+            'Import-Package': 'lucee.runtime,lucee.runtime.engine,javax.servlet.jsp;resolution:=optional,javax.servlet;resolution:=optional',
+            'Bundle-RequiredExecutionEnvironment': 'JavaSE-11',
+            'X-Lucee-Version': '7.4.4.212'
+        )
+    }
+}
+
+
+
 // The agent: no OSGi, no Lucee types (LineRecorder is left out), and ASM relocated so it cannot meet the ASM Lucee ships.
 task agentJar(type: com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar) {
     archiveFileName = 'lucee-coverage-agent.jar'
@@ -106,17 +200,27 @@ task agentJar(type: com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar) 
     }
 }
 
-// What a project downloads: the bundle, the config that turns it on, the scripts and the CFML components.
+// What a project downloads: the bundle (8.x), agent (all), versioned bundles, config, scripts and components.
 task dist(type: Zip) {
-    dependsOn jar, agentJar, cyclonedxBom
+    dependsOn jar, agentJar, bundleJarLucee53, bundleJarLucee6x, bundleJarLucee7x, cyclonedxBom
     archiveFileName = "lucee-coverage-${version}.zip"
     destinationDirectory = file("${buildDir}/distributions")
+    
     from(jar.archiveFile)
     from(agentJar.archiveFile)
     from("${buildDir}/reports/bom.json") { rename { 'lucee-coverage-sbom.cdx.json' } }
     from('lucee-config.json')
     from('bin') { into 'bin' }
     from('cfml') { into 'cfml' }
+    
+    // Include versioned bundles in bundles/ subdirectory with README
+    from(bundleJarLucee53.archiveFile) { into 'bundles' }
+    from(bundleJarLucee6x.archiveFile) { into 'bundles' }
+    from(bundleJarLucee7x.archiveFile) { into 'bundles' }
+    
+    into('bundles') {
+        from file('bundles/README.md')
+    }
 }
 
 // The CommandBox module (commandbox/): the module source + the agent jar + cfml/, as a zip for `box install --system <zip>`.
@@ -169,4 +273,75 @@ task commandboxModule(type: Zip) {
         zip.withInputStream { s -> byte[] b = new byte[8192]; int n; while ((n = s.read(b)) > 0) { digest.update(b, 0, n) } }
         new File(zip.parentFile, 'SHA256SUMS').text = digest.digest().encodeHex().toString() + '  ' + zip.name + '\n'
     }
+}
+
+// === Multi-Build Strategy for Bundle Mode ===
+//
+// BACKGROUND:
+// - Lucee 5.3-7.x: Include ExecutionLog interface (lucee.runtime.engine.ExecutionLog)
+// - Lucee 8.0+: Removed the ExecutionLog interface (uses OSGi extensions differently)
+//
+// CURRENT APPROACH (Single-codebase reflection):
+// - Code uses pure reflection to access Lucee APIs, avoiding direct type dependencies
+// - Compiles against Lucee 8.0.0.310 (most restrictive version)
+// - Versioned bundle jars (lucee53, lucee6x, lucee7x) use reflection code, work on respective versions
+//
+// RECOMMENDED ENHANCEMENT (Future work):
+// To build true version-specific bundles with direct imports, use separate gradle profiles:
+//   gradle assemble -Dlucee.version=5.3.9.183   // Compile against Lucee 5.3
+//   gradle assemble -Dlucee.version=6.2.3.35    // Compile against Lucee 6.2
+//   gradle assemble -Dlucee.version=7.4.4.212   // Compile against Lucee 7.4
+//   gradle assemble -Dlucee.version=8.0.0.310   // Compile against Lucee 8.0 (default)
+//
+// This would allow each bundle to directly implement the ExecutionLog interface
+// (or omit it for Lucee 8.0, using alternative registration mechanisms).
+//
+// CURRENT STATUS:
+// - Agent mode: ✅ Works everywhere (single build, reflection-based)
+// - Bundle mode: ⚠️  Uses reflection-based code (works but OSGi compatibility not fully tested)
+//
+// TO IMPLEMENT MULTI-BUILD:
+// 1. Create a gradle profile system (see docs/MULTI_BUILD_STRATEGY.md)
+// 2. Use Profile-specific compile configurations for each Lucee version
+// 3. Build separate jars with version-specific implementations
+// 4. Update release process to publish all version-specific bundles
+//
+// See bundles/README.md for user-facing documentation.
+
+task printBuildInfo {
+    doLast {
+        println """
+╔════════════════════════════════════════════════════════════════╗
+║          Lucee Coverage Multi-Build Strategy                   ║
+╠════════════════════════════════════════════════════════════════╣
+║                                                                ║
+║  Agent Jar (RECOMMENDED):                                      ║
+║    gradle build                                                ║
+║    → lucee-coverage-agent.jar (works on all Lucee versions)   ║
+║                                                                ║
+║  Bundle Jars (reflection-based, versioned):                    ║
+║    gradle bundleJarLucee53  → lucee-coverage-lucee53.jar      ║
+║    gradle bundleJarLucee6x  → lucee-coverage-lucee6x.jar      ║
+║    gradle bundleJarLucee7x  → lucee-coverage-lucee7x.jar      ║
+║    gradle jar               → lucee-coverage.jar (Lucee 8.x)  ║
+║                                                                ║
+║  Full Distribution (all artifacts):                            ║
+║    gradle dist              → build/distributions/             ║
+║                                                                ║
+║  For true version-specific compilation (future):               ║
+║    See bundles/README.md and docs/MULTI_BUILD_STRATEGY.md     ║
+║                                                                ║
+╚════════════════════════════════════════════════════════════════╝
+"""
+    }
+}
+
+task allBundles {
+    dependsOn jar, bundleJarLucee53, bundleJarLucee6x, bundleJarLucee7x
+    description = 'Build all OSGi bundle variants (reflection-based, all Lucee versions)'
+}
+
+task allArtifacts {
+    dependsOn agentJar, allBundles, commandboxModule
+    description = 'Build all artifacts: agent, all bundles, and CommandBox module'
 }
