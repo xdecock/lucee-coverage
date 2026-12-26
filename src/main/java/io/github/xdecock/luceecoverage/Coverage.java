@@ -484,9 +484,11 @@ public final class Coverage {
                 recorded = "";
             }
         }
-        String crc32 = recorded != null ? recorded : Recorder.crc32(bytes);
         Measured page = measure(pageClasses, path, source, scriptShift, view);
         Map<Integer, Long> measured = page.offsets;
+        // figures of a file whose source found no room to be noted: nothing says which source they are of
+        boolean unnoted = recorded == null && capture != null && capture.sourcesRefused() && measured.values().stream().anyMatch(hits -> hits > 0);
+        String crc32 = recorded != null ? recorded : unnoted ? "" : Recorder.crc32(bytes);
         int[] lineStarts = lineStarts(source);
         TreeMap<Integer, Long> lines = new TreeMap<>();
         measured.forEach((offset, hits) -> lines.merge(lineOf(lineStarts, offset), hits, Long::sum));

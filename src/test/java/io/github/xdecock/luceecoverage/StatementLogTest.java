@@ -532,6 +532,80 @@ class StatementLogTest {
         assertEquals(crc("edited"), Recorder.state().source(path), "the next run is of the new source");
     }
 
+    // ---- a first hit racing recompile() ----------------------------------------------------------------------------------------
+
+    /** A forget() of the file from another thread, started between the note of the source and what goes with it: it waits, or runs through. */
+    private static final class Racing extends Log {
+        private final String path;
+        Thread forget;
+
+        Racing(String path) {
+            super(new Source(path));
+            this.path = path;
+        }
+
+        @Override
+        void sourceNoted() {
+            if (forget == null) {
+                Recorder.State state = Recorder.state();
+                forget = new Thread(() -> state.forget(path, Collections.emptyList()));
+                forget.start();
+                try {
+                    forget.join(500);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }
+    }
+
+    @Test
+    void aForgetDuringARequestsFirstHitDoesNotLeaveTheRequestTheSource(@TempDir Path dir) throws Exception {
+        String path = file(dir, "a.cfm");
+        Racing log = new Racing(path);
+        Requests.begin("race", log.pc);
+        log.hit(5, "a");
+        log.forget.join();
+
+        assertTrue(Requests.view("race").byPath(path).isEmpty(), "the forget dropped the figure");
+        assertNull(Requests.view("race").source(path), "and the source with it");
+        Files.writeString(Path.of(path), "edited");
+        log.hit(5, "a");
+        assertEquals(crc("edited"), Requests.view("race").source(path));
+    }
+
+    @Test
+    void aForgetDuringAFirstHitDoesNotLeaveACounterWithoutItsSource(@TempDir Path dir) throws Exception {
+        String path = file(dir, "a.cfm");
+        Racing log = new Racing(path);
+        log.hit(5, "a");
+        log.forget.join();
+
+        log.hit(5, "a");
+
+        assertEquals(1, hits(path, 5));
+        assertEquals(crc(RECORDED), Recorder.state().source(path), "a counter has the source it belongs to");
+    }
+
+    @Test
+    void aFileWhoseSourceHadNoRoomIsUnknownNotCurrent(@TempDir Path dir) throws Exception {
+        String first = file(dir, "a.cfm");
+        String second = file(dir, "b.cfm");
+        Class<?> page = PageClasses.page("pages.NoRoom", 5);
+        Coverage.setMaxEntries(1);
+        try {
+            new Log(new Source(first)).hit(5, "a");
+            Log log = new Log(new Source(second));
+            Requests.begin("full", log.pc); // a request has a budget of its own
+            log.hit(5, "a");
+            Requests.end("full");
+
+            assertEquals("", Coverage.pageHitsOf(java.util.List.of(page), second, 0, "full").getCrc32());
+        } finally {
+            Coverage.setMaxEntries(0);
+        }
+    }
+
     @Test
     void aClassWhoseSourceCannotBeToldIsMarked(@TempDir Path dir) throws Exception {
         Source current = new Source(file(dir, "template.cfm"));

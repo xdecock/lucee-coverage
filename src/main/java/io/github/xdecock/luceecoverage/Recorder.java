@@ -10,6 +10,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.zip.CRC32;
 
 /**
@@ -32,6 +34,23 @@ public final class Recorder {
          * belong to (the stale-source rule).
          */
         private final Map<String, Source> sources = new ConcurrentHashMap<>();
+        /**
+         * Held shared by a first hit while it publishes what belongs together (the note of the source, the counter, the remembered site) and
+         * exclusively by {@link #forget}, so that neither a source nor a counter of the earlier compilation outlives the other. A remembered
+         * counter is used without it. Taken before a request's lock and the fold lock, never under them.
+         */
+        private final ReentrantReadWriteLock publication = new ReentrantReadWriteLock();
+        /** True once a file got no entry in {@link #sources}: from then on a file with figures and no entry is of an unknown source. */
+        private volatile boolean sourcesRefused;
+
+        Lock publication() {
+            return publication.readLock();
+        }
+
+        boolean sourcesRefused() {
+            return sourcesRefused;
+        }
+
         /** Page classes of statements kept by class -> the path of their source, "" while it could not be told. */
         private final Map<Class<?>, String> classPaths = new ConcurrentHashMap<>();
 
@@ -88,7 +107,8 @@ public final class Recorder {
 
         /**
          * Reads and keeps the CRC-32 of the file, the first time only: called when a statement is worked out, never on a remembered one. No more
-         * files are kept than the budget has statements (a mutation run generates them without end): past that a file has no counter either.
+         * files are kept than the budget has statements (a mutation run generates them without end): past that the source of a file is not
+         * known, and what is recorded of it (a request has a budget of its own) is stale.
          *
          * @return the file's entry, which a request keeps for its own report; null past that bound
          */
@@ -96,6 +116,7 @@ public final class Recorder {
             Source source = sources.get(canonicalPath);
             if (source == null) {
                 if (sources.size() >= maxEntries()) {
+                    sourcesRefused = true;
                     return null;
                 }
                 source = sources.computeIfAbsent(canonicalPath, Source::new);
@@ -201,28 +222,33 @@ public final class Recorder {
          * recompilation keeps, so it may point at counters that were just dropped: it is rebuilt, one lookup per statement, by the hits to come).
          */
         public void forget(String canonicalPath, java.util.Collection<Class<?>> pageClasses) {
-            Requests.forget(this, canonicalPath, pageClasses); // first: a part that ends meanwhile folds what is left into the counters dropped below
-            long removed = 0;
-            Map<Integer, LongAdder> byPath = hits.remove(canonicalPath);
-            if (byPath != null) {
-                removed += byPath.size();
-            }
-            for (Class<?> pageClass : pageClasses) {
-                Map<Integer, LongAdder> byPage = hitsByPage.remove(pageClass);
-                if (byPage != null) {
-                    removed += byPage.size();
+            publication.writeLock().lock();
+            try {
+                Requests.forget(this, canonicalPath, pageClasses); // first: a part that ends meanwhile folds what is left into the counters dropped below
+                long removed = 0;
+                Map<Integer, LongAdder> byPath = hits.remove(canonicalPath);
+                if (byPath != null) {
+                    removed += byPath.size();
                 }
+                for (Class<?> pageClass : pageClasses) {
+                    Map<Integer, LongAdder> byPage = hitsByPage.remove(pageClass);
+                    if (byPage != null) {
+                        removed += byPage.size();
+                    }
+                }
+                entries.addAndGet(-removed);
+                stale.remove(canonicalPath);
+                sources.remove(canonicalPath);
+                classPaths.keySet().removeAll(pageClasses);
+                sites.clear();
+                recentDropped = new ConcurrentHashMap<>();
+                olderDropped = new ConcurrentHashMap<>();
+                recentDroppedSize.set(0);
+                // At the end, after the counters are gone: a log that reads the number first and then a counter cannot keep a dropped one under the new number.
+                epoch.incrementAndGet();
+            } finally {
+                publication.writeLock().unlock();
             }
-            entries.addAndGet(-removed);
-            stale.remove(canonicalPath);
-            sources.remove(canonicalPath);
-            classPaths.keySet().removeAll(pageClasses);
-            sites.clear();
-            recentDropped = new ConcurrentHashMap<>();
-            olderDropped = new ConcurrentHashMap<>();
-            recentDroppedSize.set(0);
-            // At the end, after the counters are gone: a log that reads the number first and then a counter cannot keep a dropped one under the new number.
-            epoch.incrementAndGet();
         }
 
         /** Counters held by this capture. */

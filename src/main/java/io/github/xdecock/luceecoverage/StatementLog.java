@@ -3,6 +3,7 @@ package io.github.xdecock.luceecoverage;
 import java.io.File;
 import java.util.Arrays;
 import java.util.concurrent.atomic.LongAdder;
+import java.util.concurrent.locks.Lock;
 
 /**
  * What an execution log does with a statement event, written once: the agent's log (a generated class, or a Proxy as the fallback) and the
@@ -213,9 +214,14 @@ public abstract class StatementLog implements Requests.Holder {
         resolve(state, null, source, position, id);
     }
 
+    /** For the tests: between the capture's note of a source and what is published with it. */
+    void sourceNoted() {
+    }
+
     /** Notes the source for the capture and, for a request's statement, for the request's own report. */
-    private static void noteSource(Recorder.State capture, Requests.Part request, String path) {
+    private void noteSource(Recorder.State capture, Requests.Part request, String path) {
         Recorder.State.Source source = capture.noteSource(path);
+        sourceNoted();
         if (source != null && request != null) {
             request.request.sources.putIfAbsent(path, source);
         }
@@ -314,60 +320,58 @@ public abstract class StatementLog implements Requests.Holder {
         // the capture the figures end in (a request's part folds into the one it began in); a scratch part's end nowhere
         Recorder.State capture = request == null ? state : request.isScratch() ? null : request.state;
         boolean known = true;
+        boolean byClass = false;
+        String path = null;
         if (page != null) {
             Class<?> current = loadedClass(source);
-            if (current != null && current != page && !sameFile(page, current)) {
-                if (capture != null) {
-                    String own = capture.classPath(page);
-                    if (own == null || own.isEmpty()) {
-                        own = pathOfClass(frame.getFileName());
-                        capture.classPath(page, own);
-                    }
-                    if (!own.isEmpty()) {
-                        noteSource(capture, request, own);
-                    }
+            byClass = current != null && current != page && !sameFile(page, current);
+            known = byClass || current != null || lookupsGivenUp(source);
+        }
+        if (!byClass) {
+            path = pathOf(source);
+        } else if (capture != null) {
+            path = capture.classPath(page);
+            if (path == null || path.isEmpty()) {
+                path = pathOfClass(frame.getFileName());
+            }
+        }
+        // What the engine is asked is asked above, out of the lock: under it, only the recorder's own.
+        Lock publication = capture == null ? null : capture.publication();
+        if (publication != null) {
+            publication.lock();
+        }
+        try {
+            if (capture != null) {
+                if (byClass) {
+                    capture.classPath(page, path);
                 }
-                if (request != null) {
-                    Requests.Cell cell = request.cell(page, position);
+                if (!path.isEmpty()) {
+                    noteSource(capture, request, path);
+                }
+            }
+            if (request != null) {
+                Requests.Cell cell = byClass ? request.cell(page, position) : request.cell(path, position);
+                if (known) {
                     request.cache(source, id, position, cell);
                     if (!request.isOverflow(cell)) {
                         remember(source, id, position, cell);
                     }
-                    cell.inc();
-                    return;
                 }
-                LongAdder counter = state.counter(page, position);
+                cell.inc();
+                return;
+            }
+            LongAdder counter = byClass ? state.counter(page, position) : state.counter(path, position);
+            if (known) {
                 state.cache(source, id, position, counter);
                 if (!state.isOverflow(counter)) {
                     remember(source, id, position, counter);
                 }
-                counter.increment();
-                return;
             }
-            known = current != null || lookupsGivenUp(source);
-        }
-        String path = pathOf(source);
-        if (capture != null) {
-            noteSource(capture, request, path);
-        }
-        if (request != null) {
-            Requests.Cell cell = request.cell(path, position);
-            if (known) {
-                request.cache(source, id, position, cell);
-                if (!request.isOverflow(cell)) {
-                    remember(source, id, position, cell);
-                }
-            }
-            cell.inc();
-            return;
-        }
-        LongAdder counter = state.counter(path, position);
-        if (known) {
-            state.cache(source, id, position, counter);
-            if (!state.isOverflow(counter)) {
-                remember(source, id, position, counter);
+            counter.increment();
+        } finally {
+            if (publication != null) {
+                publication.unlock();
             }
         }
-        counter.increment();
     }
 }
