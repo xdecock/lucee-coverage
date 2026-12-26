@@ -593,6 +593,9 @@ public final class Requests {
             byPath.clear();
             byPage.clear();
             jumps = new long[4][];
+            entries = 0;
+            forgotten = 0;
+            kept = null;
         }
 
         /** Hands every non-zero jump cell to the sink. */
@@ -1350,6 +1353,7 @@ public final class Requests {
             r.released = true;
             if (!r.detached.isEmpty()) {
                 r.report.clear();
+                r.sources.clear();
                 r.root = null; // released: nothing asks for it any more
             }
         }
@@ -1414,15 +1418,35 @@ public final class Requests {
         }
     }
 
-    /** A new capture: the reports of the earlier one are forgotten; requests still running go on writing to the capture they began in. */
-    static void reset() {
+    /**
+     * A new capture: the reports of the earlier one are forgotten; requests still running go on writing to the capture they began in.
+     *
+     * @return the requests forgotten, for {@link #forgetReports}: not under {@link #lockReset}, a request's lock is taken before that one
+     */
+    static List<Request> reset() {
         // the calling thread's own parts are the earlier capture's: its logs stop writing to them, as its jumps do
         for (Part p = CURRENT.get(); p != null && !p.abandoned; p = p.prevBound) {
             p.abandoned = true;
         }
         CURRENT.remove(); // the calling thread's own binding: a log that was never released must not carry the earlier capture on
+        List<Request> earlier = new ArrayList<>(REQUESTS.values());
         REQUESTS.clear();
         ENDED.clear();
+        return earlier;
+    }
+
+    /** Releases the reports of an earlier capture: a thread that outlives its request must not keep them. */
+    static void forgetReports(List<Request> earlier) {
+        for (Request r : earlier) {
+            synchronized (r) {
+                r.released = true;
+                r.report.clear();
+                r.sources.clear();
+                if (r.endedAt != 0) {
+                    r.root = null; // over: an open request still needs its root, to let go of its tasks when it ends
+                }
+            }
+        }
     }
 
     public static List<String> ids() {

@@ -139,6 +139,33 @@ class DetachedThreadTest {
     }
 
     @Test
+    void releasingTheReportLetsGoOfWhatItsParentRecordedToo() {
+        RequestTasksTest.Page page = new RequestTasksTest.Page();
+        Requests.begin("r", page);
+        Requests.current().cell(PATH, 9).inc();
+        Requests.Part part = Requests.attach(new RequestTasksTest.Task(page.log));
+        part.cell(PATH, 7).inc();
+        Requests.end("r");
+        assertEquals(1, part.request.report.held());
+        Requests.release("r");
+        assertEquals(0, part.request.report.held());
+        assertTrue(part.request.report.byPath.isEmpty());
+    }
+
+    @Test
+    void aNewCaptureDoesNotLeaveTheThreadHoldingTheEarlierReport() {
+        RequestTasksTest.Page page = new RequestTasksTest.Page();
+        Requests.begin("r", page);
+        Requests.current().cell(PATH, 9).inc();
+        Requests.Part part = Requests.attach(new RequestTasksTest.Task(page.log));
+        part.cell(PATH, 7).inc();
+        Requests.end("r");
+        Coverage.start();
+        assertEquals(0, part.request.report.held());
+        assertTrue(part.request.report.byPath.isEmpty());
+    }
+
+    @Test
     void aNewCaptureSendsTheThreadToTheGlobalCounters() {
         RequestTasksTest.Page page = new RequestTasksTest.Page();
         Requests.begin("r", page);

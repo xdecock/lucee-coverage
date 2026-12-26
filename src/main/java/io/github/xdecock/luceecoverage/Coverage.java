@@ -44,10 +44,11 @@ public final class Coverage {
     /** Clears what was recorded and starts recording. */
     public static void start() {
         CAPTURES.incrementAndGet();
+        java.util.List<Requests.Request> earlier;
         Requests.lockReset(); // no request folds into the old capture's jump tables once they are cleared
         try {
             Recorder.reset(); // first: a request made meanwhile must not be kept with the capture that is going away
-            Requests.reset();
+            earlier = Requests.reset();
             try {
                 io.github.xdecock.luceecoverage.agent.Probes.reset();
             } catch (NoClassDefFoundError e) {
@@ -56,6 +57,7 @@ public final class Coverage {
         } finally {
             Requests.unlockReset();
         }
+        Requests.forgetReports(earlier); // first: a thread retired next must not merge into a report nothing can read
         Requests.retireThreads(); // a thread of the earlier capture that outlived its request records into this one
         Recorder.active = true;
     }
