@@ -17,11 +17,17 @@ public final class SourceText {
      * as U+FEFF.
      */
     public static String raw(byte[] bytes) {
-        Charset charset = StandardCharsets.UTF_8;
+        return raw(bytes, StandardCharsets.UTF_8);
+    }
+
+    /** The same, with the charset Lucee reads the file with when it has no byte order mark (see {@link EngineCharset}). */
+    public static String raw(byte[] bytes, Charset charset) {
         if (bytes.length >= 2 && bytes[0] == (byte) 0xFE && bytes[1] == (byte) 0xFF) {
             charset = StandardCharsets.UTF_16BE;
         } else if (bytes.length >= 2 && bytes[0] == (byte) 0xFF && bytes[1] == (byte) 0xFE) {
             charset = StandardCharsets.UTF_16LE;
+        } else if (bytes.length >= 3 && bytes[0] == (byte) 0xEF && bytes[1] == (byte) 0xBB && bytes[2] == (byte) 0xBF) {
+            charset = StandardCharsets.UTF_8;
         }
         return new String(bytes, charset);
     }
@@ -29,6 +35,10 @@ public final class SourceText {
     /** The text of a source file as Lucee's offsets count it: {@link #raw} without the byte order mark. */
     public static String decode(byte[] bytes) {
         return withoutByteOrderMark(raw(bytes));
+    }
+
+    public static String decode(byte[] bytes, Charset charset) {
+        return withoutByteOrderMark(raw(bytes, charset));
     }
 
     public static String withoutByteOrderMark(String text) {

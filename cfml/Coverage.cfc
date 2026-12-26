@@ -805,7 +805,7 @@ component {
         if (!structKeyExists(found, "file") || !found.file.instrumented || changedSince(found) || (len(variables.requestId) ? recorder().droppedHits(variables.requestId) : recorder().droppedHits()) > 0) {
             return [];
         }
-        var source = new SourceText().decode(fileReadBinary(found.file.path));
+        var source = new SourceText().decode(fileReadBinary(found.file.path), found.file.charset ?: "");
         if (isObject(variables.javaAnalysis)) {
             return nativeValue(variables.javaAnalysis.partialLines(found.file.offsets, source));
         }
@@ -1209,6 +1209,12 @@ component {
             offsets[toString(entry.getKey())] = entry.getValue();
         }
         var entry = {"file": relative, "path": path, "lines": lines, "offsets": offsets, "executable": structCount(lines), "covered": covered, "crc32": pageHits.getCrc32(), "instrumented": pageHits.isInstrumented()};
+        if (len(pageHits.getCharset())) {
+            entry["charset"] = pageHits.getCharset();
+        }
+        if (pageHits.isCharsetAssumed()) {
+            entry["charsetAssumed"] = true;
+        }
         if (arrayLen(viaMappings)) {
             entry["mappings"] = viaMappings;
         }
@@ -1348,7 +1354,12 @@ component {
                 continue;
             }
             // decoded the way the recorder read it (a byte order mark is not counted by the offsets)
-            var source = new SourceText().decode(binary);
+            try {
+                var source = new SourceText().decode(binary, export.charset ?: "");
+            } catch (any e) {
+                skipped.append({"file": name, "reason": "the charset of the export cannot be used: " & left(e.message, 80)});
+                continue;
+            }
             // where each line starts (the offsets count characters of the file); a line ends at a line feed, a carriage return or both:
             // the carriage returns alone are read as line feeds, which keeps every offset
             source = createObject("java", "java.lang.String").init(source).replaceAll("\r(?!\n)", chr(10));
@@ -1377,7 +1388,7 @@ component {
                 if (lines[number] > 0) covered++;
             }
             var entry = {"file": name, "path": path, "lines": byLine, "offsets": offsets, "executable": structCount(byLine), "covered": covered};
-            for (var key in ["jumps", "expressionsNotProbed", "defaultsNotLogged"]) {
+            for (var key in ["jumps", "expressionsNotProbed", "defaultsNotLogged", "charset", "charsetAssumed"]) {
                 if (structKeyExists(export, key)) {
                     entry[key] = export[key];
                 }
@@ -1471,14 +1482,20 @@ component {
                 files[file.file] = {"path": file.path, "crc32": file.crc32 ?: sourceHash(fileReadBinary(file.path)), "offsets": file.offsets};
                 // "jumps": the counts of the conditional jumps, when the agent ran with "expressions" (see Expressions.cfc); the two others
                 // only when the agent could not probe the page
-                for (var key in ["jumps", "expressionsNotProbed", "defaultsNotLogged"]) {
+                for (var key in ["jumps", "expressionsNotProbed", "defaultsNotLogged", "charset", "charsetAssumed"]) {
                     if (structKeyExists(file, key)) {
                         files[file.file][key] = file[key];
                     }
                 }
             }
         }
-        return serializeJSON({"version": 1, "lucee": server.lucee.version, "root": rootFolder(), "files": files});
+        var data = {"version": 1, "lucee": server.lucee.version, "root": rootFolder(), "files": files};
+        // the engine that parses the sources again (offsets-to-report) must read them with the same default
+        var template = getPageContext().getConfig().getTemplateCharset().toString();
+        if (template != "UTF-8") {
+            data["templateCharset"] = template;
+        }
+        return serializeJSON(data);
     }
 
     /**
@@ -1523,7 +1540,11 @@ component {
         var expressionsCounted = false;
         var expressionLines = 0;
         var notProbed = [];
+        var charsetAssumed = [];
         for (var file in arguments.measured) {
+            if (file.charsetAssumed ?: false) {
+                charsetAssumed.append(file.file);
+            }
             if ((file.expressionsNotProbed ?: false) || structKeyExists(file, "defaultsNotLogged")) {
                 notProbed.append(file.file);
             }
@@ -1554,6 +1575,11 @@ component {
             // files the agent could not probe in full (see the reason not-probed of getBranchesNotMeasured)
             notProbed.sort("text");
             summary["notProbed"] = notProbed;
+        }
+        if (arrayLen(charsetAssumed)) {
+            // files whose charset the engine could not say (the stderr of the JVM says why)
+            charsetAssumed.sort("text");
+            summary["charsetAssumed"] = charsetAssumed;
         }
         if (analysed || arrayLen(arguments.unanalysed)) {
             summary["branches"] = {
@@ -1595,6 +1621,9 @@ component {
         }
         for (var name in summary.notProbed ?: []) {
             text &= "NOT PROBED #name#: the agent could not add its probes to the compiled page, figures are missing (getBranchesNotMeasured)" & chr(10);
+        }
+        for (var name in summary.charsetAssumed ?: []) {
+            text &= "WARNING #name#: the engine could not say which charset it reads this file with, one was assumed: the lines of non-ASCII text may be off" & chr(10);
         }
         return text;
     }

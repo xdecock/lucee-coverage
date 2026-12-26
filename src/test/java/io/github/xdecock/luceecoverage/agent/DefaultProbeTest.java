@@ -224,7 +224,7 @@ class DefaultProbeTest {
     }
 
     private static int offsetOfLine(int line) {
-        return DefaultProbe.lineOffsets(source(20), 0)[line];
+        return DefaultProbe.lineOffsets(source(20), StandardCharsets.UTF_8, 0)[line];
     }
 
     /** a call that is not a real one (a metadata walk, a dump): the default that is passed in is "passed" */
@@ -509,8 +509,8 @@ class DefaultProbeTest {
         byte[] probedB = DefaultProbe.rewrite(second, name.replace('.', '/'), ofB);
         byte[] probedA = DefaultProbe.rewrite(first, name.replace('.', '/'), ofA);
 
-        assertArrayEquals(new int[] {DefaultProbe.lineOffsets(source(20), 0)[3]}, DefaultProbe.offsetsOf(first.define(name, probedA)));
-        assertArrayEquals(new int[] {DefaultProbe.lineOffsets(java.nio.file.Files.readAllBytes(b.toPath()), 0)[3]},
+        assertArrayEquals(new int[] {DefaultProbe.lineOffsets(source(20), StandardCharsets.UTF_8, 0)[3]}, DefaultProbe.offsetsOf(first.define(name, probedA)));
+        assertArrayEquals(new int[] {DefaultProbe.lineOffsets(java.nio.file.Files.readAllBytes(b.toPath()), StandardCharsets.UTF_8, 0)[3]},
             DefaultProbe.offsetsOf(second.define(name, probedB)));
     }
 
@@ -571,18 +571,18 @@ class DefaultProbeTest {
 
     @Test
     void theLinesOfADefaultEndAtACarriageReturnToo() {
-        assertArrayEquals(new int[] {0, 0, 3, 6, 9}, DefaultProbe.lineOffsets("a\rbc\r\nd \r".getBytes(StandardCharsets.UTF_8), 0));
+        assertArrayEquals(new int[] {0, 0, 3, 6, 9}, DefaultProbe.lineOffsets("a\rbc\r\nd \r".getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8, 0));
     }
 
     @Test
     void aScriptComponentIsShiftedAsTheEngineShiftsItsOffsets() {
         // a script component: its first significant character is not a "<"
-        assertArrayEquals(new int[] {DefaultProbe.lineOffsets(source(20), 10)[3]}, offsetsFor("pages.Script$cf", "S.cfc", source(20), 10));
+        assertArrayEquals(new int[] {DefaultProbe.lineOffsets(source(20), StandardCharsets.UTF_8, 10)[3]}, offsetsFor("pages.Script$cf", "S.cfc", source(20), 10));
 
         // a tag component and a template are exact, whatever the engine
         byte[] tags = ("<cfcomponent>\n" + new String(source(20), StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8);
-        assertArrayEquals(new int[] {DefaultProbe.lineOffsets(tags, 0)[3]}, offsetsFor("pages.Tags$cf", "S.cfc", tags, 10));
-        assertArrayEquals(new int[] {DefaultProbe.lineOffsets(source(20), 0)[3]}, offsetsFor("pages.Template$cf", "S.cfm", source(20), 10));
+        assertArrayEquals(new int[] {DefaultProbe.lineOffsets(tags, StandardCharsets.UTF_8, 0)[3]}, offsetsFor("pages.Tags$cf", "S.cfc", tags, 10));
+        assertArrayEquals(new int[] {DefaultProbe.lineOffsets(source(20), StandardCharsets.UTF_8, 0)[3]}, offsetsFor("pages.Template$cf", "S.cfm", source(20), 10));
     }
 
     @Test
@@ -607,15 +607,15 @@ class DefaultProbeTest {
         byte[] text = "ab  \r\n\tcd \t\n\n  e".getBytes(StandardCharsets.UTF_8);
 
         // lines: "ab  \r" (1), "\tcd \t" (2), "" (3), "  e" (4, no line break at the end)
-        assertArrayEquals(new int[] {0, 1, 8, 12, 15}, DefaultProbe.lineOffsets(text, 0));
-        assertArrayEquals(new int[] {0, 11, 18, 22, 25}, DefaultProbe.lineOffsets(text, 10), "a script component: the engine counts 10 characters too far");
+        assertArrayEquals(new int[] {0, 1, 8, 12, 15}, DefaultProbe.lineOffsets(text, StandardCharsets.UTF_8, 0));
+        assertArrayEquals(new int[] {0, 11, 18, 22, 25}, DefaultProbe.lineOffsets(text, StandardCharsets.UTF_8, 10), "a script component: the engine counts 10 characters too far");
     }
 
     @Test
     void aByteOrderMarkIsNotCountedAndCharactersAreUtf16Units() {
         byte[] text = "\uFEFFé = 1;\n\uD83D\uDE00 = 2;\n".getBytes(StandardCharsets.UTF_8);
 
-        assertArrayEquals(new int[] {0, 5, 13, 15}, DefaultProbe.lineOffsets(text, 0)); // the emoji is two units; the last line is empty
+        assertArrayEquals(new int[] {0, 5, 13, 15}, DefaultProbe.lineOffsets(text, StandardCharsets.UTF_8, 0)); // the emoji is two units; the last line is empty
     }
 
     @Test

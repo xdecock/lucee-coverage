@@ -39,6 +39,8 @@ home=""; [ -z "${HOME:-}" ] || home=$(CDPATH= cd -P -- "${HOME}" 2> /dev/null &&
 case "${home}/" in "${root%/}/"*) die "the source root ${root} is your home folder or holds it: refusing to mount it (--root)" ;; esac
 [ "${root}" != / ] || die "the source root is /: refusing to mount it (--root)"
 export_dir=$(cd "$(dirname "${export_file}")" && pwd); export_name=$(basename "${export_file}")
+# the server's template charset of the recording, when it was not UTF-8: the analysis here must read the sources the same way
+charset=$(grep -o '"templateCharset":"[A-Za-z0-9._-]*"' "${export_file}" | head -n 1 | cut -d'"' -f4) || charset=""
 mkdir -p "${out}"
 out=$(cd "${out}" && pwd)
 plain "${root}" "${export_dir}/${export_name}" "${out}"
@@ -55,6 +57,7 @@ trap 'docker rm -f "${name}" > /dev/null 2>&1 || true' EXIT
 page=/opt/luceecoverage-page
 start="mkdir -p /out && sed -i 's#docBase=\"/var/www/\"#docBase=\"${page}/\"#' /usr/local/tomcat/conf/server.xml && grep -q 'docBase=\"${page}/\"' /usr/local/tomcat/conf/server.xml && exec catalina.sh run; echo 'no context with docBase /var/www/ in server.xml' >&2; exit 1"
 docker run -d --name "${name}" --network none --user root -e "COVERAGE_ROOT=${root}" -e "COVERAGE_BRANCHES=${branches}" \
+  ${charset:+-e "LUCEE_TEMPLATE_CHARSET=${charset}"} \
   -v "${cfml}:/cfml:ro" -v "${here}/offsets-to-report:${page}:ro" \
   -v "${export_dir}/${export_name}:/in/offsets.json:ro" -v "${root}:${root}:ro" --entrypoint sh "${image}" -c "${start}" > /dev/null
 # in the container, with wget (the lucee/lucee image has no curl). Any answer, an error page included (wget's status 8), says the server is up
