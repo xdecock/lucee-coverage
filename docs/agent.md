@@ -240,7 +240,7 @@ What it costs and what it does not do:
 - **The counts are exact, and cost memory per thread.** A thread that runs outside a per-request capture counts its jumps in counters of its own (no atomic, nothing shared, so nothing lost),
   which are added up when read. A thread holds 1 KB for every 64 jumps it went through (16 bytes a jump when they are close together), for as long as it lives: about 160 KB for a thread that
   went through 10 000 jumps, 1.6 MB for one that went through 100 000, times the threads of the server that ran the code. What an ended thread counted is moved to one shared table (at the next
-  read, or when new threads register: at most about twice the running threads, and 64, keep counters).
+  read, or when new threads register: at most about twice the most threads that ran at once, and 64, keep counters).
 - **`include` and `exclude` apply.** `=expressions,include=/app/src` puts the calls only in the pages of those folders (the filter that leaves
   a page out of the execution log leaves it out of this too: the probes of vendor code and of the test framework would only cost time and memory).
   As for the log calls, the filter is applied when Lucee compiles a page: clear the compiled classes after changing it.
@@ -312,7 +312,7 @@ counters. [Usage](usage.md#per-request-coverage) has the calls; this is how the 
 - **Counters.** A counter is a `long` written with an opaque store by its one thread (no fence, no atomic) and read by whoever reports: a read while the thread runs can be low, never corrupt. The maps from path or page class to counters are `ConcurrentHashMap`s
   that only the request's thread writes (they are read by reporters), the per-statement site cache is a plain `HashMap` that only that thread touches (and, in front of it, the log's table of recent counters, see above) and that is dropped when the part ends (it holds page sources: it must not outlive the request).
 - **Memory.** A part holds one counter per distinct statement the request ran (about 200 bytes), bounded by `maxRequestEntries`, and, in `=expressions`, 4 KB for each 256 jumps of the pages it ran. When it ends it is merged into the request's report (the part
-  is garbage); reports are capped in number, age and size (usage). The jump counters of the JVM are not per request: the global ones, `Probes`, stay what they were and receive each part's jumps when it is folded (only for the capture the part began in).
+  is garbage); reports are capped in number, age and size (usage). The jump counters of the JVM are not per request: the global ones, in `Probes`, are a set for each thread and receive each part's jumps when it is folded (only for the capture the part began in). A part ended from another thread while its own still runs (a cap on threads or open requests, `endRequest` from elsewhere) can miss the few jumps made in that instant.
 - **Modes.** The agent (statements, with or without `=expressions`) and the bundle (`LineRecorder`, statements; it counts no jump) both support it; the integration suite runs it on both. Not supported: a log that is not the agent's or the bundle's (a configured debugging log
   replaced by the agent has no requests).
 - **Limits.** A request that begins and ends on different threads is not supported (explicit `begin`/`end`; automatic is unaffected: the part is found through the log). Lucee 5.3 and 6.x have no `getExecutionLog()`: the private field is read. A page context that a request creates
