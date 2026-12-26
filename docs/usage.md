@@ -642,6 +642,7 @@ a datasource or a file), and the tags that end or rewrite the response (`cfabort
 
 | Symptom | Cause |
 |---|---|
+| `java.lang.ClassFormatError: Truncated class file` from `DynamicInvoker` (Lucee 6.1, concurrent requests) | A race in Lucee 6.1, with or without this tool: a request reads the class Lucee generates for a Java call while another is still writing it. It happens on first calls; run the request again, or use Lucee 6.2+, which locks the file |
 | `0%`, or no `coverage/` folder | The bundle is not loaded: look for the `loaded ExecutionLog class` log line; the server must be started *after* `install-bundle.sh` (on Lucee 5, check that `lucee-server.xml` has the `<execution-log>` element: Lucee 5 does not read `.CFConfig.json`) |
 | `no class with name [io.github.xdecock.luceecoverage.LineRecorder] found` | The jar was not in `lucee-server/bundles` (a jar in `deploy/` or `lib/` is not a bundle), or its classes are missing |
 | A template is listed `SKIPPED ... Method too large` | The 64 KB method limit with the log on: split the template into includes (and repeat `<cfimport>` in each) |
