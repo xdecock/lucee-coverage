@@ -49,7 +49,6 @@ public class LineRecorder extends StatementLog {
     }
 
     /** What an event does is {@link StatementLog#hit} (the cache and the lookups): the agent's log ends in the same code. */
-    @Override
     public void start(int position, String id) {
         if (!Recorder.active && !Recorder.scratch) {
             return;
