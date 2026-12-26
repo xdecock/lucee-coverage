@@ -52,6 +52,7 @@ name="${NAME_PREFIX:-lucee-coverage-shared}-$$"
 work=$(mktemp -d); mkdir -p "${work}/opts" "${work}/ctx"
 trap 'docker rm -f "${name}" > /dev/null 2>&1 || true; rm -rf "${work}"' EXIT
 . "${repo}/test/lib/config.sh"
+. "${repo}/test/lib/lucee61.sh"
 # the configuration of the bundle group (merged copy, ${work}/bundle) and of the agent groups (the image's own file, ${work}/plain), mounted from ${work}/config
 bundle_args "${image}" "${libs}/lucee-coverage.jar" "${work}/bundle" || exit 1
 target="${BUNDLE_ARGS[3]#*:}"; mounts=("${BUNDLE_ARGS[0]}" "${BUNDLE_ARGS[1]}")
@@ -97,10 +98,16 @@ suite() {
   local label="$1" dir="$2"; shift 2
   local log="${work}/${label}.log" t=$SECONDS verdict
   env SHARED_URL="${base}/${dir}/" "$@" > "${log}" 2>&1; local rc=$?
+  local again=""
+  if [ "${tag}" = 6.1 ] && lucee61_truncated_class "${log}"; then   # once, in a new JVM: the suites count what the recorder holds (test/lib/lucee61.sh)
+    cat "${log}"; echo "${label}: ${LUCEE61_NOTICE}"; again=", retried"
+    shared_restart "$(cat "${work}/cur_opts")" wipe force noprobe || return 1
+    env SHARED_URL="${base}/${dir}/" "$@" > "${log}" 2>&1; rc=$?
+  fi
   # execprobe only prints (its scenarios that need a recorder answer with an error page where there is none); the others fail on an error page too
   if [ "${rc}" = 0 ] && grep -q '^SKIP' "${log}" && ! grep -q '^PASS' "${log}"; then verdict=SKIP; elif [ "${rc}" = 0 ] && { [ "${dir}" = execprobe ] || ! grep -q 'lucee-err' "${log}"; }; then verdict=ok; else verdict=FAIL; echo 1 > "${work}/failed"; cat "${log}"; fi
   [ -n "${LOGS_DIR:-}" ] && mkdir -p "${LOGS_DIR}" && cp "${log}" "${LOGS_DIR}/${label}.log"
-  printf '%-24s JVM %s  %-5s %4ss  (%s PASS)\n' "${label}" "$(cat "${work}/jvms")" "${verdict}" "$((SECONDS - t))" "$(grep -c '^PASS' "${log}")" >> "${work}/summary"
+  printf '%-24s JVM %s  %-5s %4ss  (%s PASS%s)\n' "${label}" "$(cat "${work}/jvms")" "${verdict}" "$((SECONDS - t))" "$(grep -c '^PASS' "${log}")" "${again}" >> "${work}/summary"
 }
 # probe_mode MODE OPTS wipe|keep: the execution probe in one mode. Its scenarios boot (first thing a fresh JVM does), caps and concurrent each want a fresh JVM, so: a restart, boot to twice,
 # a restart, caps, a restart, concurrent. Each answer is compared with test/execprobe/expected-<engine>.txt (CHECK=1, see check.cfm).
@@ -123,8 +130,8 @@ shared_restart() {
 }
 # group MODE OPTS: the probe of the mode in JVMs of its own (see probe_mode), then a new JVM for the suites of the mode
 group() { probe_mode "$1" "$2" wipe; shared_restart "$2" wipe force noprobe || exit 1; }
-export -f shared_restart wait_up probe_mode suite
-export SHARED_NAME="${name}" work base repo image XMX=768m
+export -f shared_restart wait_up probe_mode suite lucee61_truncated_class
+export SHARED_NAME="${name}" work base repo image tag LUCEE61_NOTICE XMX=768m
 
 total_start=$SECONDS
 wait_up || exit 1
