@@ -11,7 +11,8 @@ import lucee.runtime.exp.PageException;
 /**
  * Never run and never shipped: compiled against every Lucee of the matrix (gradle luceeApiCheck). It states, as ordinary calls, what the agent
  * reaches by reflection in Lucee's public API, so that javac fails where a version has another signature. The classes of the engine's core
- * (ExecutionLogFactory, the transformer) are not in the org.lucee:lucee jar: only the tests on real engines cover those.
+ * (ExecutionLogFactory, the transformer) are not in the org.lucee:lucee jar: only the tests on real engines cover those. The same goes for
+ * methods that are on an implementation class and not on its public interface, on no version: PageSource.isLoad(), getPage() and flush().
  */
 final class AgentApi {
     private AgentApi() {
