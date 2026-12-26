@@ -54,13 +54,12 @@ jacocoTestReport {
 }
 
 // The SBOM of what the jars embed (only ASM: the engine's classes are provided, not shipped): build/reports/bom.json, shipped with the release.
-cyclonedxBom {
+cyclonedxDirectBom {
     includeConfigs = ['runtimeClasspath']
-    projectType = 'library'
-    schemaVersion = '1.5'
-    destination = file("$buildDir/reports")
-    outputName = 'bom'
-    outputFormat = 'json'
+    projectType = org.cyclonedx.model.Component.Type.LIBRARY
+    schemaVersion = org.cyclonedx.Version.VERSION_15
+    jsonOutput = layout.buildDirectory.file('reports/bom.json')
+    xmlOutput.unsetConvention()
     includeLicenseText = false
 }
 
@@ -112,7 +111,7 @@ task agentJar {
 
 // What a project downloads: the bundle, the config that turns it on, the scripts and the CFML components.
 task dist(type: Zip) {
-    dependsOn jar, agentJar, cyclonedxBom
+    dependsOn jar, agentJar, cyclonedxDirectBom
     archiveFileName = "lucee-coverage-${version}.zip"
     destinationDirectory = file("${buildDir}/distributions")
     from(jar.archiveFile)
