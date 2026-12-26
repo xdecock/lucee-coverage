@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -415,10 +416,7 @@ public final class Requests {
                 return c;
             }
             if (held() >= budget) {
-                if (WARNED.compareAndSet(false, true)) {
-                    System.err.println("lucee-coverage: a request recorded " + budget + " statements, the most one request keeps; statements it sees for the first time are no longer recorded for it."
-                        + " Raise it with -Dlucee.coverage.maxRequestEntries=<n>.");
-                }
+                warnFull();
                 return overflow;
             }
             if (m == null) {
@@ -428,6 +426,13 @@ public final class Requests {
             m.put(position, c);
             entries++;
             return c;
+        }
+
+        private void warnFull() {
+            if (WARNED.compareAndSet(false, true)) {
+                System.err.println("lucee-coverage: a request recorded " + budget + " statements, the most one request keeps; the hits of the others are counted as dropped for it."
+                    + " Raise it with -Dlucee.coverage.maxRequestEntries=<n>.");
+            }
         }
 
         /** Counts a jump of an {@code =expressions} page; false when this part is over (the probe counts it globally then). */
@@ -542,16 +547,65 @@ public final class Requests {
             }
         }
 
+        /**
+         * The report only: what it holds in {@link StatementKey} order, built the first time a part brings a statement it has no room for, and
+         * dropped when {@link #forget} takes counters out. Under the request's lock.
+         */
+        private TreeSet<StatementKey> kept;
+
+        /**
+         * The report only, under the request's lock: adds what a part counted for one statement. Over the budget the report keeps the statements
+         * that come first in {@link StatementKey} order and counts the hits of the others as dropped, so that what it holds does not depend on the
+         * order in which the parts ended: the last kept key only moves down, so a statement among the first of all of them was never turned away.
+         */
+        private <K> void absorb(Map<K, Map<Integer, Cell>> by, K key, int position, long n) {
+            Map<Integer, Cell> m = by.get(key);
+            Cell c = m == null ? null : m.get(position);
+            if (c != null) {
+                c.add(n);
+                return;
+            }
+            if (held() >= budget) {
+                warnFull();
+                if (kept == null) {
+                    kept = new TreeSet<>();
+                    byPath.forEach((k, v) -> v.keySet().forEach(o -> kept.add(new StatementKey(k, o))));
+                    byPage.forEach((k, v) -> v.keySet().forEach(o -> kept.add(new StatementKey(k, o))));
+                }
+                if (new StatementKey(key, position).compareTo(kept.last()) > 0) {
+                    overflow.add(n);
+                    return;
+                }
+                StatementKey last = kept.pollLast();
+                overflow.add(remove(last));
+            }
+            cell(by, key, position).add(n);
+            if (kept != null) {
+                kept.add(new StatementKey(key, position));
+            }
+        }
+
+        private long remove(StatementKey k) {
+            Map<?, Map<Integer, Cell>> by = k.key instanceof String ? byPath : byPage;
+            Map<Integer, Cell> m = by.get(k.key);
+            Cell gone = m.remove(k.position);
+            if (m.isEmpty()) {
+                by.remove(k.key);
+            }
+            entries--;
+            return gone.get();
+        }
+
         /** The request's report absorbs this part (under the request's lock), so the part can be dropped. */
         private void mergeInto(Part report) {
             for (Map.Entry<String, Map<Integer, Cell>> e : byPath.entrySet()) {
                 for (Map.Entry<Integer, Cell> c : e.getValue().entrySet()) {
-                    report.cell(e.getKey(), c.getKey()).add(c.getValue().get());
+                    report.absorb(report.byPath, e.getKey(), c.getKey(), c.getValue().get());
                 }
             }
             for (Map.Entry<Class<?>, Map<Integer, Cell>> e : byPage.entrySet()) {
                 for (Map.Entry<Integer, Cell> c : e.getValue().entrySet()) {
-                    report.cell(e.getKey(), c.getKey()).add(c.getValue().get());
+                    report.absorb(report.byPage, e.getKey(), c.getKey(), c.getValue().get());
                 }
             }
             report.overflow.add(overflow.get());
@@ -586,6 +640,7 @@ public final class Requests {
                 RUNNING_PARTS.remove(this);
                 if (request.live.isEmpty() && request.endedAt == 0) {
                     request.endedAt = System.nanoTime(); // the last part: under the lock, so no task joins from here on
+                    request.report.kept = null; // no part left to merge
                     last = true;
                 }
                 sites = new HashMap<>();
@@ -599,6 +654,42 @@ public final class Requests {
             if (last) {
                 request.finished();
             }
+        }
+    }
+
+    /**
+     * A statement of a report, in an order that does not depend on the run: those kept by path first, by path and offset, then those kept by page
+     * class, by class name, class directory (one per mapping) and offset. Only two compilations of one file fall through to the identity hash.
+     */
+    private static final class StatementKey implements Comparable<StatementKey> {
+        final Object key;
+        final int position;
+
+        StatementKey(Object key, int position) {
+            this.key = key;
+            this.position = position;
+        }
+
+        @Override
+        public int compareTo(StatementKey o) {
+            int c = Boolean.compare(key instanceof Class, o.key instanceof Class);
+            if (c == 0 && key != o.key) {
+                if (key instanceof String) {
+                    c = ((String) key).compareTo((String) o.key);
+                } else {
+                    Class<?> one = (Class<?>) key;
+                    Class<?> other = (Class<?>) o.key;
+                    c = one.getName().compareTo(other.getName());
+                    if (c == 0) {
+                        c = String.valueOf(StatementLog.classDirectory(one.getClassLoader()))
+                            .compareTo(String.valueOf(StatementLog.classDirectory(other.getClassLoader())));
+                    }
+                    if (c == 0) {
+                        c = Integer.compare(System.identityHashCode(one), System.identityHashCode(other));
+                    }
+                }
+            }
+            return c != 0 ? c : Integer.compare(position, o.position);
         }
     }
 
@@ -1170,6 +1261,7 @@ public final class Requests {
                 }
                 p.request.sources.remove(canonicalPath); // the CRC-32 of figures that are gone: a later run notes its own
                 p.forgotten += freed;
+                p.kept = null;
                 p.sitesStale = true;
                 p.epoch++; // and the logs theirs (written under the request's lock, as in end())
             } finally {

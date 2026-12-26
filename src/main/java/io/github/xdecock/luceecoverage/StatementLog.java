@@ -298,7 +298,7 @@ public abstract class StatementLog implements Requests.Holder {
         return directory != null && directory.equals(classDirectory(other.getClassLoader()));
     }
 
-    private static String classDirectory(ClassLoader loader) {
+    static String classDirectory(ClassLoader loader) {
         try {
             Object directory = loader.getClass().getMethod("getDirectory").invoke(loader);
             return directory == null ? null : directory.toString();
