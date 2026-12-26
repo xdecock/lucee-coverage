@@ -4,7 +4,9 @@
 plugins {
     id 'java'
     id 'jacoco'
-    id 'com.gradleup.shadow' version '9.6.1'
+    // Shadow 9.1.0: Java 11-compatible version with new com.gradleup.shadow plugin ID.
+    // Requires Gradle 8.11+. Versions 9.2.0+ require Java 17.
+    id 'com.gradleup.shadow' version '9.1.0'
     id 'org.cyclonedx.bom' version '1.8.2'
 }
 
@@ -87,7 +89,7 @@ jar {
 }
 
 // The agent: no OSGi, no Lucee types (LineRecorder is left out), and ASM relocated so it cannot meet the ASM Lucee ships.
-task agentJar(type: com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar) {
+task agentJar(type: com.gradleup.shadow.tasks.ShadowJar) {
     archiveFileName = 'lucee-coverage-agent.jar'
     // the same bytes for the same sources (the module zip embeds this jar and is checksummed)
     preserveFileTimestamps = false
