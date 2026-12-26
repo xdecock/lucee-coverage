@@ -107,7 +107,7 @@ check(j.entries() == base, "no capture, no entries (" & base & " before, " & j.e
 
 // 5. Tag islands: a script component with tags in it, and tags, script and islands nested (tag > script > island > script > island > script).
 // Every statement is on its own line, whatever the nesting and the engine (6.1 shifts the offsets of a script component, the report removes it).
-// A fence on its own line is not reported (lines 4, 8, 9, 15 and 17 of Island.cfc); the hits of a tag are not asserted here: section 6 does, line by line.
+// A fence on its own line is not reported (lines 4, 8, 9, 15, 17, 22, 24, 26 and 28 of Island.cfc); the hits of a tag are not asserted here: section 6 does, line by line.
 function linesOf(file) {
     var measured = islands.measure();
     for (var f in measured.files) { if (f.file == file) return f.lines; }
@@ -128,12 +128,14 @@ savecontent variable="local.ignored" {
     new fixture.Impl().run(1);
     new fixture.Script().run(1);
     new fixture.Island().run();
+    new fixture.Island().later();
     include "/fixture/TagScript.cfm";
     include "/fixture/Nested.cfm";
     new fixture.Nested().run();
 }
 j.stop();
-checkLines("Island.cfc", [3, 5, 6, 7, 10, 11], [14, 16, 18], [4, 8, 9, 15, 17]); // no fence is a line
+// later(): two islands with no statement between them, the HTML of the second one is on its own line (27), on Lucee 6 too.
+checkLines("Island.cfc", [3, 5, 6, 7, 10, 11, 21, 23, 27, 29], [14, 16, 18], [4, 8, 9, 15, 17, 22, 24, 25, 26, 28]); // no fence is a line
 checkLines("TagScript.cfm", [1, 3, 4, 5, 7, 11], [8]);
 checkLines("Nested.cfm", [1, 3, 5, 7, 9, 11, 12, 16, 18, 20, 22, 24], [13]);
 checkLines("Nested.cfc", [3, 5, 7, 9, 11, 12, 16, 18, 20, 22, 23], [13]);

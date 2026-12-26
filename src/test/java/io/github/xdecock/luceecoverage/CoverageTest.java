@@ -197,6 +197,28 @@ class CoverageTest {
     }
 
     @Test
+    void theTextOfALaterTagIslandIsOnItsOwnLine() throws Exception {
+        // Lucee 6: two islands with no statement between them are one text, which starts after the last tag of the first one
+        String source = "component {\nfunction f() {\n```\n<cfset y = 2>\n```\n// gap ```\n/* ``` */\n\n```\n<p>b</p>\n```\n}\n}\n";
+        String path = source("Two.cfc", source);
+        int at = source.indexOf("2>") + 2;
+        Class<?> page = PageClasses.pageWithTexts("pages.TwoIslands", at, "\n\n<p>b</p>\n");
+        Coverage.start();
+
+        assertEquals(Map.of(source.indexOf("<p>"), 0L), Coverage.offsetHits(page, path, 0));
+    }
+
+    @Test
+    void backticksThatAreTextAreWhereTheTextStarts() throws Exception {
+        String source = "<cfset a = 1>\n```\n<p>in markdown</p>\n```\n";
+        String path = source("md.cfm", source);
+        Class<?> page = PageClasses.pageWithTexts("pages.Backticks", 13, "\n```\n<p>in markdown</p>\n```\n");
+        Coverage.start();
+
+        assertEquals(Map.of(14, 0L), Coverage.offsetHits(page, path, 0));
+    }
+
+    @Test
     void aScriptComponentIsShiftedBackButATagComponentIsNot() throws Exception {
         // Lucee 6.0 and 6.1 count a script component's offsets from an internal wrapper, 10 characters early
         String script = source("S.cfc", "component {\n  function f() {\n    return 1;\n  }\n}\n");

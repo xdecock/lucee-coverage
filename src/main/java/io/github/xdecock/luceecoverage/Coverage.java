@@ -543,7 +543,12 @@ public final class Coverage {
             } else if (visible > 0) {
                 // The literal is not the source character for character (Lucee drops comments and merges what is around them) and its offset
                 // can be one late (a text that runs into a #): look for its first visible character instead of counting up to it.
-                int at = SourceText.firstVisible(source, offset - shift, SourceText.lineEnds(text, visible));
+                int lineEnds = SourceText.lineEnds(text, visible);
+                int at = SourceText.firstVisible(source, offset - shift, lineEnds);
+                if (at >= 0 && source.startsWith(SourceText.FENCE, at) && !text.startsWith(SourceText.FENCE, visible)) {
+                    // A fence the literal does not hold: the text starts in a later tag island (Lucee 6).
+                    at = SourceText.firstVisibleAcrossIslands(source, offset - shift, lineEnds);
+                }
                 if (at >= 0 && source.charAt(at) == text.charAt(visible)) {
                     visibleAt.put(offset, at + shift);
                 }

@@ -6,6 +6,9 @@ import java.nio.charset.StandardCharsets;
 /** What the recorder and the analysis both need to know of a source text: where its comments end, its lines and its first visible character. */
 public final class SourceText {
 
+    /** The fence that opens and closes a tag island in script. */
+    public static final String FENCE = "```";
+
     private SourceText() {
     }
 
@@ -48,6 +51,57 @@ public final class SourceText {
                 i++;
             } else {
                 return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Where the first visible character of a literal text is when it is behind a tag island fence: as {@link #firstVisible}, but a closing fence of three
+     * backticks, what is between it and the next opening one (script whitespace and comments) and that opening fence are passed over, with their line
+     * ends: none of it is in the literal. Lucee 6 makes one text of two islands with no statement between them. -1 when there is none.
+     */
+    public static int firstVisibleAcrossIslands(String source, int at, int lineEnds) {
+        int i = Math.max(at, 0);
+        while (i < source.length()) {
+            if (source.startsWith("<!---", i)) {
+                i = endOfCfmlComment(source, i);
+            } else if (source.startsWith(FENCE, i)) {
+                i = endOfIslandGap(source, i + FENCE.length());
+                if (i < 0) {
+                    return -1;
+                }
+            } else if (Character.isWhitespace(source.charAt(i))) {
+                if (isLineEnd(source, i) && --lineEnds < 0) {
+                    return -1;
+                }
+                i++;
+            } else {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** The end of the opening fence that follows a closing one ({@code from}: right after it), past script whitespace and comments only, or -1. */
+    private static int endOfIslandGap(String source, int from) {
+        int i = from;
+        while (i < source.length()) {
+            if (source.startsWith(FENCE, i)) {
+                return i + FENCE.length();
+            } else if (source.startsWith("<!---", i)) {
+                i = endOfCfmlComment(source, i);
+            } else if (source.startsWith("/*", i)) {
+                int end = source.indexOf("*/", i + 2);
+                i = end < 0 ? source.length() : end + 2;
+            } else if (source.startsWith("//", i)) {
+                while (i < source.length() && source.charAt(i) != '\n' && source.charAt(i) != '\r') {
+                    i++;
+                }
+            } else if (Character.isWhitespace(source.charAt(i))) {
+                i++;
+            } else {
+                return -1;
             }
         }
         return -1;

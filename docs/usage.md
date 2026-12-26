@@ -632,8 +632,8 @@ it at its first character, right after the `>` of the tag before it. So:
 `<cfcomponent>`) is not reported, neither as executable nor as covered, on every engine tested. Code after a `<cfcontinue>` in a loop is not reported either (the compiler drops it).
 
 **Tag islands** (a fenced tag island in a script component) and script inside tags, at any depth, follow the same rules. A fence on a line of its own is not a reported line,
-opening or closing; on Lucee 7 the line of HTML that follows an opening fence shows 2 hits for one run. On Lucee 6.x, two islands with no script between them are one
-statement of text, so HTML in the second one is not on its own line.
+opening or closing; on Lucee 7.1 the line of HTML that follows an opening fence shows 2 hits for one run. On Lucee 6.x and 7.0, two islands with no statement between them (comments are not one) are one
+statement of text, on the line of its first HTML like any run of text: HTML in the second one is on its own line only when the first has none.
 
 **Not checked.** The tags that need an extension or a service the stock image has not (`cfchart`, `cfform`, `cfftp`, `cfcachecontent` are not defined in it; `cfstoredproc`, `cfpdf` need
 a datasource or a file), and the tags that end or rewrite the response (`cfabort`, `cflocation`, `cfcontent`, `cfhtmlhead`). Branch coverage was not checked on islands.

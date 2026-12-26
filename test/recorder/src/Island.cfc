@@ -17,4 +17,15 @@ component {
         ```
         return q;
     }
+    function later() {
+        var a = 1;
+        ```
+        <cfset b = 2>
+        ```
+        // a comment
+        ```
+        <p>later</p>
+        ```
+        return a;
+    }
 }
