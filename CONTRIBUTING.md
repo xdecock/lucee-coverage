@@ -50,6 +50,8 @@ only the first scenario (for engines that cannot compile TestBox with the log on
 `integration` matrix in `.github/workflows/ci.yml`. The checks are in
 `test/check.sh` and `test/check-testbox.sh`, bash and awk only (the CommandBox image has little else).
 
+`test/externalize/run.sh [image]` checks that with Lucee's externalize-strings setting on (`GTE=<n>`, default 10; `-1` off) the line report is the one of the setting off (docker, `jq` and the jar from `gradle dist`; the bundle, Lucee 5.3 or later). CI runs it on 5.3, 6.2, 7.1 and 8.0; `test/shared/run.sh` does not.
+
 The recorder under load (closures, a file compiled again, a budget of recorded statements) has its own check: `test/recorder/run.sh [image]` (docker, `jq` and the jar from `gradle dist`, Lucee 5.3 or later; `test/lib/config.sh`, which the suites that run the bundle share, prepares the log the way the image reads it: the repo config merged over the image's own `.CFConfig.json` on Lucee 6 and later, so the extensions that define cfdocument, cfmail and cfzip stay, and an `<execution-log>` element inserted in a copy of `lucee-server.xml` on Lucee 5, which ignores `.CFConfig.json`).
 
 The decision finder and branch figures have their own check: `test/branches/run.sh` (docker and the jar from `gradle dist`; `UPDATE=1` rewrites the expected files,

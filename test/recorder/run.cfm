@@ -107,7 +107,7 @@ check(j.entries() == base, "no capture, no entries (" & base & " before, " & j.e
 
 // 5. Tag islands: a script component with tags in it, and tags, script and islands nested (tag > script > island > script > island > script).
 // Every statement is on its own line, whatever the nesting and the engine (6.1 shifts the offsets of a script component, the report removes it).
-// The lines of the fences and of <cfscript>, and the hits of a tag, are not asserted here: section 6 does, line by line.
+// A fence on its own line is not reported (lines 4, 8, 9, 15, 17, 22, 24, 26 and 28 of Island.cfc); the hits of a tag are not asserted here: section 6 does, line by line.
 function linesOf(file) {
     var measured = islands.measure();
     for (var f in measured.files) { if (f.file == file) return f.lines; }
@@ -128,12 +128,14 @@ savecontent variable="local.ignored" {
     new fixture.Impl().run(1);
     new fixture.Script().run(1);
     new fixture.Island().run();
+    new fixture.Island().later();
     include "/fixture/TagScript.cfm";
     include "/fixture/Nested.cfm";
     new fixture.Nested().run();
 }
 j.stop();
-checkLines("Island.cfc", [3, 5, 6, 7, 10, 11], [14, 16, 18]);
+// later(): two islands with no statement between them, the HTML of the second one is on its own line (27), on Lucee 6 too.
+checkLines("Island.cfc", [3, 5, 6, 7, 10, 11, 21, 23, 27, 29], [14, 16, 18], [4, 8, 9, 15, 17, 22, 24, 25, 26, 28]); // no fence is a line
 checkLines("TagScript.cfm", [1, 3, 4, 5, 7, 11], [8]);
 checkLines("Nested.cfm", [1, 3, 5, 7, 9, 11, 12, 16, 18, 20, 22, 24], [13]);
 checkLines("Nested.cfc", [3, 5, 7, 9, 11, 12, 16, 18, 20, 22, 23], [13]);
@@ -209,6 +211,72 @@ if (structCount(skipped)) {
     writeOutput("SKIP: " & structCount(skipped) & " of " & structCount(spec.tags) & " snippets skipped, tags missing on this engine: " & arrayToList(structKeyArray(missing).sort("text")) & chr(10));
 }
 check(!arrayLen(mismatch), (structCount(spec.tags) - structCount(skipped)) & " snippets report the lines expected" & (structCount(skipped) ? " (" & structCount(skipped) & " skipped, see SKIP)" : "") & (arrayLen(mismatch) ? ": " & arrayToList(mismatch, "; ") : ""));
+// 7. An arm that holds only HTML is measured, after a CFML comment too: the text is listed where it can be read, and the arm is found there.
+fileWrite(tagRoot & "/src/arms.cfm", arrayToList(["<cfset x = false>", "<cfif x>", "<p>a</p>", "</cfif>", "<cfif x>", "<!--- c --->", "<p>b</p>", "<cfelse>", "<p>c</p>", "</cfif>", ""], chr(10)));
+arms = new luceecoverage.Coverage(root = tagRoot, mapping = "/tagsgen", source = "src", level = "full");
+arms.begin();
+savecontent variable="local.ignored" { include "/tagsgen/arms.cfm"; }
+j.stop();
+lines = arms.lines(tagRoot & "/src/arms.cfm");
+found = arms.branches(tagRoot & "/src/arms.cfm").map(function(d) {
+    return d.arms.map(function(a) { return a.measurable ? a.hits : "n/a"; }).toList("/");
+}).toList(" ");
+check(found == "0/1 0/1" && (lines["3"] ?: -1) == 0 && (lines["7"] ?: -1) == 0 && (lines["9"] ?: 0) == 1,
+    "an arm that holds only HTML is measured, a comment before the HTML does not hide its line: arms #found#, lines #serializeJSON(lines)#");
+// 8. A .cfs file is script from its first character: its statements are on their lines, and the wrapper the engine logs around it is not one of them.
+fileWrite(tagRoot & "/src/plain.cfs", arrayToList(["a = 1;", "if (a == 2) {", "    b = 2;", "}", "c = 3;", ""], chr(10)));
+cfs = new luceecoverage.Coverage(root = tagRoot, mapping = "/tagsgen", source = "src", level = "full");
+cfs.begin();
+include "/tagsgen/plain.cfs";
+j.stop();
+lines = cfs.lines(tagRoot & "/src/plain.cfs");
+found = cfs.branches(tagRoot & "/src/plain.cfs").map(function(d) { return d.arms.map(function(a) { return a.measurable ? a.hits : "n/a"; }).toList("/"); }).toList(" ");
+reported = structKeyArray(lines).sort("numeric").map(function(l) { return l & ":" & lines[l]; }).toList(" ");
+check(reported == "1:1 2:1 3:0 5:1" && found == "0/1", "a .cfs file reports its own lines and branches: lines #reported#, arms #found#");
+// 9. A byte order mark is not counted by the engine's offsets: every statement is on its line, live and from an offsets.json.
+fileWrite(tagRoot & "/src/bom.cfm", chr(65279) & arrayToList(["<cfset a = 1>", "<cfset b = 2>", "<cfif a eq 2>", "<p>x</p>", "</cfif>", ""], chr(10)), "utf-8");
+bom = new luceecoverage.Coverage(root = tagRoot, mapping = "/tagsgen", source = "src");
+bom.begin();
+savecontent variable="local.ignored" { include "/tagsgen/bom.cfm"; }
+j.stop();
+function lineList(lines) { return structKeyArray(lines).sort("numeric").map(function(l) { return l & ":" & lines[l]; }).toList(" "); }
+reported = lineList(bom.lines(tagRoot & "/src/bom.cfm"));
+bom.report(tagRoot & "/bomout", true);
+again = bom.filesFromOffsets(tagRoot & "/bomout/offsets.json").filter(function(f) { return f.file == "src/bom.cfm"; });
+fromExport = arrayLen(again) ? lineList(again[1].lines) : "not there";
+check(reported == "1:1 2:1 3:1 4:0" && fromExport == reported, "a file with a byte order mark reports its own lines: live #reported#, from offsets.json #fromExport#");
+// 10. A carriage return alone ends a line (old Mac files): every statement is on its line, live, partial and from an offsets.json.
+fileWrite(tagRoot & "/src/mac.cfm", arrayToList(["<cfset x = false>", "<cfif x>", "<p>a</p>", "</cfif>", "<cfset f = function() { return 1; }>", ""], chr(13)));
+mac = new luceecoverage.Coverage(root = tagRoot, mapping = "/tagsgen", source = "src");
+mac.begin();
+savecontent variable="local.ignored" { include "/tagsgen/mac.cfm"; }
+j.stop();
+reported = lineList(mac.lines(tagRoot & "/src/mac.cfm"));
+partial = mac.partialLines(tagRoot & "/src/mac.cfm").map(function(p) { return p.line; }).toList(" ");
+mac.report(tagRoot & "/macout", true);
+again = mac.filesFromOffsets(tagRoot & "/macout/offsets.json").filter(function(f) { return f.file == "src/mac.cfm"; });
+fromExport = arrayLen(again) ? lineList(again[1].lines) : "not there";
+check(reported == "1:1 2:1 3:0 5:1" && fromExport == reported && partial == "5", "carriage returns end lines: live #reported#, from offsets.json #fromExport#, partial line #partial#");
+// 11. A UTF-16 file with a byte order mark is read as the engine reads it.
+fileWrite(tagRoot & "/src/wide.cfm", arrayToList(["<cfset x = false>", "<cfif x and true>", "<p>a</p>", "</cfif>", "<cfset b = 2>", ""], chr(10)), "utf-16");
+wide = new luceecoverage.Coverage(root = tagRoot, mapping = "/tagsgen", source = "src", level = "full");
+wide.begin();
+savecontent variable="local.ignored" { include "/tagsgen/wide.cfm"; }
+j.stop();
+reported = lineList(wide.lines(tagRoot & "/src/wide.cfm"));
+found = wide.branches(tagRoot & "/src/wide.cfm").map(function(d) { return d.arms.map(function(a) { return a.measurable ? a.hits : "n/a"; }).toList("/"); }).toList(" ");
+wide.report(tagRoot & "/wideout", true);
+again = wide.filesFromOffsets(tagRoot & "/wideout/offsets.json").filter(function(f) { return f.file == "src/wide.cfm"; });
+fromExport = arrayLen(again) ? lineList(again[1].lines) : "not there";
+check(reported == "1:1 2:1 3:0 5:1" && fromExport == reported && found == "0/1", "a UTF-16 file reports its own lines and branches: live #reported#, from offsets.json #fromExport#, arms #found#");
+// 12. A very long run of text is compiled in pieces (String.concat): it is still text, on the line of its first visible character.
+fileWrite(tagRoot & "/src/long.cfm", arrayToList(["<cfset x = false>", "<cfif x>", repeatString("a", 200000), "</cfif>", "<cfif x>", repeatString(chr(233), 40000), "</cfif>", ""], chr(10)), "utf-8");
+long = new luceecoverage.Coverage(root = tagRoot, mapping = "/tagsgen", source = "src");
+long.begin();
+savecontent variable="local.ignored" { include "/tagsgen/long.cfm"; }
+j.stop();
+reported = lineList(long.lines(tagRoot & "/src/long.cfm"));
+check(reported == "1:1 2:1 3:0 5:1 6:0", "a very long text that is skipped is an uncovered line: #reported#");
 directoryDelete(tagRoot, true);
 directoryDelete(root, true);
 </cfscript>

@@ -346,8 +346,14 @@ component {
             if (!isStruct(node)) {
                 continue;
             }
-            if (has(node, "start") && structKeyExists(variables.logged, node.start.offset)) {
-                return node.start.offset;
+            if (has(node, "start")) {
+                if (structKeyExists(variables.logged, node.start.offset)) {
+                    return node.start.offset;
+                }
+                var visible = visibleText(node, node.start.offset);
+                if (visible >= 0) {
+                    return visible;
+                }
             }
             for (var key in ["body", "consequent"]) {
                 if (has(node, key)) {
@@ -360,6 +366,31 @@ component {
             }
         }
         return javacast("null", "");
+    }
+
+    // The text between two tags is listed at its first visible character (Coverage.offsetHits), not where the parser says it starts: that
+    // offset for a statement that is such a text, or -1.
+    private numeric function visibleText(required struct node, required numeric start) {
+        if (!has(arguments.node, "expression") || typeOf(arguments.node.expression) != "StringLiteral" || !reFind("\S", arguments.node.expression.value ?: "")) {
+            return -1;
+        }
+        var source = variables.elseIf.text();
+        var at = arguments.start; // 0-based
+        var depth = 0; // CFML comments nest
+        while (at < len(source)) {
+            if (mid(source, at + 1, 5) == "<!---") {
+                depth++;
+                at += 5;
+            } else if (depth > 0 && mid(source, at + 1, 4) == "--->") {
+                depth--;
+                at += 4;
+            } else if (depth > 0 || !reFind("\S", mid(source, at + 1, 1))) {
+                at++;
+            } else {
+                return structKeyExists(variables.logged, at) ? at : -1;
+            }
+        }
+        return -1;
     }
 
     /**

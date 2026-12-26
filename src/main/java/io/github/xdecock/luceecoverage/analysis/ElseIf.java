@@ -1,7 +1,6 @@
 package io.github.xdecock.luceecoverage.analysis;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 
@@ -50,7 +49,7 @@ final class ElseIf {
         }
         int breaks = 0;
         for (int i = p - 2; i < offset; i++) {
-            if (t.charAt(i) == '\n') {
+            if (SourceText.isLineEnd(t, i)) {
                 breaks++;
             }
         }
@@ -72,8 +71,8 @@ final class ElseIf {
                 return null;
             }
             try {
-                String read = new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8);
-                text = !read.isEmpty() && read.charAt(0) == 65279 ? read.substring(1) : read;
+                String read = SourceText.decode(Files.readAllBytes(Paths.get(path)));
+                text = read;
             } catch (IOException | RuntimeException e) {
                 // the line of the condition is kept: not a reason to lose the decisions of the file
                 text = "";

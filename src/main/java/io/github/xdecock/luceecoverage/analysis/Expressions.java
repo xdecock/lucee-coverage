@@ -1,6 +1,5 @@
 package io.github.xdecock.luceecoverage.analysis;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.ArrayList;
@@ -476,13 +475,13 @@ public final class Expressions {
             String source = sourceText;
             if (source == null) {
                 try {
-                    source = new String(Files.readAllBytes(Paths.get(sourcePath)), StandardCharsets.UTF_8);
+                    source = SourceText.decode(Files.readAllBytes(Paths.get(sourcePath)));
                 } catch (java.io.IOException e) {
                     throw new IllegalStateException("cannot read " + sourcePath + ": " + e.getMessage(), e);
                 }
             }
             // The parser's offsets do not count a byte order mark (its columns do not either), so the text is read without it.
-            spans = new Spans(!source.isEmpty() && source.charAt(0) == 65279 ? source.substring(1) : source);
+            spans = new Spans(SourceText.withoutByteOrderMark(source));
         }
         return spans.close(bounds[0], bounds[1]);
     }

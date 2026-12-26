@@ -404,6 +404,10 @@ public final class Decisions {
                 if (offset >= 0 && logged.contains(offset)) {
                     return offset;
                 }
+                int visible = visibleText(node, offset);
+                if (visible >= 0) {
+                    return visible;
+                }
             }
             for (String key : new String[] {"body", "consequent"}) {
                 if (Ast.has(node, key)) {
@@ -417,5 +421,18 @@ public final class Decisions {
             }
         }
         return null;
+    }
+
+    /**
+     * The text between two tags is listed at its first visible character (Coverage.offsetHits), not where the parser says it starts: that
+     * offset for a statement that is such a text, or -1.
+     */
+    private int visibleText(Object node, int start) {
+        Object expression = Ast.get(node, "expression");
+        if (start < 0 || elseIf.text() == null || !Ast.isType(expression, "StringLiteral") || Ast.text(expression, "value", "").trim().isEmpty()) {
+            return -1;
+        }
+        int at = SourceText.firstVisible(elseIf.text(), start, Integer.MAX_VALUE);
+        return at >= 0 && logged.contains(at) ? at : -1;
     }
 }

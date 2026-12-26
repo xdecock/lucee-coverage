@@ -151,6 +151,41 @@ class CoverageTest {
     }
 
     @Test
+    void htmlAfterACfmlCommentIsCountedOnItsOwnLine() throws Exception {
+        // Lucee merges the text around a comment into one literal: "\n\n<p>a</p>\n" for a source that has the comment between the two newlines
+        String path = source("h.cfm", "<cfif x>\n<!--- c <!--- nested\n ---> --->\n<p>a</p>\n</cfif>\n");
+        Class<?> page = PageClasses.pageWithTexts("pages.AfterComment", 0, null, 8, "\n\n<p>a</p>\n");
+        Coverage.start();
+
+        Coverage.PageHits hits = Coverage.pageHitsOf(java.util.List.of(page), path, 0);
+
+        assertEquals(Map.of(1, 0L, 4, 0L), hits.getLines());
+        assertEquals(Map.of(0, 0L, 41, 0L), hits.getOffsets());
+    }
+
+    @Test
+    void htmlThatFollowsACommentOnItsLineIsNotReportedOnTheCommentsOpening() throws Exception {
+        String path = source("h.cfm", "<cfif x>\n<!--- c\n --->\t<p>a</p>\n</cfif>\n");
+        Class<?> page = PageClasses.pageWithTexts("pages.CommentEnd", 0, null, 8, "\n\t<p>a</p>\n");
+        Coverage.start();
+
+        assertEquals(Map.of(1, 0L, 3, 0L), Coverage.pageHitsOf(java.util.List.of(page), path, 0).getLines());
+    }
+
+    @Test
+    void aTextLoggedOneCharacterLateIsStillCountedOnItsFirstVisibleLine() throws Exception {
+        // a literal that runs into a # is logged one late: at 11 for the text that starts at 10 (CRLF line ends)
+        String path = source("o.cfm", "<cfoutput>\r\n    Total: #t#\r\n</cfoutput>\r\n");
+        Class<?> page = PageClasses.pageWithTexts("pages.Late", 0, null, 11, "\r\n    Total: ", 23, null);
+        Coverage.start();
+        Recorder.record(Recorder.canonical(path), 0);
+        Recorder.record(Recorder.canonical(path), 11);
+        Recorder.record(Recorder.canonical(path), 11);
+
+        assertEquals(Map.of(1, 1L, 2, 2L), Coverage.pageHitsOf(java.util.List.of(page), path, 0).getLines());
+    }
+
+    @Test
     void aTextOfAScriptComponentIsFoundAtItsShiftedOffset() throws Exception {
         // a tag island in a script component, on Lucee 6.1: the text "\n<p>a</p>\n" starts at 11 in the file, 10 characters later for the engine
         String path = source("I.cfc", "component {\n<p>a</p>\n}\n");
@@ -159,6 +194,28 @@ class CoverageTest {
 
         // reported at its first visible character (12), not at the whitespace before it (11)
         assertEquals(Map.of(12, 0L), Coverage.offsetHits(page, path, 10));
+    }
+
+    @Test
+    void theTextOfALaterTagIslandIsOnItsOwnLine() throws Exception {
+        // Lucee 6: two islands with no statement between them are one text, which starts after the last tag of the first one
+        String source = "component {\nfunction f() {\n```\n<cfset y = 2>\n```\n// gap ```\n/* ``` */\n\n```\n<p>b</p>\n```\n}\n}\n";
+        String path = source("Two.cfc", source);
+        int at = source.indexOf("2>") + 2;
+        Class<?> page = PageClasses.pageWithTexts("pages.TwoIslands", at, "\n\n<p>b</p>\n");
+        Coverage.start();
+
+        assertEquals(Map.of(source.indexOf("<p>"), 0L), Coverage.offsetHits(page, path, 0));
+    }
+
+    @Test
+    void backticksThatAreTextAreWhereTheTextStarts() throws Exception {
+        String source = "<cfset a = 1>\n```\n<p>in markdown</p>\n```\n";
+        String path = source("md.cfm", source);
+        Class<?> page = PageClasses.pageWithTexts("pages.Backticks", 13, "\n```\n<p>in markdown</p>\n```\n");
+        Coverage.start();
+
+        assertEquals(Map.of(14, 0L), Coverage.offsetHits(page, path, 0));
     }
 
     @Test
@@ -175,7 +232,72 @@ class CoverageTest {
     }
 
     @Test
-    void theShiftOnlyAppliesToCfcFiles() throws Exception {
+    void aCfsFileIsShiftedLikeAScriptComponentAndTheWrapperIsNotAStatement() throws Exception {
+        String path = source("s.cfs", "a = 1;\nb = 2;\n");
+        Coverage.start();
+
+        // Lucee 6.1 counts from 10 characters before the file, where it also logs the wrapper itself
+        assertEquals(Map.of(0, 0L, 7, 0L), Coverage.offsetHits(PageClasses.page("pages.Cfs61", 0, 10, 17), path, 10));
+        // 6.2 and later count from the file and log the wrapper 10 characters before it
+        Class<?> page = PageClasses.page("pages.Cfs71", -10, 0, 7);
+        Recorder.record(page, -10);
+        Coverage.PageHits hits = Coverage.pageHitsOf(java.util.List.of(page), path, 0);
+        assertEquals(Map.of(0, 0L, 7, 0L), hits.getOffsets());
+        assertEquals(Map.of(1, 0L, 2, 0L), hits.getLines());
+    }
+
+    @Test
+    void theOffsetsOfAFileWithAByteOrderMarkDoNotCountIt() throws Exception {
+        String path = source("bom.cfm", "\uFEFF<cfset a = 1>\n<cfset b = 2>\n");
+        Class<?> page = PageClasses.page("pages.Bom", 0, 14);
+        Coverage.start();
+
+        assertEquals(Map.of(1, 0L, 2, 0L), Coverage.pageHitsOf(java.util.List.of(page), path, 0).getLines());
+        assertEquals(Map.of(0, 0L, 14, 0L), Coverage.offsetHits(page, path, 0));
+    }
+
+    @Test
+    void htmlIsMovedToItsLineInAFileWithAByteOrderMark() throws Exception {
+        String path = source("bomh.cfm", "\uFEFF<cfif x>\n<p>a</p>\n</cfif>\n");
+        Class<?> page = PageClasses.pageWithTexts("pages.BomHtml", 0, null, 8, "\n<p>a</p>\n");
+        Coverage.start();
+
+        assertEquals(Map.of(1, 0L, 2, 0L), Coverage.pageHitsOf(java.util.List.of(page), path, 0).getLines());
+    }
+
+    @Test
+    void aCarriageReturnAloneEndsALine() throws Exception {
+        // old Mac line ends, then CRLF, which is one line end
+        String path = source("cr.cfm", "<cfif x>\r<p>a</p>\r</cfif>\r\n<cfset b = 2>\r");
+        Class<?> page = PageClasses.pageWithTexts("pages.Cr", 0, null, 8, "\r<p>a</p>\r", 27, null);
+        Coverage.start();
+
+        assertEquals(Map.of(1, 0L, 2, 0L, 4, 0L), Coverage.pageHitsOf(java.util.List.of(page), path, 0).getLines());
+    }
+
+    @Test
+    void aUtf16FileWithAByteOrderMarkIsReadAsTheEngineReadsIt() throws Exception {
+        for (String charset : new String[] {"UTF-16LE", "UTF-16BE"}) {
+            File file = new File(dir, "u16.cfm");
+            Files.write(file.toPath(), "\uFEFF<cfset a = 1>\n<cfset b = 2>\n".getBytes(charset));
+            Class<?> page = PageClasses.page("pages.Utf16", 0, 14);
+            Coverage.start();
+
+            assertEquals(Map.of(1, 0L, 2, 0L), Coverage.pageHitsOf(java.util.List.of(page), file.getPath(), 0).getLines(), charset);
+        }
+    }
+
+    @Test
+    void aTextCompiledInConcatenatedPiecesIsStillText() throws Exception {
+        String path = source("long.cfm", "<cfif x>\n<p>a</p>\n</cfif>\n");
+        Class<?> page = PageClasses.pageWithTexts("pages.Concat", 0, null, 8, new String[] {"\n<p", ">a", "</p", ">\n"}, 27, new String[] {" ", "\n"});
+        Coverage.start();
+
+        assertEquals(Map.of(1, 0L, 2, 0L), Coverage.pageHitsOf(java.util.List.of(page), path, 0).getLines());
+    }
+
+    @Test
+    void theShiftDoesNotApplyToTemplates() throws Exception {
         String path = source("c.cfm", SOURCE);
         Class<?> page = PageClasses.page("pages.Template", 11);
         Coverage.start();

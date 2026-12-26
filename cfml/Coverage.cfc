@@ -804,7 +804,7 @@ component {
         if (!structKeyExists(found, "file") || !found.file.instrumented || changedSince(found) || (len(variables.requestId) ? recorder().droppedHits(variables.requestId) : recorder().droppedHits()) > 0) {
             return [];
         }
-        var source = createObject("java", "java.lang.String").init(fileReadBinary(found.file.path), "UTF-8");
+        var source = new SourceText().decode(fileReadBinary(found.file.path));
         if (isObject(variables.javaAnalysis)) {
             return nativeValue(variables.javaAnalysis.partialLines(found.file.offsets, source));
         }
@@ -1331,9 +1331,11 @@ component {
                 skipped.append({"file": name, "reason": "the source is not the one that was recorded (CRC-32 " & sourceHash(binary) & ", the export has " & export.crc32 & ")"});
                 continue;
             }
-            // decoded the way the recorder read it (a byte order mark is a character, and counts)
-            var source = charsetEncode(binary, "utf-8");
-            // where each line starts (the offsets count characters of the file, a line ends at a line feed)
+            // decoded the way the recorder read it (a byte order mark is not counted by the offsets)
+            var source = new SourceText().decode(binary);
+            // where each line starts (the offsets count characters of the file); a line ends at a line feed, a carriage return or both:
+            // the carriage returns alone are read as line feeds, which keeps every offset
+            source = createObject("java", "java.lang.String").init(source).replaceAll("\r(?!\n)", chr(10));
             var starts = [0];
             var at = source.indexOf(chr(10));
             while (at >= 0) {

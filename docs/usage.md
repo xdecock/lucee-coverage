@@ -353,7 +353,7 @@ A decision is `{kind, line, reached, arms: [{label, hits, measurable}], conditio
   an `and` / `or` (it is evaluated whatever the outcome: its arms `left true` / `left false` are what the test gave) and the left side of an `elvis` (`hits` = `reached`, the arm `left`
   counts only the times it was there). So the labels `then`, `else` and `right` are the only values, a consumer looks the arm up by label, and a decision whose span could not be closed
   (see below), or a ternary on Lucee 7.0 (no spans), has no span to carry one. A statement decision (`if`, `switch`, `loop`, `catch`) has no spans, so no arm. Lines and columns are 1-based; a column counts **UTF-16 units** (an emoji is 2, a tab is 1),
-  the end is exclusive, a CRLF file has the same columns as the LF one (the carriage return is the last character of its line, and no span ends after it), and a
+  the end is exclusive, a line ends at a line feed, a carriage return or both (so a `//` comment ends there too), a CRLF file has the same columns as the LF one (the carriage return is the last character of its line, and no span ends after it), and a
   byte order mark is not counted (the parser does not). A span covers the whole part and is trimmed; the brackets that enclose a part are its own (`a || ( b )` has `( b )` as its right operand, a comment between the bracket and the part does not change that unless it holds a quote or a bracket); one that cannot be closed (unbalanced, ambiguous, the parser gave no position)
   is left out, never shortened, so a decision can have fewer spans than parts: a `null` literal, or `"#a#" & b`, has none. The spans of one decision never overlap. On Lucee 7.0 the AST gives a
   ternary the same node for its two results (LDEV-5977, `limits` has `ternary-spans`), so a ternary has no spans there (the other kinds do), and a statement
@@ -602,19 +602,27 @@ first (see [how it works](how-it-works.md#limits)).
 
 ## What a line report contains: tags, islands, script
 
-Lucee reports statements, at the offset where they start, and the line report puts each on the line of that offset. `test/recorder` checks what follows on Lucee 6.1,
-6.2 and 7.1 (76 tag and script snippets, three components, tag islands, and tag, script, island, script, island, script nested). The three agree, but for the points marked.
+Lucee reports statements, at the offset where they start, and the line report puts each on the line of that offset. A line ends at a line feed, a carriage return or both. A source is read as UTF-8, or as its byte order mark says (UTF-8, UTF-16). `pageencoding` and the template charset of the server are not read: a file that Lucee decodes in another charset, such as a UTF-8 file declared `pageencoding="iso-8859-1"`, has more characters for Lucee than for the report when it holds non-ASCII text, and its lines can drift from there on. `test/recorder` checks what follows on Lucee 6.1,
+6.2 and 7.1 (78 tag and script snippets, three components, tag islands, and tag, script, island, script, island, script nested). The three agree, but for the points marked.
 
 **The text between two tags is a statement for Lucee, and the report treats it as text, not as code.** A newline or a space between `</cfif>` and the next tag is output, and Lucee logs
 it at its first character, right after the `>` of the tag before it. So:
 
 - Whitespace-only text is left out: a `<cfset a = 1>` followed by a newline reports 1 hit for one run, and a closing `</cfif>`, `</cfloop>` or `</cfscript>` is **not** a line of the report
-  (nothing on it runs). The same goes for `<cfelse>`, `<cfcase>` and the like: a line is reported when something on it is code.
+  (nothing on it runs). A line is reported when Lucee logs a statement on it, and it logs none for `<cfelseif>` (whatever its condition), `<cfelse>`, `<cfcase>`,
+  `<cfdefaultcase>`, `<cfcatch>` and `<cffinally>`.
 - A blank constant written through `#...#` (`#" "#`, `#""#`) is a statement of the page, not layout: skipped, it is an uncovered line. When Lucee makes one text of it and of the
   whitespace around it (`constant-output-merged`: in a `<cfoutput>` block, on lines of their own), that text is blank and is left out.
-- Text with something to read (a line of HTML) is counted on the line of its first visible character, so **a block of HTML skipped by a `<cfif>` is an uncovered
+- Text with something to read (a line of HTML) is counted on the line of its first visible character (a `<!--- --->` comment before it is not part of it), so **a block of HTML skipped by a `<cfif>` is an uncovered
   line**. The expression text of `<cfoutput>#x#</cfoutput>` is a statement of its own and is reported where it is.
-- In `offsets.json`, whitespace-only text is not a statement, and a text statement is at the offset of its first visible character.
+  A run of text is one statement: it is on the line of its first visible character only.
+- **Some HTML is never logged**, because Lucee gives no position to a text that starts with a `</` right against a tag (`<cfelse></td>`, `<cfcase value="1"></li>`,
+  `<cfcatch></p>`), against an `#expr#` (`#x#</b>`) or at the start of a file or of a body. That text, with what follows it up to the next tag or `#expr#`, is in no
+  figure: a skipped branch can leave nothing uncovered, and an included file that starts with `</div>` and holds only HTML has no executable line, so it reads 100% whether it
+  ran or not.
+- In `offsets.json`, whitespace-only text is not a statement, and a text statement is at the offset of its first visible character; a branch arm that holds only HTML starts there.
+- Lucee's *externalize strings* setting (`externalizeStringGte`, off by default) changes nothing here: the texts it moves out of the compiled page are read from the `.txt` file
+  Lucee writes beside the class. A page whose file cannot be read is not measured (`skipped`).
 
 **Script.** A statement is on the line where it starts: a statement over several lines, or a string over several lines, is one line. Not reported: the lines of `else if`,
 `else`, `case`, `default`, `catch` and `finally`, a closing brace, a continuation line, and `do {` on Lucee 7 (6.1 and 6.2 report it). A script `<cfscript>` block, a `lock`,
@@ -623,8 +631,9 @@ it at its first character, right after the `>` of the tag before it. So:
 **A component's own statements are not measured.** What sits in a component outside its functions (`pc = 1;` in a script component, a `<cfset>` or a `<cfproperty>` straight inside
 `<cfcomponent>`) is not reported, neither as executable nor as covered, on every engine tested. Code after a `<cfcontinue>` in a loop is not reported either (the compiler drops it).
 
-**Tag islands** (a fenced tag island in a script component) and script inside tags, at any depth, follow the same rules: the opening fence is a reported line (2 hits on Lucee 7.1,
-1 on 6.1 and 6.2), the closing fence is not.
+**Tag islands** (a fenced tag island in a script component) and script inside tags, at any depth, follow the same rules. A fence on a line of its own is not a reported line,
+opening or closing; on Lucee 7.1 the line of HTML that follows an opening fence shows 2 hits for one run. On Lucee 6.x and 7.0, two islands with no statement between them (comments are not one) are one
+statement of text, on the line of its first HTML like any run of text: HTML in the second one is on its own line only when the first has none.
 
 **Not checked.** The tags that need an extension or a service the stock image has not (`cfchart`, `cfform`, `cfftp`, `cfcachecontent` are not defined in it; `cfstoredproc`, `cfpdf` need
 a datasource or a file), and the tags that end or rewrite the response (`cfabort`, `cflocation`, `cfcontent`, `cfhtmlhead`). Branch coverage was not checked on islands.

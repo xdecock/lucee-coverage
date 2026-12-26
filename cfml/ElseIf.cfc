@@ -40,7 +40,9 @@ component {
         }
         var breaks = 0;
         for (var i = p - 1; i <= arguments.offset; i++) {
-            if (mid(t, i, 1) == chr(10)) {
+            // a line ends at a line feed, or at a carriage return that has none after it
+            var c = mid(t, i, 1);
+            if (c == chr(10) || (c == chr(13) && mid(t, i + 1, 1) != chr(10))) {
                 breaks++;
             }
         }
@@ -55,8 +57,7 @@ component {
     private string function source() {
         if (!variables.loaded) {
             try {
-                var read = charsetEncode(fileReadBinary(variables.path), "utf-8");
-                variables.text = len(read) && asc(left(read, 1)) == 65279 ? mid(read, 2, len(read)) : read;
+                variables.text = new SourceText().decode(fileReadBinary(variables.path));
             } catch (any e) {
                 // the line of the condition is kept: not a reason to lose the decisions of the file
                 variables.text = "";

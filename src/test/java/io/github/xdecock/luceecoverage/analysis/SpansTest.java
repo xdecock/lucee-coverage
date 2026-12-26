@@ -311,4 +311,21 @@ class SpansTest {
         assertEquals(1, span.from.line);
         assertEquals(source.indexOf("a\">") + 1, span.from.column);
     }
+
+    @Test
+    void aCarriageReturnAloneEndsALineForPositionsAndComments() {
+        String source = "x = 1;\ry = a && // why\r  b;\r";
+        Spans spans = new Spans(source);
+        Spans.Position b = spans.position(source.indexOf("b;"));
+        assertEquals(3, b.line);
+        assertEquals(3, b.column);
+        // the comment ends with its line: the range ends on b, and starts on a
+        int from = source.indexOf("a &&");
+        assertArrayEquals(new int[] {from, source.indexOf("b;") + 1}, spans.complete(from, source.indexOf("b;") + 1));
+        assertArrayEquals(new int[] {source.indexOf("b;"), source.indexOf("b;") + 1}, spans.complete(source.indexOf("//"), source.indexOf("b;") + 1));
+        Spans crlf = new Spans("a\r\nb");
+        assertEquals(2, crlf.position(3).line);
+        assertEquals(1, crlf.position(3).column);
+        assertEquals(1, crlf.position(2).line, "the line feed of a CRLF is the last character of its line");
+    }
 }

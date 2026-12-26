@@ -1,6 +1,5 @@
 package io.github.xdecock.luceecoverage.agent;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -10,6 +9,7 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
+import io.github.xdecock.luceecoverage.analysis.SourceText;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -214,16 +214,16 @@ public final class DefaultProbe {
      * hits to the count of that statement.
      */
     static int[] lineOffsets(byte[] bytes, int shift) {
-        String text = new String(bytes, StandardCharsets.UTF_8);
+        String text = SourceText.raw(bytes);
         int start = text.startsWith("\uFEFF") ? 1 : 0; // the offsets of the engine do not count a byte order mark
         int[] out = new int[16];
         int n = 1;
         int i = start;
         int length = text.length();
         while (i <= length) {
-            int end = text.indexOf('\n', i);
-            if (end < 0) {
-                end = length;
+            int end = i;
+            while (end < length && !SourceText.isLineEnd(text, end)) {
+                end++;
             }
             int last = end - 1;
             while (last >= i && (text.charAt(last) == ' ' || text.charAt(last) == '\t' || text.charAt(last) == '\r')) {
@@ -604,7 +604,7 @@ public final class DefaultProbe {
                 missed(loader, dotted, byMethod);
                 return null; // changed since it was compiled
             }
-            boolean script = io.github.xdecock.luceecoverage.Coverage.isScriptComponent(known.path.replace('\\', '/'), new String(bytesOfSource, StandardCharsets.UTF_8));
+            boolean script = io.github.xdecock.luceecoverage.Coverage.isScriptComponent(known.path.replace('\\', '/'), SourceText.raw(bytesOfSource));
             int[] lines = lineOffsets(bytesOfSource, script ? known.shift : 0);
             List<Integer> offsets = new ArrayList<>();
             Map<String, Map<Integer, Object[]>> plan = new HashMap<>();

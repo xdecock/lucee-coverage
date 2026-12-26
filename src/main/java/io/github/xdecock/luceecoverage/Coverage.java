@@ -1,6 +1,5 @@
 package io.github.xdecock.luceecoverage;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.Arrays;
@@ -11,6 +10,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.LongAdder;
+
+import io.github.xdecock.luceecoverage.analysis.SourceText;
 
 /** Entry point for the CFML side: createObject("java", "io.github.xdecock.luceecoverage.Coverage"). */
 public final class Coverage {
@@ -325,7 +326,7 @@ public final class Coverage {
      * @param pageClass   the compiled page, compiled while the execution log was on
      * @param path        the source file the page was compiled from
      * @param scriptShift how many characters too far the engine counts the offsets of a script component
-     *                    (a .cfc without tags): Lucee 6.0 and 6.1 count them from an internal "&lt;cfscript&gt;" wrapper, 10 characters
+     *                    (a .cfc without tags) or of a .cfs file: Lucee 6.0 and 6.1 count them from an internal "&lt;cfscript&gt;" wrapper, 10 characters
      *                    before the file. Tag components, templates and script blocks inside templates are exact.
      */
     public static Map<Integer, Long> lineHits(Class<?> pageClass, String path, int scriptShift) throws Exception {
@@ -467,7 +468,7 @@ public final class Coverage {
     /** The same, from the counters of a view (a request's, a scratch request's), or the global ones when it is null. */
     static PageHits pageHitsOf(java.util.List<Class<?>> pageClasses, String path, int scriptShift, Requests.View view) throws Exception {
         byte[] bytes = Files.readAllBytes(Paths.get(path));
-        String source = new String(bytes, StandardCharsets.UTF_8);
+        String source = SourceText.decode(bytes);
         java.util.zip.CRC32 crc = new java.util.zip.CRC32();
         crc.update(bytes);
         Measured page = measure(pageClasses, path, source, scriptShift, view);
@@ -539,19 +540,29 @@ public final class Coverage {
                 if (!isConstantExpression(source, offset - shift)) {
                     blank.add(offset);
                 }
-            } else if (visible > 0 && offset - shift + visible < source.length() && source.charAt(offset - shift + visible) == text.charAt(visible)) {
-                visibleAt.put(offset, offset + visible);
+            } else if (visible > 0) {
+                // The literal is not the source character for character (Lucee drops comments and merges what is around them) and its offset
+                // can be one late (a text that runs into a #): look for its first visible character instead of counting up to it.
+                int lineEnds = SourceText.lineEnds(text, visible);
+                int at = SourceText.firstVisible(source, offset - shift, lineEnds);
+                if (at >= 0 && source.startsWith(SourceText.FENCE, at) && !text.startsWith(SourceText.FENCE, visible)) {
+                    // A fence the literal does not hold: the text starts in a later tag island (Lucee 6).
+                    at = SourceText.firstVisibleAcrossIslands(source, offset - shift, lineEnds);
+                }
+                if (at >= 0 && source.charAt(at) == text.charAt(visible)) {
+                    visibleAt.put(offset, at + shift);
+                }
             }
         });
         Map<Integer, Long> recorded = recordedHits(logging, path, executable, view);
         TreeMap<Integer, Long> offsets = new TreeMap<>();
         for (int offset : executable) {
-            if (!blank.contains(offset)) {
+            if (!blank.contains(offset) && offset >= shift) {
                 offsets.putIfAbsent(visibleAt.getOrDefault(offset, offset) - shift, 0L);
             }
         }
         recorded.forEach((offset, hits) -> {
-            if (!blank.contains(offset)) {
+            if (!blank.contains(offset) && offset >= shift) {
                 offsets.merge(visibleAt.getOrDefault(offset, offset) - shift, hits, Long::sum);
             }
         });
@@ -559,7 +570,7 @@ public final class Coverage {
     }
 
     private static String read(String path) throws Exception {
-        return new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8);
+        return SourceText.decode(Files.readAllBytes(Paths.get(path)));
     }
 
     /**
@@ -642,12 +653,14 @@ public final class Coverage {
     }
 
     /**
-     * A component written in script: its first significant character is not the start of a tag. Whitespace and comments before it
+     * A file written in script, whose offsets Lucee 6.0 and 6.1 count from an internal wrapper: a {@code .cfs} file, and a component written
+     * in script, one whose first significant character is not the start of a tag. Whitespace and comments before it
      * do not count (a docblock, a {@code <!--- --->} comment), and what the file says further down does not matter: a script
      * component may well mention {@code <cfcomponent>} in a string or a comment.
      */
     public static boolean isScriptComponent(String path, String source) {
-        return path.toLowerCase().endsWith(".cfc") && firstSignificant(source) != '<';
+        String name = path.toLowerCase();
+        return name.endsWith(".cfs") || (name.endsWith(".cfc") && firstSignificant(source) != '<');
     }
 
     /** The first character that is neither whitespace nor part of a comment, or 0 when there is none. */
@@ -668,33 +681,12 @@ public final class Coverage {
                     i++;
                 }
             } else if (source.startsWith("<!---", i)) {
-                i = endOfCfmlComment(source, i);
+                i = SourceText.endOfCfmlComment(source, i);
             } else {
                 return c;
             }
         }
         return 0;
-    }
-
-    /** CFML comments nest: {@code <!--- a <!--- b ---> c --->} is one comment. */
-    private static int endOfCfmlComment(String source, int start) {
-        int depth = 0;
-        int i = start;
-        while (i < source.length()) {
-            if (source.startsWith("<!---", i)) {
-                depth++;
-                i += 5;
-            } else if (source.startsWith("--->", i)) {
-                depth--;
-                i += 4;
-                if (depth == 0) {
-                    return i;
-                }
-            } else {
-                i++;
-            }
-        }
-        return source.length();
     }
 
     private static int lineOf(int[] lineStarts, int offset) {
@@ -705,7 +697,7 @@ public final class Coverage {
     private static int[] lineStarts(String source) {
         int lines = 1;
         for (int i = 0; i < source.length(); i++) {
-            if (source.charAt(i) == '\n') {
+            if (SourceText.isLineEnd(source, i)) {
                 lines++;
             }
         }
@@ -713,7 +705,7 @@ public final class Coverage {
         int n = 0;
         starts[n++] = 0;
         for (int i = 0; i < source.length(); i++) {
-            if (source.charAt(i) == '\n') {
+            if (SourceText.isLineEnd(source, i)) {
                 starts[n++] = i + 1;
             }
         }

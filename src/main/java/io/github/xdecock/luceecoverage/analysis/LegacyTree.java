@@ -104,11 +104,12 @@ final class LegacyTree {
     }
 
     /**
-     * How many characters Lucee counts too far in a script component: its page opens with a TagScript, internal, that ends after the source.
+     * How many characters Lucee counts too far in a file written in script (a component, a .cfs): its page opens with a TagScript, internal,
+     * that ends after the source.
      * (A cfscript tag the file holds ends inside it.)
      */
     private int wrapperShift(List<?> statements, int sourceLength) {
-        if (!component || statements.isEmpty() || !Reflect.className(statements.get(0)).equals("TagScript")) {
+        if (statements.isEmpty() || !Reflect.className(statements.get(0)).equals("TagScript")) {
             return 0;
         }
         Object end = Reflect.call(statements.get(0), "getEnd");

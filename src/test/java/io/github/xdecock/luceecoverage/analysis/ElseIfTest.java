@@ -69,6 +69,14 @@ class ElseIfTest {
     }
 
     @Test
+    void aUtf16FileIsReadByItsByteOrderMark(@org.junit.jupiter.api.io.TempDir java.io.File dir) throws Exception {
+        java.io.File file = new java.io.File(dir, "u.cfc");
+        String text = "} else if (\n Q) {";
+        java.nio.file.Files.write(file.toPath(), ("\uFEFF" + text).getBytes("UTF-16LE"));
+        assertEquals(text, new ElseIf(file.getPath(), null).text());
+    }
+
+    @Test
     void anElseIfDecisionIsOnTheLineOfItsIf() {
         // if (a) {} else if (\n b) {}: the else if has no position, its test starts on line 2
         String text = "if (a) {\n} else if (\n b) {\n}";
@@ -80,5 +88,13 @@ class ElseIfTest {
         assertEquals(2, found.get(1).line);
         // without the text the line of the test is kept
         assertEquals(3, Decisions.find(program(top), new HashSet<>()).get(1).line);
+    }
+
+    @Test
+    void aCarriageReturnAloneEndsALine() {
+        assertEquals(2, lineOf("a\r} else if (\r  Q == 2\r) {", 3));
+        assertEquals(4, lineOf("} else\r\r\rif (\r\r Q == 2) {", 6));
+        assertEquals(1, lineOf("} else if ( // not the condition\r  Q == 2) {", 2));
+        assertEquals(2, lineOf("a\r\n} else if (\r\n  Q == 2\r\n) {", 3), "a CRLF is one line end");
     }
 }

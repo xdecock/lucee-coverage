@@ -171,8 +171,12 @@ component {
     /** The offset just after the comment that starts at p in the text that ends at "end", -1 when none does (an unterminated one ends at "end"). */
     private numeric function commentEnd(required numeric p, required numeric end) {
         if (startsAt("//", arguments.p, arguments.end)) {
-            var eol = variables.src.indexOf(chr(10), arguments.p);
-            return eol < 0 || eol > arguments.end ? arguments.end : eol;
+            // to the carriage return or line feed that ends the line
+            var eol = arguments.p;
+            while (eol < arguments.end && !find(mid(variables.src, eol + 1, 1), chr(13) & chr(10))) {
+                eol++;
+            }
+            return eol;
         }
         if (startsAt("/*", arguments.p, arguments.end)) {
             var close = variables.src.indexOf("*/", arguments.p + 2);
@@ -219,10 +223,12 @@ component {
     struct function position(required numeric offset) {
         if (!arrayLen(variables.starts)) {
             variables.starts = [0];
-            var at = variables.src.indexOf(chr(10));
+            // a carriage return alone ends a line too; replaced one for one, the offsets stay
+            var ends = variables.src.replaceAll("\r(?!\n)", chr(10));
+            var at = ends.indexOf(chr(10));
             while (at >= 0) {
                 variables.starts.append(at + 1);
-                at = variables.src.indexOf(chr(10), at + 1);
+                at = ends.indexOf(chr(10), at + 1);
             }
         }
         // the last line that starts at or before the offset

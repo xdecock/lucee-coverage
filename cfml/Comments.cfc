@@ -52,8 +52,10 @@ component {
             }
             var two = mid(variables.t, p + 1, 2);
             if (two == "//") {
-                var end = find(chr(10), variables.t, p + 1);
-                p = end == 0 ? variables.n : end - 1;
+                // to the carriage return or line feed that ends the line
+                while (p < variables.n && !find(mid(variables.t, p + 1, 1), chr(13) & chr(10))) {
+                    p++;
+                }
             } else if (two == "/*") {
                 var close = find("*/", variables.t, p + 3);
                 if (close == 0) {
@@ -70,10 +72,12 @@ component {
     private numeric function lineComment(required numeric p) {
         if (!arrayLen(variables.starts)) {
             variables.starts.append(0);
-            var at = variables.t.indexOf(chr(10));
+            // a carriage return alone ends a line too; replaced one for one, the offsets stay
+            var ends = variables.t.replaceAll("\r(?!\n)", chr(10));
+            var at = ends.indexOf(chr(10));
             while (at >= 0) {
                 variables.starts.append(at + 1);
-                at = variables.t.indexOf(chr(10), at + 1);
+                at = ends.indexOf(chr(10), at + 1);
             }
         }
         // the last line that starts at or before the position

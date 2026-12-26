@@ -52,8 +52,7 @@ final class Comments {
                 p++;
             }
             if (t.startsWith("//", p)) {
-                int end = t.indexOf('\n', p);
-                p = end < 0 ? t.length() : end;
+                p = SourceText.lineEnd(t, p);
             } else if (t.startsWith("/*", p)) {
                 int close = t.indexOf("*/", p + 2);
                 if (close < 0) {
@@ -69,13 +68,12 @@ final class Comments {
     // where a // comment starts on the line that holds the position, before it (outside strings and /* */ comments); -1 when none does
     private int lineComment(int p) {
         if (starts == null) {
-            int lines = 1;
-            for (int i = t.indexOf('\n'); i >= 0; i = t.indexOf('\n', i + 1)) {
-                lines++;
-            }
+            int lines = SourceText.lineEnds(t, t.length()) + 1;
             starts = new int[lines];
-            for (int i = t.indexOf('\n'), line = 1; i >= 0; i = t.indexOf('\n', i + 1)) {
-                starts[line++] = i + 1;
+            for (int i = 0, line = 1; i < t.length(); i++) {
+                if (SourceText.isLineEnd(t, i)) {
+                    starts[line++] = i + 1;
+                }
             }
             commentAt = new int[lines];
             java.util.Arrays.fill(commentAt, -2); // not looked at

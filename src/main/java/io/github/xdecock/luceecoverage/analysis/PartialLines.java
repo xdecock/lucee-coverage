@@ -27,11 +27,11 @@ public final class PartialLines {
 
     /**
      * @param offsets statement offset (an Integer, or a String of one, as the keys of a CFML struct are) -> hits, as {@code lines()} reads them
-     * @param source  the text of the file as the recorder reads it (UTF-8, what the line of an offset is counted in)
+     * @param source  the text of the file as the recorder reads it (UTF-8; a byte order mark, which the offsets do not count, is left out)
      * @return {line, reason, statements, notRun} per partial line, by line
      */
     public static List<Map<String, Object>> find(Map<?, ?> offsets, String source) {
-        int[] starts = lineStarts(source);
+        int[] starts = lineStarts(SourceText.withoutByteOrderMark(source));
         // line -> {statements, notRun, ran}
         Map<Integer, int[]> byLine = new TreeMap<>();
         for (Map.Entry<?, ?> entry : offsets.entrySet()) {
@@ -60,7 +60,7 @@ public final class PartialLines {
         return found;
     }
 
-    // the same as the line of an offset in Coverage.pageHitsOf(): the source as read, a byte order mark and all
+    // the same as the line of an offset in Coverage.pageHitsOf()
     private static int lineOf(int[] starts, int offset) {
         int index = Arrays.binarySearch(starts, offset);
         return (index >= 0 ? index : -index - 2) + 1;
@@ -71,7 +71,7 @@ public final class PartialLines {
         int n = 0;
         starts[n++] = 0;
         for (int i = 0; i < source.length(); i++) {
-            if (source.charAt(i) == '\n') {
+            if (SourceText.isLineEnd(source, i)) {
                 starts[n++] = i + 1;
             }
         }

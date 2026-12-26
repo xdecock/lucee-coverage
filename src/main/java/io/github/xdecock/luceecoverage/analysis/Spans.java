@@ -262,8 +262,7 @@ public final class Spans {
     /** The offset just after the comment that starts at p in the text that ends at {@code end}, -1 when none does (an unterminated one ends at {@code end}). */
     private int commentEnd(int p, int end) {
         if (starts("//", p, end)) {
-            int eol = src.indexOf('\n', p);
-            return eol < 0 || eol > end ? end : eol;
+            return Math.min(SourceText.lineEnd(src, p), end);
         }
         if (starts("/*", p, end)) {
             int close = src.indexOf("*/", p + 2);
@@ -305,8 +304,10 @@ public final class Spans {
         if (starts == null) {
             List<Integer> found = new ArrayList<>();
             found.add(0);
-            for (int i = src.indexOf('\n'); i >= 0; i = src.indexOf('\n', i + 1)) {
-                found.add(i + 1);
+            for (int i = 0; i < n; i++) {
+                if (SourceText.isLineEnd(src, i)) {
+                    found.add(i + 1);
+                }
             }
             starts = new int[found.size()];
             for (int i = 0; i < starts.length; i++) {

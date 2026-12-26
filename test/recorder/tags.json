@@ -141,6 +141,14 @@
    "lines": "++-+0-+-0-+-0--+--0--++-0--+--++-++-++-+-0---++-+-",
    "src": "<cfloop from=\"1\" to=\"2\" index=\"i\">\n    <cfset a = i>\n</cfloop>\n<cfif a eq 1>\n    <cfset b1 = 1>\n<cfelseif a eq 2>\n    <cfset b2 = 1>\n<cfelse>\n    <cfset b3 = 1>\n</cfif>\n<cfswitch expression=\"#a#\">\n    <cfcase value=\"1\">\n        <cfset c1 = 1>\n    </cfcase>\n    <cfcase value=\"2\">\n        <cfset c2 = 1>\n    </cfcase>\n    <cfdefaultcase>\n        <cfset c3 = 1>\n    </cfdefaultcase>\n</cfswitch>\n<cftry>\n    <cfset d1 = 1>\n    <cfcatch type=\"any\">\n        <cfset d2 = 1>\n    </cfcatch>\n    <cffinally>\n        <cfset d3 = 1>\n    </cffinally>\n</cftry>\n<cfoutput>\n    <cfset e1 = 1>\n</cfoutput>\n<cfsavecontent variable=\"f\">\n    <cfset f1 = 1>\n</cfsavecontent>\n<cflock name=\"x\" timeout=\"5\">\n    <cfset g1 = 1>\n</cflock>\n<cfscript>\n    function h() {\n        return 1;\n    }\n</cfscript>\n<cffunction name=\"k\">\n    <cfset k1 = 1>\n    <cfreturn 1>\n</cffunction>\n<cfset k()>\n"
   },
+  "c_unlogged.cfm": {
+   "lines": "++0----",
+   "src": "<cfset x = 1>\n<cfif x eq 2>\n  <cfset y = 1>\n<cfelse></td>\n<p>static</p>\n</cfif>\n"
+  },
+  "c_unlogged_tags.cfm": {
+   "lines": "++----+--++---+---",
+   "src": "<cfset x = 1>\n<cfswitch expression=\"#x#\">\n<cfcase value=\"2\"></li>\n<p>a</p>\n</cfcase>\n<cfdefaultcase>\n  <cfset y = 1>\n</cfdefaultcase>\n</cfswitch>\n<cftry>\n  <cfset z = 1>\n  <cfcatch type=\"any\"></p>\n  </cfcatch>\n  <cffinally>\n  <cfset q = 1>\n  </cffinally>\n</cftry>\n"
+  },
   "c_comment.cfm": {
    "lines": "-+---",
    "src": "<!--- a comment --->\n<cfset x = 1>\n<!--- a\n multi-line comment --->\n"
