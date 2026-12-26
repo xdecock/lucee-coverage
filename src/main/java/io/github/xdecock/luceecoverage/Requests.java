@@ -202,7 +202,7 @@ public final class Requests {
 
     /** Most detached threads that keep a counter set of their own: -Dlucee.coverage.maxDetachedThreads, 256. */
     static int maxDetachedThreads() {
-        return intSetting("lucee.coverage.maxDetachedThreads", 256);
+        return Math.max(0, intSetting("lucee.coverage.maxDetachedThreads", 256));
     }
 
     /**
@@ -929,9 +929,9 @@ public final class Requests {
         while ((oldest = ENDED.peekFirst()) != null && (count > max || entries > cap || now - oldest.endedAt > ttl)) {
             ENDED.pollFirst();
             REQUESTS.remove(oldest.id, oldest);
-            forgetReport(oldest);
             count--;
-            entries -= oldest.report.held();
+            entries -= oldest.report.held(); // before it is let go of: a cleared report holds nothing
+            forgetReport(oldest);
         }
     }
 

@@ -226,6 +226,38 @@ class DetachedThreadTest {
     }
 
     @Test
+    void aNegativeThreadCapKeepsNoDetachedThread() {
+        System.setProperty("lucee.coverage.maxDetachedThreads", "-1");
+        RequestTasksTest.Page page = new RequestTasksTest.Page();
+        Requests.begin("r", page);
+        Requests.attach(new RequestTasksTest.Task(page.log)).cell(PATH, 7).inc();
+        Requests.end("r");
+        assertEquals(0, Requests.threadsRunning());
+        assertEquals(1, global(7), "folded, not lost");
+    }
+
+    /** What an evicted report gave back is counted once, or younger reports would go with it. */
+    @Test
+    void evictingAReportWithAThreadEvictsNoMoreThanNeeded() {
+        Recorder.setMaxEntries(4);
+        try {
+            RequestTasksTest.Page page = new RequestTasksTest.Page();
+            for (String id : new String[] {"a", "b", "c"}) {
+                Requests.begin(id, page);
+                Requests.current().cell(PATH, 1).inc();
+                Requests.current().cell(PATH, 2).inc();
+                if (id.equals("a")) {
+                    Requests.attach(new RequestTasksTest.Task(page.log)).cell(PATH, 3);
+                }
+                Requests.end(id);
+            }
+            assertEquals(java.util.List.of("b", "c"), Requests.ids());
+        } finally {
+            Recorder.setMaxEntries(0);
+        }
+    }
+
+    @Test
     void theCountOfThreadsIsBounded() {
         System.setProperty("lucee.coverage.maxDetachedThreads", "2");
         Coverage.perRequestAuto(true);
