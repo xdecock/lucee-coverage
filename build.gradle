@@ -53,45 +53,6 @@ jacocoTestReport {
     }
 }
 
-// Weave the ExecutionLog interface into LineRecorder.class after compilation.
-// This allows LineRecorder to implement ExecutionLog on Lucee 5-7 without a compile-time dependency.
-// On Lucee 8+ where ExecutionLog doesn't exist, the interface name is just ignored and the class works fine.
-task weaveExecutionLogInterface {
-    dependsOn compileJava
-    def srcClassFile = file("${buildDir}/classes/java/main/io/github/xdecock/luceecoverage/LineRecorder.class")
-    def outputClassFile = srcClassFile
-    
-    doLast {
-        if (!srcClassFile.exists()) {
-            throw new GradleException("LineRecorder.class not found at ${srcClassFile}")
-        }
-        
-        // Use ASM to add the ExecutionLog interface to LineRecorder
-        def classReader = new org.objectweb.asm.ClassReader(srcClassFile.bytes)
-        def classWriter = new org.objectweb.asm.ClassWriter(classReader, org.objectweb.asm.ClassWriter.COMPUTE_FRAMES)
-        
-        def visitor = new org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9, classWriter) {
-            @Override
-            void visit(int version, int access, String name, String signature, String superName, String[] interfaces) {
-                // Add ExecutionLog interface to the interfaces list
-                // Check if it's already there (shouldn't be, but be safe)
-                def newInterfaces = interfaces ?: []
-                if (!newInterfaces.contains('lucee/runtime/engine/ExecutionLog')) {
-                    newInterfaces = newInterfaces + 'lucee/runtime/engine/ExecutionLog'
-                }
-                super.visit(version, access, name, signature, superName, newInterfaces)
-            }
-        }
-        
-        classReader.accept(visitor, 0)
-        def modifiedBytes = classWriter.toByteArray()
-        
-        // Write the modified class back
-        outputClassFile.bytes = modifiedBytes
-        logger.lifecycle("Wove ExecutionLog interface into ${srcClassFile.name}")
-    }
-}
-
 // The SBOM of what the jars embed (only ASM: the engine's classes are provided, not shipped): build/reports/bom.json, shipped with the release.
 cyclonedxBom {
     includeConfigs = ['runtimeClasspath']
@@ -109,7 +70,6 @@ processResources {
 }
 
 jar {
-    dependsOn weaveExecutionLogInterface
     archiveFileName = 'lucee-coverage.jar'
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     from { configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) } }
