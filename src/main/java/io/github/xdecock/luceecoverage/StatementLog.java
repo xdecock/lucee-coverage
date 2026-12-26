@@ -161,7 +161,7 @@ public abstract class StatementLog implements Requests.Holder {
         if (!Recorder.active && (request == null || !request.isScratch())) {
             return;
         }
-        if (request == null && Requests.on && attachTried != Requests.autoGeneration()) {
+        if (request == null && (Requests.on || origin.request != null) && attachTried != Requests.autoGeneration()) {
             attachTried = Requests.autoGeneration();
             request = Requests.attach(this);
         }
@@ -223,7 +223,7 @@ public abstract class StatementLog implements Requests.Holder {
         Recorder.State.Source source = capture.noteSource(path);
         sourceNoted();
         if (source != null && request != null) {
-            request.request.sources.putIfAbsent(path, source);
+            request.request.noteSource(path, source);
         }
     }
 

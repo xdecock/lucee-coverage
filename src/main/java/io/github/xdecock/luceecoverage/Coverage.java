@@ -44,10 +44,11 @@ public final class Coverage {
     /** Clears what was recorded and starts recording. */
     public static void start() {
         CAPTURES.incrementAndGet();
+        java.util.List<Requests.Request> earlier;
         Requests.lockReset(); // no request folds into the old capture's jump tables once they are cleared
         try {
             Recorder.reset(); // first: a request made meanwhile must not be kept with the capture that is going away
-            Requests.reset();
+            earlier = Requests.reset();
             try {
                 io.github.xdecock.luceecoverage.agent.Probes.reset();
             } catch (NoClassDefFoundError e) {
@@ -56,6 +57,8 @@ public final class Coverage {
         } finally {
             Requests.unlockReset();
         }
+        Requests.forgetReports(earlier); // first: a thread retired next must not merge into a report nothing can read
+        Requests.retireThreads(); // a thread of the earlier capture that outlived its request records into this one
         Recorder.active = true;
     }
 
@@ -171,6 +174,29 @@ public final class Coverage {
 
     // ---- per-request coverage (see Requests) ---------------------------------------------------------------------------------------
 
+    /**
+     * How many threads are still running after their request ended (a cfthread that is not joined, one that stays in the background). They are not
+     * in {@link #requestsRunning()}: no request waits for them. A thread that was started and has not run a statement yet is in neither count: 0 says
+     * that no report can still grow from a thread that has run.
+     */
+    public static int threadsRunning() {
+        return Requests.threadsRunning();
+    }
+
+    /** The same for the threads of the request {@code id}: 0 for an unknown one. While above 0, its report may still grow. */
+    public static int requestThreadsRunning(String id) {
+        return Requests.view(id).threadsRunning();
+    }
+
+    /** Whether reads, global and of a request, add what those threads have counted so far (default true). See {@code threadsRunning()}. */
+    public static void withThreads(boolean enabled) {
+        Requests.withThreads(enabled);
+    }
+
+    public static boolean withThreads() {
+        return Requests.withThreads();
+    }
+
     /** Turns the automatic mode on or off: while on, every request (every page context that no request started) is a request of its own, with an id of its own ({@link #currentRequest()}). */
     public static void perRequestAuto(boolean on) {
         Requests.auto(on);
@@ -193,7 +219,10 @@ public final class Coverage {
         return Requests.liveRead();
     }
 
-    /** How many requests and tasks of requests are running: while above 0, the global counters (without {@link #liveGlobalRead}) and the reports of those requests are not final. */
+    /**
+     * How many requests, and tasks of running requests, have not ended: while above 0, the global counters (without {@link #liveGlobalRead}) and the
+     * reports of those requests are not final. Threads that outlived their request are not in it: {@link #threadsRunning()}.
+     */
     public static int requestsRunning() {
         return Requests.running();
     }
@@ -305,7 +334,7 @@ public final class Coverage {
 
     /** How many hits of this capture were lost because the budget was spent: above 0 the figures are short. */
     public static long droppedHits() {
-        if (!Requests.liveRead()) {
+        if (!Requests.addsRunning()) {
             return Recorder.state().dropped();
         }
         Requests.lockRead();
@@ -617,7 +646,7 @@ public final class Coverage {
      */
     private static Map<Integer, Long> recordedHits(java.util.List<Class<?>> pageClasses, String path, Set<Integer> executable, Requests.View view) {
         // Global read that also counts the requests still running: under the lock a fold takes, so a request is either folded or running here.
-        boolean live = view == null && Requests.liveRead();
+        boolean live = view == null && Requests.addsRunning();
         if (live) {
             Requests.lockRead();
         }

@@ -4,6 +4,7 @@
 # one that aborts, one that starts a cfthread, one that runs no file of the project, one that runs another file; then the explicit pair, two at once.
 # Checks the figures of each request, that the global report is their sum, that nothing is left running, the shapes (lines, branches, partialLines,
 # getBranchesNotMeasured) and, with the agent's =expressions, the arms of a ternary per request.
+# Then a request that does not join its threads (threads.cfm): it completes without them, they are read while they run, and a new capture sees them.
 # Usage: [MODE=bundle|agent|expressions] test/per-request/run.sh [image]   (default lucee/lucee:7.1; needs docker and the jars: gradle dist;
 #   bundle mode runs on 5.3 and later: the log is configured by test/lib/config.sh, in lucee-server.xml on Lucee 5). NAME_PREFIX sets the container name (default pr-per-request). EXPECT_FAIL=1 only prints.
 set -euo pipefail
@@ -19,16 +20,16 @@ name="${NAME_PREFIX:-pr-per-request}-$$"
 trap 'docker rm -f "${name}" > /dev/null 2>&1 || true; rm -f "${config}"' EXIT
 port=$(shuf -i 20000-29999 -n 1)
 if [ -n "${shared}" ]; then
-  expected=39
+  expected=46
 elif [ "${mode}" = bundle ]; then
   jar="${LIBS_DIR:-${repo}/build/libs}/lucee-coverage.jar"
   [ -f "${jar}" ] || { echo "ERROR: ${jar} not found: run gradle dist" >&2; exit 1; }
   bundle_args "${image}" "${jar}" "${config}"; extra=("${BUNDLE_ARGS[@]}")
-  expected=39
+  expected=46
 else
   agent="${LIBS_DIR:-${repo}/build/libs}/lucee-coverage-agent.jar"
   [ -f "${agent}" ] || { echo "ERROR: ${agent} not found: run gradle dist" >&2; exit 1; }
-  args=""; expected=39
+  args=""; expected=46
   [ "${mode}" = expressions ] && args="=expressions"
   extra=(-e "LUCEE_JAVA_OPTS=-Xmx512m -javaagent:/agent/lucee-coverage-agent.jar${args}" -v "$(dirname "${agent}"):/agent:ro")
 fi
@@ -53,9 +54,13 @@ for who in A B; do curl -s -m 120 -o /dev/null "${base}/explicit.cfm?who=${who}"
 wait
 actual2=$(curl -s -m 600 "${base}/check-explicit.cfm")
 echo "${actual2}"
+started=$(curl -s -m 120 "${base}/threads.cfm"); echo "threads: ${started}"
+actual3=$(curl -s -m 600 "${base}/check-threads.cfm")
+echo "${actual3}"
 [ "${EXPECT_FAIL:-}" = 1 ] && exit 0
 all="${actual}
-${actual2}"
+${actual2}
+${actual3}"
 if echo "${all}" | grep -q '^FAIL' || [ "$(echo "${all}" | grep -c '^PASS')" != "${expected}" ]; then
   echo "per-request: FAILED (expected ${expected} passing checks, got $(echo "${all}" | grep -c '^PASS'))"; exit 1
 fi

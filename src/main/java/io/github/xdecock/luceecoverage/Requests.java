@@ -1,5 +1,6 @@
 package io.github.xdecock.luceecoverage;
 
+import java.lang.ref.WeakReference;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.lang.reflect.Field;
@@ -30,7 +31,9 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
  *
  * When a part ends (its log is released, or {@link #end} for an explicit request) it is folded into the global counters of its capture
  * ({@link Recorder.State}) and merged into the request's report, and the part is dropped. The global report is therefore the sum of the parts that
- * ended; {@link Coverage#stop()} folds the ones still running. A part folds once, under a lock that a global read taken with {@link #lockRead()} also
+ * ended; {@link Coverage#stop()} folds the ones still running. A task part that is still running when its request ends is detached: the request
+ * completes without it, and its counters are read where they are (by default) until it ends, a new capture starts or too many are kept (then it is
+ * folded and its thread records globally). A part folds once, under a lock that a global read taken with {@link #lockRead()} also
  * takes, so a read that adds the running parts to the global counters sees each part either folded or running, never both. A count read while its
  * thread runs may be low (a thread that goes on incrementing is only missed), never too high.
  */
@@ -74,20 +77,24 @@ public final class Requests {
      * another one.
      */
     public static final class Origin {
-        static final Origin UNKNOWN = new Origin(0, null);
+        static final Origin UNKNOWN = new Origin(0, (WeakReference<Request>) null);
         /** logs and requests' parts are numbered in the order they are made; 0: not known */
         final long number;
-        /** the part the creating thread wrote to */
-        final Part part;
+        /**
+         * The request of the part the creating thread wrote to, or null when it wrote to none. Weak: a task that has not run yet must not keep a
+         * released report; a request that may still be joined is held by the table or by its parts.
+         */
+        volatile WeakReference<Request> request;
 
-        private Origin(long number, Part part) {
+        private Origin(long number, WeakReference<Request> request) {
             this.number = number;
-            this.part = part;
+            this.request = request;
         }
 
         /** Call where the log is made. */
         public static Origin here() {
-            return new Origin(NUMBERS.incrementAndGet(), on ? underScratch(current()) : null);
+            Part p = on ? underScratch(current()) : null;
+            return new Origin(NUMBERS.incrementAndGet(), p == null ? null : p.request.weak);
         }
     }
 
@@ -169,9 +176,64 @@ public final class Requests {
         return liveRead;
     }
 
-    /** Requests (and the tasks they started) whose counters are not final: a global read is complete only when this is 0. */
+    /** Requests (and the tasks they started) whose counters are not final. Detached threads are not in it: see {@link #threadsRunning()}. */
     public static int running() {
-        return RUNNING.get();
+        return Math.max(0, RUNNING.get() - DETACHED.get());
+    }
+
+    // ---- detached threads: parts that outlive their request ----------------------------------------------------------------------
+
+    private static final AtomicInteger DETACHED = new AtomicInteger();
+    private static volatile boolean withThreads = true;
+
+    /** Threads still running whose request is over: their counters are read where they are. */
+    public static int threadsRunning() {
+        return DETACHED.get();
+    }
+
+    /** Whether reads, global and of a request, add what detached threads have counted so far. On by default. */
+    public static void withThreads(boolean enabled) {
+        withThreads = enabled;
+    }
+
+    public static boolean withThreads() {
+        return withThreads;
+    }
+
+    /** Whether a global read has running parts to add. */
+    public static boolean addsRunning() {
+        return liveRead || (withThreads && DETACHED.get() > 0);
+    }
+
+    /** Most detached threads that keep a counter set of their own: -Dlucee.coverage.maxDetachedThreads, 256. */
+    static int maxDetachedThreads() {
+        return Math.max(0, intSetting("lucee.coverage.maxDetachedThreads", 256));
+    }
+
+    /**
+     * Ends the counter sets of detached threads that are of an earlier capture, and the oldest ones over the cap: what such a thread runs next
+     * goes to the global counters. Never call it under {@link #lockReset()} or a request's lock.
+     */
+    static void retireThreads() {
+        if (DETACHED.get() == 0) {
+            return; // start() pays nothing when no thread outlived its request
+        }
+        Recorder.State now = Recorder.state();
+        List<Part> detached = new ArrayList<>();
+        for (Part p : RUNNING_PARTS) {
+            if (p.detached) {
+                if (p.state != now) {
+                    p.end();
+                } else {
+                    detached.add(p);
+                }
+            }
+        }
+        int over = detached.size() - maxDetachedThreads();
+        if (over > 0) {
+            detached.sort((a, b) -> Long.compare(a.number, b.number));
+            detached.subList(0, over).forEach(Part::end);
+        }
     }
 
     private static final ThreadLocal<Part> CURRENT = new ThreadLocal<>();
@@ -295,6 +357,8 @@ public final class Requests {
         /** Bumped when the part ends (possibly from another thread): the counters a log remembered for it are not to be used any more. */
         private volatile int epoch;
         private final boolean sink;
+        /** A task part whose request is over: it stays in {@link #RUNNING_PARTS}, in {@code request.detached} and no longer in {@code request.live}. */
+        private volatile boolean detached;
         /** A scratch part ({@link Requests#scratch}): never folded into a capture, not counted as running, not in any list. */
         private final boolean scratch;
 
@@ -530,6 +594,15 @@ public final class Requests {
             }
         }
 
+        private void clear() {
+            byPath.clear();
+            byPage.clear();
+            jumps = new long[4][];
+            entries = 0;
+            forgotten = 0;
+            kept = null;
+        }
+
         /** Hands every non-zero jump cell to the sink. */
         public void forEachJump(JumpSink out) {
             long[][] all = jumps;
@@ -630,17 +703,39 @@ public final class Requests {
                 return;
             }
             boolean last = false;
+            boolean detaching = false;
             synchronized (request) {
                 if (ended) {
                     return;
                 }
                 foldIntoGlobal();
-                mergeInto(request.report);
-                request.live.remove(this);
+                if (!request.released) { // a released report is read by nobody
+                    mergeInto(request.report);
+                }
                 RUNNING_PARTS.remove(this);
+                if (detached) {
+                    request.detached.remove(this);
+                    request.merges++;
+                    DETACHED.decrementAndGet();
+                } else {
+                    request.live.remove(this);
+                }
+                if (this == request.root) { // the request is over: it waits for none of the tasks still running
+                    for (Part p : request.live) {
+                        request.detach(p);
+                        detaching = true;
+                    }
+                    request.live.clear();
+                }
                 if (request.live.isEmpty() && request.endedAt == 0) {
                     request.endedAt = System.nanoTime(); // the last part: under the lock, so no task joins from here on
                     request.report.kept = null; // no part left to merge
+                    last = true;
+                }
+                if (request.unretained && request.detached.isEmpty()) { // its thread ended: from now on a finished report like any other
+                    request.unretained = false;
+                    request.endedAt = System.nanoTime(); // its time to live starts here
+                    request.report.kept = null;
                     last = true;
                 }
                 sites = new HashMap<>();
@@ -653,6 +748,9 @@ public final class Requests {
             refresh();
             if (last) {
                 request.finished();
+            }
+            if (detaching) {
+                retireThreads();
             }
         }
     }
@@ -703,6 +801,10 @@ public final class Requests {
     static final class Request {
         final String id;
         final long seq = SEQ.incrementAndGet();
+        /** The one reference that every {@link Origin} of this request shares. */
+        final WeakReference<Request> weak = new WeakReference<>(this);
+        /** A request of a thread that no request started: not among the finished reports until that thread ends. Under this request's lock. */
+        private boolean unretained;
         final Recorder.State state;
         final boolean automatic;
         /** The files the request recorded -> their source as the capture had it then: what its figures belong to (see {@link #forget}). */
@@ -710,6 +812,10 @@ public final class Requests {
         /** what the parts that ended added up to */
         final Part report;
         final Set<Part> live = ConcurrentHashMap.newKeySet();
+        /** Parts of tasks still running after the request ended. */
+        final Set<Part> detached = ConcurrentHashMap.newKeySet();
+        /** Bumped each time a detached part is merged into the report (under this request's lock). */
+        private volatile int merges;
         volatile Part root;
         volatile long endedAt;
         volatile boolean released;
@@ -722,6 +828,33 @@ public final class Requests {
             this.state = Recorder.state();
             this.automatic = automatic;
             this.report = new Part(this, null, true);
+        }
+
+        private void detach(Part p) {
+            p.detached = true;
+            detached.add(p);
+            DETACHED.incrementAndGet();
+        }
+
+        /** No lock, a statement is on its way: a release that runs meanwhile is seen after the put, and the entry is taken back. */
+        void noteSource(String path, Recorder.State.Source source) {
+            sources.putIfAbsent(path, source);
+            if (released) {
+                sources.clear();
+            }
+        }
+
+        /** A part for a task of a request that is over, or null when its report is gone. */
+        synchronized Part newDetachedPart(Holder holder) {
+            if (released || state != Recorder.state()) {
+                return null;
+            }
+            Part p = new Part(this, holder, false);
+            RUNNING.incrementAndGet(); // before detach(): running() is RUNNING - DETACHED and must not dip meanwhile
+            detach(p);
+            RUNNING_PARTS.add(p);
+            refresh();
+            return p;
         }
 
         /** A part for a log, or null: the request is over. */
@@ -819,9 +952,9 @@ public final class Requests {
         while ((oldest = ENDED.peekFirst()) != null && (count > max || entries > cap || now - oldest.endedAt > ttl)) {
             ENDED.pollFirst();
             REQUESTS.remove(oldest.id, oldest);
-            oldest.released = true;
             count--;
-            entries -= oldest.report.held();
+            entries -= oldest.report.held(); // before it is let go of: a cleared report holds nothing
+            forgetReport(oldest);
         }
     }
 
@@ -845,7 +978,11 @@ public final class Requests {
      * the automatic mode is on, else null (the log records globally). Called once per log, on its first event.
      */
     public static Part attach(Holder h) {
-        return attach(h, true);
+        Part p = attach(h, true);
+        if (p != null && p.detached && DETACHED.get() > maxDetachedThreads()) {
+            retireThreads();
+        }
+        return p;
     }
 
     /**
@@ -863,32 +1000,56 @@ public final class Requests {
                 return null; // a task looking for the request of its parent: nothing would ever end a part given to it now
             }
             Origin origin = h.origin();
-            Request r = origin.part != null && h.isTask() ? origin.part.request : requestOfParent(h, origin);
+            WeakReference<Request> from = origin.request;
+            boolean spawned = from != null && h.isTask();
+            Request r = spawned ? from.get() : requestOfParent(h, origin); // a collected one was released: as if refused
             if (r != null && r.state != Recorder.state()) {
                 r = null;
             }
-            if (r == null && !auto && own && !h.isTask()) {
-                r = explicitRequestAround(origin);
-            }
-            if (r == null) {
-                if (!auto) {
-                    return null;
+            if (spawned && r != null && !r.isLive()) { // a task whose request is over: a counter set of its own, null when the report is gone
+                p = r.newDetachedPart(h);
+            } else {
+                if (r == null && !auto && own && !h.isTask()) {
+                    r = explicitRequestAround(origin);
                 }
-                r = newAuto();
-            }
-            p = r.newPart(h);
-            if (p == null) { // the parent's request ended meanwhile
-                if (!auto) {
-                    return null;
+                if (r == null) {
+                    if (!auto) {
+                        return null;
+                    }
+                    r = h.isTask() ? newBackground() : newAuto();
                 }
-                p = newAuto().newPart(h);
+                p = r.newPart(h);
+                if (p == null && h.isTask()) {
+                    p = r.newDetachedPart(h); // a background one, or the parent's request ended meanwhile
+                }
+                if (p == null) {
+                    if (!auto) {
+                        return null;
+                    }
+                    p = h.isTask() ? newBackground().newDetachedPart(h) : newAuto().newPart(h);
+                }
             }
-            h.requestPart(p);
-            if (own) {
-                p.bind();
+            if (p != null) {
+                origin.request = null;
+                h.requestPart(p);
+                if (own) {
+                    p.bind();
+                }
             }
             return p;
         }
+    }
+
+    /**
+     * The request of a thread that no request started, in the automatic mode (begun outside any request, or before the mode was on): over from
+     * the start, so that the thread is a detached one, which a global read counts and a new capture retires, rather than a request that runs
+     * for as long as the thread does.
+     */
+    private static Request newBackground() {
+        Request r = newAuto();
+        r.endedAt = System.nanoTime();
+        r.unretained = true; // retained when its thread ends: while it runs it takes no finished report's place, nor expires
+        return r;
     }
 
     /** For a task whose creating thread had no part: the request of the parent's log, which may get its part only now; or null. */
@@ -925,7 +1086,7 @@ public final class Requests {
      */
     private static Request explicitRequestAround(Origin origin) {
         Part p = underScratch(current());
-        return p == null || p.request.automatic || origin.part == null || origin.part.request != p.request ? null : p.request;
+        return p == null || p.request.automatic || origin.request == null || origin.request.get() != p.request ? null : p.request;
     }
 
     // ---- explicit requests ---------------------------------------------------------------------------------------------------------
@@ -1032,8 +1193,7 @@ public final class Requests {
                         if (old.isOpen()) {
                             throw new IllegalStateException("the request " + id + " is not ended");
                         }
-                        ENDED.remove(old);
-                        REQUESTS.remove(id, old);
+                        drop(old); // its report goes too, or a thread that outlives it would go on feeding it
                     }
                 }
                 r.markCounted();
@@ -1207,8 +1367,20 @@ public final class Requests {
 
     private static void drop(Request r) {
         REQUESTS.remove(r.id, r);
-        r.released = true;
+        forgetReport(r);
         ENDED.remove(r);
+    }
+
+    /** The report is released: a thread that outlives its request must not keep it (its own counters go on). */
+    private static void forgetReport(Request r) {
+        synchronized (r) {
+            r.released = true;
+            if (!r.detached.isEmpty()) {
+                r.report.clear();
+                r.sources.clear();
+                r.root = null; // released: nothing asks for it any more
+            }
+        }
     }
 
     /** What a log does when Lucee releases it: the parts it holds end, whether the request ended well, was aborted, or timed out. */
@@ -1270,15 +1442,35 @@ public final class Requests {
         }
     }
 
-    /** A new capture: the reports of the earlier one are forgotten; requests still running go on writing to the capture they began in. */
-    static void reset() {
+    /**
+     * A new capture: the reports of the earlier one are forgotten; requests still running go on writing to the capture they began in.
+     *
+     * @return the requests forgotten, for {@link #forgetReports}: not under {@link #lockReset}, a request's lock is taken before that one
+     */
+    static List<Request> reset() {
         // the calling thread's own parts are the earlier capture's: its logs stop writing to them, as its jumps do
         for (Part p = CURRENT.get(); p != null && !p.abandoned; p = p.prevBound) {
             p.abandoned = true;
         }
         CURRENT.remove(); // the calling thread's own binding: a log that was never released must not carry the earlier capture on
+        List<Request> earlier = new ArrayList<>(REQUESTS.values());
         REQUESTS.clear();
         ENDED.clear();
+        return earlier;
+    }
+
+    /** Releases the reports of an earlier capture: a thread that outlives its request must not keep them. */
+    static void forgetReports(List<Request> earlier) {
+        for (Request r : earlier) {
+            synchronized (r) {
+                r.released = true;
+                r.report.clear();
+                r.sources.clear();
+                if (r.endedAt != 0) {
+                    r.root = null; // over: an open request still needs its root, to let go of its tasks when it ends
+                }
+            }
+        }
     }
 
     public static List<String> ids() {
@@ -1294,7 +1486,7 @@ public final class Requests {
         List<Part> out = new ArrayList<>();
         Recorder.State now = Recorder.state();
         for (Part p : RUNNING_PARTS) {
-            if (!p.folded && p.state == now) {
+            if (!p.folded && p.state == now && (liveRead || (withThreads && p.detached))) {
                 out.add(p);
             }
         }
@@ -1374,13 +1566,22 @@ public final class Requests {
             if (request == null) {
                 return "none";
             }
-            return request.isLive() || !request.live.isEmpty() ? "live-" + System.nanoTime() : "ended-" + request.endedAt;
+            return request.isLive() || !request.live.isEmpty() || !request.detached.isEmpty()
+                ? "live-" + System.nanoTime() : "ended-" + request.endedAt + "-" + request.merges;
+        }
+
+        /** Threads of the request that are still running after it ended: what it reports may still grow. */
+        public int threadsRunning() {
+            return request == null ? 0 : request.detached.size();
         }
 
         private List<Part> parts() {
             List<Part> all = new ArrayList<>();
             all.add(request.report);
             all.addAll(request.live);
+            if (withThreads) {
+                all.addAll(request.detached);
+            }
             return all;
         }
 
@@ -1488,6 +1689,8 @@ public final class Requests {
         OPEN_SCRATCH.set(0);
         Recorder.scratch = false;
         RUNNING.set(0);
+        DETACHED.set(0);
+        withThreads = true;
         auto = false;
         liveRead = false;
         refresh();

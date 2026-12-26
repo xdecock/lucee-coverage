@@ -225,7 +225,7 @@ public final class Probes {
      * global ones; with {@link Requests#liveRead()} the global ones include the requests still running. Read under {@link Requests#lockRead()}.
      */
     public static List<Map<String, Object>> jumps(Class<?> pageClass, Requests.View view) {
-        boolean live = view == null && Requests.liveRead();
+        boolean live = view == null && Requests.addsRunning();
         if (live) {
             Requests.lockRead();
         }
