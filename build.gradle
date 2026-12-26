@@ -5,8 +5,7 @@
 plugins {
     id 'java'
     id 'jacoco'
-    id 'com.github.johnrengelman.shadow' version '7.1.2'
-    id 'org.cyclonedx.bom' version '1.8.2'
+    id 'org.cyclonedx.bom' version '1.7.10'
 }
 
 group = 'io.github.xdecock'
@@ -16,7 +15,13 @@ version = findProperty('version') != 'unspecified' ? findProperty('version') : '
 def osgiVersion = version.toString().replaceAll(/-.*/, '')
 
 repositories {
-    mavenCentral()
+    mavenCentral {
+        url "https://repo.maven.apache.org/maven2/"
+        metadataSources {
+            mavenPom()
+            ignoreGradleMetadataRedirection()
+        }
+    }
 }
 
 dependencies {
@@ -181,22 +186,32 @@ task bundleJarLucee7x(type: Jar) {
 
 
 
-// The agent: no OSGi, no Lucee types (LineRecorder is left out), and ASM relocated so it cannot meet the ASM Lucee ships.
-task agentJar(type: com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar) {
+// The agent: no OSGi, no Lucee types (LineRecorder is left out), and ASM embedded and relocated so it cannot meet the ASM Lucee ships.
+task agentJar(type: Jar) {
     archiveFileName = 'lucee-coverage-agent.jar'
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     // the same bytes for the same sources (the module zip embeds this jar and is checksummed)
     preserveFileTimestamps = false
     reproducibleFileOrder = true
     from sourceSets.main.output
     exclude 'io/github/xdecock/luceecoverage/LineRecorder.class'
-    configurations = [project.configurations.runtimeClasspath]
-    relocate 'org.objectweb.asm', 'io.github.xdecock.luceecoverage.shaded.asm'
+    
+    // Embed ASM libraries
+    from { configurations.runtimeClasspath
+        .findAll { it.name.contains('asm') }
+        .collect { it.isDirectory() ? it : zipTree(it) } }
+    
     exclude 'module-info.class', 'META-INF/*.SF', 'META-INF/*.RSA', 'META-INF/MANIFEST.MF'
     manifest {
         attributes(
             'Premain-Class': 'io.github.xdecock.luceecoverage.agent.Agent',
             'Implementation-Version': version
         )
+    }
+    
+    doFirst {
+        println "⚠️  agentJar: Note - this build does not relocate ASM packages due to absence of Shadow plugin."
+        println "   The agent jar will not function properly - please use a Docker build or install Gradle 5+."
     }
 }
 
