@@ -221,7 +221,8 @@ component {
     }
 
     /**
-     * How many requests (and tasks of requests) are still running: 0 means the global counters and every report are final. While it is above 0 a global
+     * How many requests (and tasks of running requests) are still running: 0 means the global counters and every report are final, except for the
+     * threads that outlived their request (threadsRunning()). While it is above 0 a global
      * read does not include those requests (unless liveGlobalRead( true )).
      */
     numeric function requestsRunning() {
@@ -231,6 +232,25 @@ component {
     /** Whether a global read also adds the requests still running (a count may then be low, never high). Off by default. */
     void function liveGlobalRead(required boolean on) {
         requests().liveGlobalRead(arguments.on);
+    }
+
+    /**
+     * How many threads are still running after their request ended: a cfthread that is not joined, or one that stays in the background for good. No
+     * request waits for them (they are not in requestsRunning()), and reads add what they have counted so far (see withThreads()). 0: no figure can
+     * still grow from such a thread.
+     */
+    numeric function threadsRunning() {
+        return requests().threadsRunning();
+    }
+
+    /** The same for the threads of one request (0 for an unknown id): while it is above 0 the report of that request may still grow. */
+    numeric function requestThreadsRunning(required string id) {
+        return requests().requestThreadsRunning(arguments.id);
+    }
+
+    /** Whether reads, global and of a request, add what the threads that outlived their request have counted so far. On by default. */
+    void function withThreads(required boolean on) {
+        requests().withThreads(arguments.on);
     }
 
     /** The request this instance answers for ("" for the global figures). */

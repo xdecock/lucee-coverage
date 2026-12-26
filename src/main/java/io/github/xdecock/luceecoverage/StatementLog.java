@@ -161,7 +161,7 @@ public abstract class StatementLog implements Requests.Holder {
         if (!Recorder.active && (request == null || !request.isScratch())) {
             return;
         }
-        if (request == null && Requests.on && attachTried != Requests.autoGeneration()) {
+        if (request == null && (Requests.on || origin.part != null) && attachTried != Requests.autoGeneration()) {
             attachTried = Requests.autoGeneration();
             request = Requests.attach(this);
         }

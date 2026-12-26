@@ -490,8 +490,7 @@ mine = cov.forRequest( id );          // readable from inside the request: what 
   executable line). An id that is unknown, released or expired answers as a request that ran nothing (an empty `measure()`, `lines()` at 0 with the keys of the file, `instrumented` as it is), never an error.
   `endRequest( id )` returns the report whatever the id; `Coverage.endRequest( id )` (Java) answers `false` for an id it does not know.
 - **Tasks started by the request are credited to it.** A `cfthread`, a parallel `each`/`map`/loop, an `async` runs on a page context of its own, with the request's as its parent (`PageContext.getParentPageContext()`): its counters
-  join the request that was running on the thread that started it, when it started it (a task started outside a request is not credited to a later one). The task must run its first statement while that request has not ended: the
-  request is kept running by the tasks that have, so a `cfthread` that is not joined and only gets going after the request is over is not part of it (it is a request of its own in the automatic mode, global figures only otherwise). The report of a request is complete when it, and the tasks it started, have ended: `join` them before you read it (a read before reads what they have counted so far). Until then the request counts as running: it is not expired or dropped, though after `endRequest` its id can be used again.
+  join the request that was running on the thread that started it, when it started it (a task started outside a request is not credited to a later one). `join` the tasks before the request ends when its report has to be complete there and then; a task that is not joined is a [thread that outlives its request](#threads-that-outlive-their-request).
 - **A `cfinternalRequest` made inside an explicit request is part of it.** It runs on a page context of its own, on the same thread; with the automatic mode off its statements and jumps are counted
   for the explicit request. With the automatic mode on it is a request of its own, like every page context that no request started.
 - **Abort and timeout.** The request's counters live in the execution log of its page context, which Lucee releases after an `abort`, a timeout or an error as it does after a normal end: that release ends the request
@@ -503,14 +502,30 @@ mine = cov.forRequest( id );          // readable from inside the request: what 
 - **The budget.** A request records at most `-Dlucee.coverage.maxRequestEntries` distinct statements (default: the smaller of `maxEntries` and 100 000; a higher setting than `maxEntries` is brought down to it), counted for each of its page contexts while it runs (the request and every task it starts has that budget of its own), and once for the finished report: when the tasks together ran more, the report keeps the statements that come first by file path and offset, whatever the order in which the tasks ended, and counts the hits of the others as dropped for the request only (the global counters keep them); the hits of the ones that do not fit are counted as dropped, for the request (`droppedHits( id )`, and
   `partialLines()` of the request is `[]` as for a capture) and, when it ends, in the global `droppedHits()`. `report()` of a request gives its own `dropped`; its `stale` is that of the whole capture, and `fileHits()` is not answered for a request. The global budget applies to the global counters as before, when the requests are folded into them.
 
+### Threads that outlive their request
+
+A `cfthread` that is not joined, or one that stays in the background for good (a queue consumer, a scheduler), does not hold its request: the request ends with its own page context, and its report and the global counters have what the request ran.
+The thread is then like a sub-request of its own, kept beside it until it ends:
+
+- **It is still the request's.** What it runs, even a first statement after the request is over, is in the report of the request and in the global figures. When it ends it is added to both, once. A report that was read earlier can therefore still grow:
+  `cov.requestThreadsRunning( id )` (`Coverage.requestThreadsRunning( id )`) is above 0 while it can.
+- **It is read where it is.** Reads of a request and global reads (`lines()`, `measure()`, `branches()`, `droppedHits()`, `fileHits()`) add what the running threads have counted so far, without `stop()` and whatever `liveGlobalRead()` says; a thread that
+  goes on while it is read can only be counted low. `cov.withThreads( false )` leaves them out (on by default); their counts are then added when they end, or at `stop()`, and `liveGlobalRead( true )`, which adds everything that runs, still adds them to global reads.
+  An instance keeps the global figures of a capture it has read: ask a new `Coverage` for later ones.
+- **`cov.threadsRunning()`** is how many there are. They are not in `requestsRunning()`.
+- **A new capture takes them over.** After `begin()`, a thread that was already running records into the new capture's global counters; it is no longer a thread of the old request. (A task of a request that is still running at `begin()` follows its request: it moves when the request ends.)
+- **Releasing the report** (`releaseRequest( id )`, or its expiry) drops what the request holds; the thread goes on and is counted globally.
+- **There is a cap.** At most `-Dlucee.coverage.maxDetachedThreads` threads (default 256) keep counters of their own: over it, the oldest are added to the global counters and their request's report, and what they run from then on is counted globally only.
+- In the automatic mode a thread that no request started (it was started before the mode was on) is one of these from the start, under an id of its own.
+
 ### When the global report is complete
 
-The global counters are the sum of the requests **that have ended**. While a request runs, its counts are in its own report, not in the global one:
+The global counters are the sum of the requests **that have ended**, plus, by default, what the [threads that outlived their request](#threads-that-outlive-their-request) have counted. While a request runs, its counts are in its own report, not in the global one:
 
-- A **global read during a running request does not include it** (it is not lost: it is added when the request ends). `requestsRunning()` (`Coverage.requestsRunning()`) is the number of requests and tasks that have not ended: when it is 0 the global
-  counters and every report are final. A consumer that reads the global report while it is not 0 gets a count that can only be low.
+- A **global read during a running request does not include it** (it is not lost: it is added when the request ends). `requestsRunning()` (`Coverage.requestsRunning()`) is the number of requests, and of tasks of running requests, that have not ended: when it and
+  `threadsRunning()` are 0 the global counters and every report are final. A consumer that reads the global report before gets a count that can only be low.
 - **`stop()` does not wait.** It stops recording and adds the requests that are still running to the global counters at that moment (each once: their end adds nothing more); what a running thread records in the very instant of the call is the only
-  thing it can miss. After `stop()` those requests keep their own report (what they counted before it). `requestsRunning()` after `stop()` says how many were still running, if the caller wants to know that the figures are complete.
+  thing it can miss. After `stop()` those requests keep their own report (what they counted before it). `requestsRunning()` and `threadsRunning()` after `stop()` say how many were still running, if the caller wants to know that the figures are complete.
 - **Optionally, a global read can include the running requests**: `cov.liveGlobalRead( true )` (off by default) makes `lines()`, `measure()`, `jumps` and `droppedHits()` of the global report read the folded counters plus what the running requests
   have counted, under the lock a request's fold also takes (a request is added once, running or folded, never both; the fold of a request that ends while the read runs waits for the read, which is short). The sum can be **low** (a thread that
   goes on counting while it is read is read as of that moment), **never high**, never goes down from one read to the next, and equals the exact total once the requests have finished. It costs a pass over the running requests' counters on each global read,
@@ -527,7 +542,7 @@ two hash reads, as the global counter is today), one thread-local lookup per jum
 ### `capabilities()`
 
 `perRequest` (the explicit pair is available), `perRequestAuto` (the automatic mode is available) are booleans, absent means false; both are true on the bundle and the agent of this version. They say the calls exist: the consumer switches the automatic
-mode on with `perRequestAuto( true )`. (`apiVersion` stays 1: the fields are additive.) Whether the counters being read are final is not in `capabilities()` (it changes in time): ask `requestsRunning()`.
+mode on with `perRequestAuto( true )`. (`apiVersion` stays 1: the fields are additive.) Whether the counters being read are final is not in `capabilities()` (it changes in time): ask `requestsRunning()` and `threadsRunning()`.
 
 ## Reading the hits of a file without a page class: `fileHits` and `recompile`
 

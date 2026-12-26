@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Threads that outlive their request (per-request coverage)
+
+**Behaviour change:** a request no longer waits for the `cfthread`s it does not join. It ends with its own page context, and `requestsRunning()` no longer counts such a thread.
+A thread that outlived its request keeps counting for it: request and global reads add what it has counted so far (`withThreads( false )` to leave it out), a thread whose first
+statement comes after the request is over is credited to it too (it was a request of its own, or global only), a new capture takes running threads over, and at most
+`-Dlucee.coverage.maxDetachedThreads` (256) keep counters of their own. New: `threadsRunning()`, `requestThreadsRunning( id )` and `withThreads( on )`, on `Coverage.cfc` and `Coverage` (Java).
+Fixes a thread that never ends being counted as zero in the global report, and not seen by a later `begin()`. See [docs/usage.md](docs/usage.md#threads-that-outlive-their-request).
+
 ### Added
 - **The agent logs the HTML that starts with `</`** right after a tag or an `#expr#`, or first in a file or a body (`<cfelse></td>`): Lucee gave it no position, so it was in no figure. The page writes the same output. **Figures move**: more executable lines, skipped HTML is uncovered, an include of such HTML that did not run no longer reads 100%, and a line with a tag and such a text adds their hits. A very large page (of the order of 20 000 logged statements) gets closer to the JVM class limit. Switch it off with `closingtext=off`; the bundle cannot do it. See [docs/agent.md](docs/agent.md#a-text-that-starts-with-).
 - **The release attaches the CommandBox module zip** (`commandbox-lucee-coverage-<version>.zip`), and its `box.json` is ready for ForgeBox (author, license, storage). Publishing there is by hand: see [docs/commandbox.md](docs/commandbox.md#publishing-to-forgebox).

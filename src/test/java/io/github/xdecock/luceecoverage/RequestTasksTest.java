@@ -74,13 +74,14 @@ class RequestTasksTest {
     }
 
     @Test
-    void aRequestIsNotOverWhileATaskOfItRuns() {
+    void aRequestDoesNotWaitForATaskStillRunning() {
         Box task = outlivingTask("r");
-        assertEquals(1, Requests.running());
-        assertEquals(true, Requests.view("r").live(), "a task still writes to it");
+        assertEquals(0, Requests.running());
+        assertEquals(1, Requests.threadsRunning());
+        assertEquals(false, Requests.view("r").live());
         assertEquals(true, Requests.on, "its task still needs the logs to look for requests (jumps, its own tasks)");
         Requests.released(task);
-        assertEquals(false, Requests.view("r").live());
+        assertEquals(0, Requests.threadsRunning());
         assertEquals(false, Requests.on);
         assertEquals(1, Requests.view("r").byPath(PATH).get(7));
     }
@@ -175,15 +176,16 @@ class RequestTasksTest {
     }
 
     @Test
-    void aTaskWhoseRequestIsOverOrThatBeganBeforeItIsNotGivenTheNextOne() {
+    void aTaskWhoseRequestIsOverIsItsOwnAndOneStartedOutsideIsNobodys() {
         Page parent = new Page();
         Requests.begin("r", parent);
         Task late = new Task(parent.log);
         Requests.end("r");
         Task early = new Task(parent.log); // no request is running
         Requests.begin("unrelated", parent);
-        assertEquals(null, Requests.attach(late));
+        assertEquals("r", Requests.attach(late).request.id, "the request it was started in");
         assertEquals(null, Requests.attach(early));
+        Requests.released(late);
         Requests.released(parent.log);
     }
 
@@ -482,7 +484,7 @@ class RequestTasksTest {
 
     /** A page context as Requests sees one: what gives its execution log. */
     public static final class Page {
-        private final Box log = new Box(null);
+        final Box log = new Box(null);
 
         public Object getExecutionLog() {
             return log;
