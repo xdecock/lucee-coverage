@@ -45,23 +45,28 @@ public final class EngineCharset {
         if (!matters(bytes)) {
             return new Reading(StandardCharsets.UTF_8, false);
         }
+        return from(path, bytes, LegacyParser.templateCharset(loader), () -> LegacyParser.charset(loader, path));
+    }
+
+    /** @param template the template charset of the configuration asked, null when unknown; @param parse the engine's own answer, throws when it has none */
+    static Reading from(String path, byte[] bytes, Charset template, java.util.function.Supplier<Charset> parse) {
         java.util.zip.CRC32 crc = new java.util.zip.CRC32();
         crc.update(bytes);
-        String key = path + '|' + bytes.length + '|' + crc.getValue();
+        // the template charset too: it is the web context's, and one file can be served by several
+        String key = path + '|' + bytes.length + '|' + crc.getValue() + '|' + (template == null ? "" : template.name());
         Charset known = KNOWN.get(key);
         if (known != null) {
             return new Reading(known, false);
         }
         String why;
         try {
-            known = LegacyParser.charset(loader, path);
+            known = parse.get();
             KNOWN.put(key, known);
             return new Reading(known, false);
         } catch (RuntimeException | LinkageError e) {
             why = String.valueOf(e.getMessage()).replace('\n', ' ');
         }
         // asked again next time: not remembered
-        Charset template = LegacyParser.templateCharset(loader);
         Reading assumed = new Reading(template == null ? StandardCharsets.UTF_8 : template, true);
         if (REPORTED.add(path)) {
             System.err.println("lucee-coverage: the engine cannot say which charset it reads " + path + " with (" + why + "): "
