@@ -685,7 +685,7 @@ component {
             "spans": canParse(),
             // the spans and the conditions carry offsets (0-based UTF-16 units of the file, a byte order mark not counted): wherever the analysis has a tree with positions
             "offsets": canParse(),
-            // the counts of the arms of an expression (and, or, ternary, elvis) are plain stores: hits > 0 is exact, the number may be low under concurrency
+            // whether the counts of the arms of an expression (and, or, ternary, elvis) are exact under concurrency: each thread counts in a set of its own (see Coverage.exactCounts())
             "exactCounts": recorderFlag("exactCounts"),
             "lucee": server.lucee.version,
             "astFromPath": hasAstFromPath(),
