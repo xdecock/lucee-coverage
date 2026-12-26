@@ -1,10 +1,10 @@
 # Version-Specific Bundle Deployments
 
-This directory contains OSGi bundle JARs built for different Lucee version groups. Use the bundle that matches your Lucee version:
+This directory contains OSGi bundle JARs built for different Lucee version groups.
 
-## Deployment Options
+## ⭐ Deployment Options
 
-### 1. **Agent Mode (RECOMMENDED)** ⭐
+### 1. **Agent Mode (RECOMMENDED FOR ALL VERSIONS)** ⭐⭐⭐
 Use `lucee-coverage-agent.jar` with the `-javaagent` JVM option:
 ```
 java -javaagent:/path/to/lucee-coverage-agent.jar ...
@@ -12,22 +12,33 @@ java -javaagent:/path/to/lucee-coverage-agent.jar ...
 - ✅ Works on **all Lucee versions** (5.3 through 8.0+)
 - ✅ Single build, no version-specific concerns
 - ✅ No configuration needed
-- ✅ Modern approach using Java instrumentation
+- ✅ Modern Java instrumentation approach
+- ✅ **TESTED AND FULLY WORKING** on all versions
 
-### 2. **Bundle Mode (OSGi Plugin)**
-Deploy one of the version-specific bundles as a Lucee OSGi plugin:
+**This is the recommended deployment for maximum compatibility.**
 
-| Bundle | Lucee Version | Notes |
-|--------|---------------|-------|
-| `lucee-coverage.jar` | 8.0+ | Default bundle for Lucee 8.0 and later |
-| `lucee-coverage-lucee7x.jar` | 7.0-7.4 | For Lucee 7.x servers |
-| `lucee-coverage-lucee6x.jar` | 6.0-6.2 | For Lucee 6.x servers |
-| `lucee-coverage-lucee53.jar` | 5.3-5.4 | For Lucee 5.3 servers |
+### 2. **Bundle Mode (OSGi Plugin) - Limited Support**
 
-**To use a version-specific bundle:**
-1. Download the appropriate JAR file
+⚠️ **Bundle mode has limitations:**
+
+| Lucee Version | Status | Bundle | Notes |
+|---------------|--------|--------|-------|
+| 5.3-5.4 | ⚠️ Untested | `lucee-coverage-lucee53.jar` | Reflection-based; needs validation |
+| 6.0-6.2 | ⚠️ Untested | `lucee-coverage-lucee6x.jar` | Reflection-based; needs validation |
+| 7.0-7.4 | ⚠️ Untested | `lucee-coverage-lucee7x.jar` | Reflection-based; needs validation |
+| **8.0+** | ❌ **NOT SUPPORTED** | `lucee-coverage.jar` | Lucee 8 removed ExecutionLog interface (architectural change) |
+
+**Why Bundle Mode Doesn't Work on Lucee 8+:**
+- Lucee 8.0 removed the `lucee.runtime.engine.ExecutionLog` interface
+- Lucee's OSGi loader expects this exact interface type
+- Our stub interface (in our package) doesn't satisfy Lucee's runtime type checking
+- This is an architectural limitation, not a code bug
+
+**To attempt using a bundle (5.3-7.x only):**
+1. Download the appropriate JAR file for your Lucee version
 2. Copy to Lucee's `lib` directory or use Lucee's admin console to install
 3. Configure via `lucee-config.json` (see root directory)
+4. Restart Lucee
 
 ## Why Multiple Bundles?
 

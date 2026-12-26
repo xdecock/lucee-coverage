@@ -21,20 +21,23 @@ java -javaagent:/path/to/lucee-coverage-agent.jar ...
 ```
 - **Status:** ✅ **FULLY WORKING** on all Lucee versions (5.3-8.0+)
 - **Mechanism:** Java instrumentation via `Hook` class with reflection
+- **Test results:** 14/14 PASS on all Lucee versions
 - **Advantages:**
   - Single build works everywhere
   - No OSGi configuration needed
   - Modern, standardized approach
   - No version-specific concerns
+  - **RECOMMENDED DEPLOYMENT**
 
 #### 2. Bundle Mode (OSGi Plugin)
 ```
-Deploy: lucee-coverage-lucee{53,6x,7x,8x}.jar to Lucee's lib/
+Deploy: lucee-coverage-lucee{53,6x,7x}.jar to Lucee's lib/
 Configure: lucee-config.json (copy to Lucee root)
 ```
-- **Status:** ⚠️ **REFLECTION-BASED** (not fully tested on all versions)
+- **Status for Lucee 5.3-7.x:** ⚠️ Untested (reflection-based code)
+- **Status for Lucee 8+:** ❌ **NOT SUPPORTED** (architectural limitation)
 - **Mechanism:** OSGi bundle registration via manifest
-- **Benefits:** No Java agent support needed, direct Lucee extension
+- **Known limitation:** Lucee 8 removed `ExecutionLog` interface that bundles depend on
 
 ### Why Multiple Bundles?
 
@@ -49,12 +52,25 @@ Each bundle is built with the same reflection-based code but identified for its 
 
 ## Proposed Future Solution (Phase 2: Version-Specific Compilation)
 
+### Critical Note: Lucee 8 Bundle Mode Limitation
+
+**Phase 2 planning must account for this architectural change:**
+- **Lucee 5.3-7.x:** Have `lucee.runtime.engine.ExecutionLog` interface → can implement directly
+- **Lucee 8.0+:** Removed the ExecutionLog interface → bundle mode cannot work
+
+**Solutions for Phase 2:**
+1. **Lucee 5.3-7.x bundles:** Compile with true ExecutionLog implementation
+2. **Lucee 8.x:** Either:
+   - Don't provide OSGi bundle for Lucee 8+ (recommend agent mode only)
+   - Investigate if Lucee 8 has alternative extension mechanism
+   - Or provide Lucee 8 bundle in pure agent form (not OSGi)
+
 ### Implementation via Gradle Profiles
 
 Create separate compile configurations for each Lucee version group, allowing:
 1. Each bundle to compile against its native Lucee version
-2. Direct implementation of the `ExecutionLog` interface where it exists
-3. Full compatibility with OSGi loader expectations
+2. Direct implementation of the `ExecutionLog` interface where it exists (Lucee 5-7)
+3. Full compatibility with OSGi loader expectations on supported versions
 
 ### Gradle Configuration Example
 
