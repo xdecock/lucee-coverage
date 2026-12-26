@@ -107,6 +107,7 @@ shadowJar {
 
 task agentJar {
     dependsOn shadowJar
+    ext.archiveFile = shadowJar.archiveFile
 }
 
 // What a project downloads: the bundle, the config that turns it on, the scripts and the CFML components.
