@@ -3,7 +3,7 @@
 #   exports.sh write <dir> <tag> <image> <git-sha> <agent.jar> <bundle.jar> <lucee-version>   writes <dir>/manifests/<tag>.json
 #   exports.sh check <dir> <tag> ...                                                          every expected engine has its exports and a manifest, and the manifests agree
 # The manifest is small and has no host path: the git sha of the checkout, the SHA-256 of the two jars, the image tag, the version the running engine says, a UTC time.
-# check exits 1 when something is missing, differs, or a manifest is not one JSON object.
+# check exits 1 when something is missing, differs, a manifest is not one JSON object, or its git sha is "unknown".
 set -euo pipefail
 
 sha() { local out; out=$(sha256sum < "$1") || exit 1; printf '%s\n' "${out%% *}"; }
@@ -30,6 +30,7 @@ check() { # <dir> <tag> ...
     else
       jq -e -s 'length == 1 and (.[0] | type) == "object"' "${m}" > /dev/null 2>&1 || { echo "ERROR: manifests/${t}.json is not a JSON object" >&2; exit 1; }
       jq -e '[.gitSha, .agentSha256, .bundleSha256] | all(type == "string" and length > 0)' "${m}" > /dev/null 2>&1 || { echo "ERROR: manifests/${t}.json: gitSha, agentSha256 and bundleSha256 must be non-empty strings"; bad=1; }
+      jq -e '.gitSha != "unknown"' "${m}" > /dev/null || { echo "ERROR: manifests/${t}.json: gitSha is \"unknown\": the run could not read the commit (set GIT_SHA)"; bad=1; }
       manifests[${t}]=${m}
     fi
   done
