@@ -41,6 +41,9 @@ final class ThreadCounts {
             int chunk = id >>> BITS;
             long[] cells = chunk < all.length ? all[chunk] : null;
             if (cells == null) {
+                if (owner.released.get(chunk)) {
+                    return; // an old class still running: no lock for each of its jumps
+                }
                 cells = grow(chunk, owner);
             }
             if (cells == null) {
@@ -102,7 +105,10 @@ final class ThreadCounts {
     private int reapAt = MIN_REAP;
     /** The chunks of ids that were released (their ids are not given again): replaced whole, never changed in place. */
     private volatile BitSet released = new BitSet();
-    /** By thread id, to skip the ThreadLocal lookup, which costs more than the count: a collision only costs that lookup again. */
+    /**
+     * By thread id, to skip the ThreadLocal lookup, which costs more than the count. A slot stays with its thread until that one is reaped: the
+     * others of the slot pay the lookup, and share nothing.
+     */
     private final Counts[] cache = new Counts[CACHE_SLOTS];
     private final Object lock;
     private final Sink ended;
@@ -125,7 +131,9 @@ final class ThreadCounts {
             if (s == null) {
                 s = register();
             }
-            cache[slot] = s;
+            if (cache[slot] == null) {
+                cache[slot] = s; // never taken from another thread: two busy ones would write the array on every hit
+            }
         }
         s.add(id, taken, this);
     }
@@ -142,7 +150,11 @@ final class ThreadCounts {
         return s;
     }
 
-    /** Takes the counts of the threads that ended (not alive: all they wrote is visible) and drops their sets. Under the lock. */
+    /**
+     * Takes the counts of the threads that ended and drops their sets. Under the lock. Seeing that a thread is not alive makes all it wrote
+     * visible (JLS 17.4.4). A thread already collected had ended too, and that the JVM publishes its writes is relied on: holding the thread
+     * instead would keep its class loader.
+     */
     void reap() {
         for (Iterator<Counts> it = sets.iterator(); it.hasNext();) {
             Counts s = it.next();
@@ -150,17 +162,7 @@ final class ThreadCounts {
             if (t != null && t.isAlive()) {
                 continue;
             }
-            long[][] all = s.chunks;
-            for (int chunk = 0; chunk < all.length; chunk++) {
-                if (all[chunk] == null) {
-                    continue;
-                }
-                for (int i = 0; i < CHUNK * 2; i++) {
-                    if (all[chunk][i] != 0) {
-                        ended.accept((chunk << BITS) + (i >> 1), (i & 1) == 1, all[chunk][i]);
-                    }
-                }
-            }
+            move(s.chunks);
             int slot = (int) s.tid & (CACHE_SLOTS - 1);
             if (cache[slot] == s) {
                 cache[slot] = null;
@@ -168,6 +170,31 @@ final class ThreadCounts {
             it.remove();
         }
         reapAt = Math.max(MIN_REAP, sets.size() * 2);
+    }
+
+    private void move(long[][] all) {
+        for (int chunk = 0; chunk < all.length; chunk++) {
+            if (all[chunk] == null) {
+                continue;
+            }
+            for (int i = 0; i < CHUNK * 2; i++) {
+                long n = (long) CELL.getOpaque(all[chunk], i);
+                if (n != 0) {
+                    ended.accept((chunk << BITS) + (i >> 1), (i & 1) == 1, n);
+                }
+            }
+        }
+    }
+
+    /** Moves every count to the ended ones and frees the counters of every thread: nothing records any more. Under the lock. */
+    void settle() {
+        reap();
+        for (Counts s : sets) {
+            synchronized (s) {
+                move(s.chunks);
+                s.chunks = new long[4][];
+            }
+        }
     }
 
     /** Every set, for a read. Under the lock. */
@@ -191,6 +218,13 @@ final class ThreadCounts {
                 s.chunks = new long[4][];
             }
         }
+    }
+
+    /** For the tests: whether the thread's set is the one its slot has. */
+    @SuppressWarnings("deprecation")
+    boolean cached(Thread thread) {
+        Counts s = cache[(int) thread.getId() & (CACHE_SLOTS - 1)];
+        return s != null && s.thread.get() == thread;
     }
 
     /** For the tests: how many threads have a set. Under the lock. */

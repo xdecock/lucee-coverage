@@ -178,6 +178,11 @@ public final class Coverage {
     public static void stop() {
         Recorder.active = false;
         Requests.foldRunning();
+        try {
+            io.github.xdecock.luceecoverage.agent.Probes.settle();
+        } catch (NoClassDefFoundError e) {
+            // the bundle mode has no agent
+        }
     }
 
     // ---- per-request coverage (see Requests) ---------------------------------------------------------------------------------------

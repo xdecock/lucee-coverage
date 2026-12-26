@@ -268,6 +268,11 @@ public final class Probes {
         return out;
     }
 
+    /** After a stop: the counts of every thread move to the shared table, and no thread keeps counters. */
+    public static synchronized void settle() {
+        PER_THREAD.settle();
+    }
+
     /** Forgets the counts (a new capture), not the jumps. */
     public static synchronized void reset() {
         purge();
@@ -313,6 +318,10 @@ public final class Probes {
         int[] n = new int[1];
         PER_THREAD.forEach(set -> n[0] += set.holds(id) ? 1 : 0);
         return n[0];
+    }
+
+    static synchronized boolean threadCached(Thread thread) {
+        return PER_THREAD.cached(thread);
     }
 
     /** For the tests: the threads that have a set of counters. */

@@ -346,6 +346,8 @@ public final class Requests {
         final Cell overflow = new Cell();
         /** two cells a jump, in chunks of {@link #JUMP_CHUNK} jumps; the outer array is replaced (never edited in place) when it grows */
         private volatile long[][] jumps = new long[4][];
+        /** Set by {@link #end} before it reads the counters: a writer on another thread stops counting jumps here. */
+        private volatile boolean closing;
         private Thread owner;
         private Part prevBound;
         /** the part this one replaced in its log (an explicit request opened over another part) */
@@ -501,8 +503,8 @@ public final class Requests {
 
         /** Counts a jump of an {@code =expressions} page; false when this part is over (the probe counts it globally then). */
         public boolean jump(int id, boolean taken) {
-            if (ended) {
-                return false;
+            if (ended || closing) {
+                return false; // counted globally from now on
             }
             addJump(id, taken, 1L, true);
             return true;
@@ -708,6 +710,7 @@ public final class Requests {
                 if (ended) {
                     return;
                 }
+                closing = true; // before the counters are read, or what the writer counts until ended is in neither
                 foldIntoGlobal();
                 if (!request.released) { // a released report is read by nobody
                     mergeInto(request.report);

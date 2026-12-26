@@ -138,6 +138,31 @@ class ThreadCountsTest {
         assertEquals(0, Probes.threadSetsHolding(whole), "nothing would free them again");
     }
 
+    /** Two busy threads of one slot must not write the shared array on every hit. */
+    @Test
+    void theFirstThreadOfASlotKeepsIt() throws Exception {
+        int id = jumps(1);
+        Probes.i1(0, id, 153);
+        long slot = Thread.currentThread().getId() % 256;
+        Thread other;
+        do {
+            other = new Thread(() -> Probes.i1(0, id, 153));
+        } while (other.getId() % 256 != slot);
+        run(other);
+        assertTrue(Probes.threadCached(Thread.currentThread()));
+        assertEquals(2, Probes.hits(id, true));
+    }
+
+    @Test
+    void stopLeavesNoCounterInAnyThreadAndKeepsTheCounts() throws Exception {
+        int id = jumps(1);
+        Probes.i1(0, id, 153);
+        run(new Thread(() -> Probes.i1(0, id, 153)));
+        Coverage.stop();
+        assertEquals(0, Probes.threadSetsHolding(id));
+        assertEquals(2, Probes.hits(id, true));
+    }
+
     @Test
     void readsWhileThreadsComeAndGoNeverGoBackAndEndExact() throws Exception {
         int id = jumps(1);
