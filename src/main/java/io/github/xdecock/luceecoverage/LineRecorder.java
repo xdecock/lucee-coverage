@@ -29,19 +29,17 @@ public class LineRecorder extends StatementLog implements lucee.runtime.engine.E
         try {
             PAGE_CLASS = Class.forName("lucee.runtime.Page");
         } catch (ClassNotFoundException e) {
-            throw new ExceptionInInitializerError("lucee.runtime.Page not found", e);
+            throw new ExceptionInInitializerError(e);
         }
     }
 
     private Object pc;
 
-    @Override
     public void init(Object pc, Map<String, String> arguments) {
         this.pc = pc;
         origin = Requests.Origin.here(); // init() runs on the thread that makes the page context
     }
 
-    @Override
     public void release() {
         released();
     }
@@ -103,7 +101,6 @@ public class LineRecorder extends StatementLog implements lucee.runtime.engine.E
         return PATHS.computeIfAbsent(source, s -> Recorder.canonical(PAGE_SOURCE_ADAPTER.getDisplayPath(s)));
     }
 
-    @Override
     public void end(int position, String id) {
     }
 }
