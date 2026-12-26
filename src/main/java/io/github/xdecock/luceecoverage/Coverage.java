@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.LongAdder;
 
+import io.github.xdecock.luceecoverage.analysis.EngineCharset;
 import io.github.xdecock.luceecoverage.analysis.SourceText;
 
 /** Entry point for the CFML side: createObject("java", "io.github.xdecock.luceecoverage.Coverage"). */
@@ -342,6 +343,7 @@ public final class Coverage {
      * log reports (an interface, an empty component) or whose page was compiled before the agent. The hits of every class that holds statements
      * of the file are added (one per mapping that reaches it; an inherited component's and a closure's statements sit on the page class of their
      * own file), as {@link #pageHitsOf} does.
+     * A file that is not read as UTF-8 adds {@code charset}, and {@code charsetAssumed} when the engine could not say it.
      *
      * <p>Callable from CFML ({@code createObject("java", "io.github.xdecock.luceecoverage.Coverage").fileHits(path)}) in a request thread, with
      * or without a capture: it reads what {@link #start()} has recorded so far, still moving while the capture runs, and frozen after
@@ -403,8 +405,16 @@ public final class Coverage {
         private final String crc32;
         private final boolean instrumented;
         private final List<Integer> defaultsNotLogged;
+        private final String charset;
+        private final boolean charsetAssumed;
 
         PageHits(Map<Integer, Long> offsets, Map<Integer, Long> lines, String crc32, boolean instrumented, List<Integer> defaultsNotLogged) {
+            this(offsets, lines, crc32, instrumented, defaultsNotLogged, new EngineCharset.Reading(java.nio.charset.StandardCharsets.UTF_8, false));
+        }
+
+        PageHits(Map<Integer, Long> offsets, Map<Integer, Long> lines, String crc32, boolean instrumented, List<Integer> defaultsNotLogged, EngineCharset.Reading reading) {
+            this.charset = reading.charset.equals(java.nio.charset.StandardCharsets.UTF_8) ? "" : reading.charset.name();
+            this.charsetAssumed = reading.assumed;
             this.defaultsNotLogged = defaultsNotLogged;
             this.offsets = offsets;
             this.lines = lines;
@@ -440,6 +450,16 @@ public final class Coverage {
             return crc32;
         }
 
+        /** The charset the source was read with when it is not UTF-8 (else empty): offsets count its characters. */
+        public String getCharset() {
+            return charset;
+        }
+
+        /** Whether the engine could not say the charset of the file, which was assumed: the lines of non-ASCII text may be off. */
+        public boolean isCharsetAssumed() {
+            return charsetAssumed;
+        }
+
         /** Source offset of a statement -> executions, see {@link Coverage#offsetHits}. */
         public Map<Integer, Long> getOffsets() {
             return offsets;
@@ -472,7 +492,8 @@ public final class Coverage {
     /** The same, from the counters of a view (a request's, a scratch request's), or the global ones when it is null. */
     static PageHits pageHitsOf(java.util.List<Class<?>> pageClasses, String path, int scriptShift, Requests.View view) throws Exception {
         byte[] bytes = Files.readAllBytes(Paths.get(path));
-        String source = SourceText.decode(bytes);
+        EngineCharset.Reading reading = EngineCharset.of(pageClasses.get(0), path, bytes);
+        String source = SourceText.decode(bytes, reading.charset);
         // The figures belong to the source as it was when the capture first recorded a statement of the file, not to what is on disk now.
         final Recorder.State capture = view == null ? Recorder.state() : view.capture();
         String canonical = Recorder.canonical(path);
@@ -492,7 +513,7 @@ public final class Coverage {
         int[] lineStarts = lineStarts(source);
         TreeMap<Integer, Long> lines = new TreeMap<>();
         measured.forEach((offset, hits) -> lines.merge(lineOf(lineStarts, offset), hits, Long::sum));
-        return new PageHits(measured, lines, crc32, page.instrumented, defaultsNotLogged(pageClasses));
+        return new PageHits(measured, lines, crc32, page.instrumented, defaultsNotLogged(pageClasses), reading);
     }
 
     /**
@@ -507,7 +528,7 @@ public final class Coverage {
      * @param scriptShift see {@link #lineHits(Class, String, int)}
      */
     public static Map<Integer, Long> offsetHits(Class<?> pageClass, String path, int scriptShift) throws Exception {
-        return measure(java.util.Collections.singletonList(pageClass), path, read(path), scriptShift, null).offsets;
+        return measure(java.util.Collections.singletonList(pageClass), path, read(pageClass, path), scriptShift, null).offsets;
     }
 
     /** The offsets of a page with their hits, and whether the page logs anything at all (see {@link PageHits#isInstrumented()}). */
@@ -585,8 +606,8 @@ public final class Coverage {
         return new Measured(offsets, !executable.isEmpty());
     }
 
-    private static String read(String path) throws Exception {
-        return SourceText.decode(Files.readAllBytes(Paths.get(path)));
+    private static String read(Class<?> pageClass, String path) throws Exception {
+        return EngineCharset.read(pageClass, path);
     }
 
     /**

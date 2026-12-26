@@ -236,6 +236,28 @@ jobs:
         env:
           TAG: ${{ matrix.tag }}
 
+  # Sources that are not read as UTF-8 (test/charset/run.sh: template charset and pageencoding, bundle and agent, the run and its offline report): a server setting of its own, so containers of its own.
+  charset:
+    needs: build
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        tag: ['5.3', '5.4', '6.0', '6.1', '6.2', '7.0', '7.1', '8.0']
+    name: template charset (Lucee ${{ matrix.tag }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lucee-coverage-${{ needs.build.outputs.version }}
+          path: build
+      - run: bash test/charset/run.sh "${TAG}"
+        env:
+          TAG: ${{ matrix.tag }}
+          LIBS_DIR: ${{ github.workspace }}/build/libs
+
   # The offsets of the spans and conditions on the sources of the repository (test/branches/offsets-corpus.sh): on Lucee 5.3, 6.2, 7.1 and 8.0 the text sliced by the offsets
   # is the text under line:column, and the SHA-256 of the offsets of every file is the one of 7.1 (or the engine says why: a statement it lists as not measured). The TestBox
   # The CommandBox module zip (commandbox/ + the agent + cfml/) installed in a clean CommandBox image and started on Lucee 6.2, 7.1 and 8.0: see test/commandbox/run.sh.

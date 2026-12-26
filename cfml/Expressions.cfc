@@ -415,7 +415,7 @@ component {
         }
         if (!isObject(variables.spans)) {
             // The parser's offsets do not count a byte order mark (its columns do not either), so the text is read without it.
-            variables.spans = new Spans(new SourceText().decode(fileReadBinary(variables.sourcePath)));
+            variables.spans = new Spans(new SourceText().read(variables.sourcePath));
         }
         return variables.spans.close(bounds.low, bounds.high);
     }

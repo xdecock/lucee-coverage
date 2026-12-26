@@ -500,6 +500,7 @@ final class PageFiles {
                 call(source, "flush");
             }
             Recorder.state().forget(canonical, old);
+            io.github.xdecock.luceecoverage.analysis.EngineCharset.forget(canonical);
             Coverage.recompiled();
             return sources.size();
         } catch (Exception e) {
@@ -543,6 +544,12 @@ final class PageFiles {
         out.put("lines", lines);
         out.put("crc32", hits.getCrc32());
         out.put("instrumented", hits.isInstrumented());
+        if (!hits.getCharset().isEmpty()) { // only when the file is not read as UTF-8
+            out.put("charset", hits.getCharset());
+        }
+        if (hits.isCharsetAssumed()) {
+            out.put("charsetAssumed", true);
+        }
         if (!hits.getDefaultsNotLogged().isEmpty()) { // only then: see the reason not-probed
             out.put("defaultsNotLogged", new ArrayList<>(hits.getDefaultsNotLogged()));
         }

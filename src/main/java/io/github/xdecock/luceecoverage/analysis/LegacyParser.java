@@ -1,6 +1,7 @@
 package io.github.xdecock.luceecoverage.analysis;
 
 import java.io.IOException;
+import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 
@@ -47,7 +48,8 @@ public final class LegacyParser {
      */
     public static Object tree(Class<?> hint, String path) {
         try {
-            return LegacyTree.convert(page(loader(hint), path), sourceLength(path));
+            Object page = page(loader(hint), path);
+            return LegacyTree.convert(page, sourceLength(path, charsetOf(page)));
         } catch (IllegalStateException e) {
             throw e;
         } catch (RuntimeException | LinkageError e) {
@@ -56,12 +58,33 @@ public final class LegacyParser {
     }
 
     /** The length of the source in characters (the engine's own count is in bytes for a file that is not ASCII): what Lucee's offsets are compared to. */
-    private static int sourceLength(String path) {
+    private static int sourceLength(String path, Charset charset) {
         try {
-            return SourceText.raw(Files.readAllBytes(Paths.get(path))).length();
+            return SourceText.raw(Files.readAllBytes(Paths.get(path)), charset).length();
         } catch (IOException | RuntimeException e) {
             throw new IllegalStateException("cannot read " + path + ": " + e, e);
         }
+    }
+
+    /** The charset the engine reads the file with, by parsing it; throws when it cannot say. */
+    static Charset charset(ClassLoader loader, String path) {
+        return charsetOf(page(loader == null ? loader((Class<?>) null) : loader, path));
+    }
+
+    /** The server's template charset, the one of a file that declares none; null when the engine cannot be asked. */
+    static Charset templateCharset(ClassLoader loader) {
+        try {
+            ClassLoader engine = loader == null ? loader((Class<?>) null) : loader;
+            Object pageContext = Class.forName(THREAD_LOCAL, true, engine).getMethod("get").invoke(null);
+            Object config = Reflect.callOn(pageContext, PAGE_CONTEXT, "getConfig");
+            return (Charset) Reflect.callOn(config, CONFIG, "getTemplateCharset");
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            return null;
+        }
+    }
+
+    private static Charset charsetOf(Object page) {
+        return (Charset) Reflect.call(Reflect.call(page, "getSourceCode"), "getCharset");
     }
 
     private static ClassLoader loader(Class<?> hint) {

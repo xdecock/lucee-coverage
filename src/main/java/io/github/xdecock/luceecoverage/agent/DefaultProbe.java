@@ -1,5 +1,6 @@
 package io.github.xdecock.luceecoverage.agent;
 
+import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -9,6 +10,7 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
+import io.github.xdecock.luceecoverage.analysis.EngineCharset;
 import io.github.xdecock.luceecoverage.analysis.SourceText;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -213,8 +215,8 @@ public final class DefaultProbe {
      * and not the first: a statement starts at the first (a {@code var f = function( a = now() ) {} } is both), and a default must not add its
      * hits to the count of that statement.
      */
-    static int[] lineOffsets(byte[] bytes, int shift) {
-        String text = SourceText.raw(bytes);
+    static int[] lineOffsets(byte[] bytes, Charset charset, int shift) {
+        String text = SourceText.raw(bytes, charset);
         int start = text.startsWith("\uFEFF") ? 1 : 0; // the offsets of the engine do not count a byte order mark
         int[] out = new int[16];
         int n = 1;
@@ -605,7 +607,13 @@ public final class DefaultProbe {
                 return null; // changed since it was compiled
             }
             boolean script = io.github.xdecock.luceecoverage.Coverage.isScriptComponent(known.path.replace('\\', '/'), SourceText.raw(bytesOfSource));
-            int[] lines = lineOffsets(bytesOfSource, script ? known.shift : 0);
+            // the offsets count characters of the charset the engine reads the file with: a guess would put the hits on another line
+            EngineCharset.Reading read = EngineCharset.from(loader, known.path, bytesOfSource);
+            if (read.assumed) {
+                missed(loader, dotted, byMethod);
+                return null;
+            }
+            int[] lines = lineOffsets(bytesOfSource, read.charset, script ? known.shift : 0);
             List<Integer> offsets = new ArrayList<>();
             Map<String, Map<Integer, Object[]>> plan = new HashMap<>();
             int serial = 0;

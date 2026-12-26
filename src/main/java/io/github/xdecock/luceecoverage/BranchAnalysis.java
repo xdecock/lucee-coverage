@@ -284,7 +284,13 @@ public final class BranchAnalysis {
             failed.decisionsError = message(e);
             return failed;
         }
-        return prepare(ast, path, null, offsets, expressions, true);
+        String source = null;
+        try {
+            source = io.github.xdecock.luceecoverage.analysis.EngineCharset.read(hint, path);
+        } catch (java.io.IOException | RuntimeException e) {
+            // read again, as UTF-8, by the analysis, which says what fails
+        }
+        return prepare(ast, path, source, offsets, expressions, true);
     }
 
     /** As above, from a parse that is there already (a converted one); {@code source} is the text under the spans, read from the path when null. */

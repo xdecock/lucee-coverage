@@ -57,7 +57,7 @@ component {
     private string function source() {
         if (!variables.loaded) {
             try {
-                variables.text = new SourceText().decode(fileReadBinary(variables.path));
+                variables.text = new SourceText().read(variables.path);
             } catch (any e) {
                 // the line of the condition is kept: not a reason to lose the decisions of the file
                 variables.text = "";
