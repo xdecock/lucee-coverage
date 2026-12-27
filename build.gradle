@@ -16,6 +16,7 @@ version = findProperty('version') != 'unspecified' ? findProperty('version') : '
 def osgiVersion = version.toString().replaceAll(/-.*/, '')
 
 repositories {
+    maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' } // see settings.gradle
     mavenCentral()
 }
 

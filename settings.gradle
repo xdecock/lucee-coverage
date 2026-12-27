@@ -1,1 +1,10 @@
+// Google's mirror of Maven Central first: Central rate-limits CI runners (429). The others stay, for what the mirror lacks.
+pluginManagement {
+    repositories {
+        maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+
 rootProject.name = 'lucee-coverage'
