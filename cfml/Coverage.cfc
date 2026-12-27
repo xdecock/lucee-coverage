@@ -655,7 +655,7 @@ component {
      *         property, an if or a cfset in a cfcomponent - so that lines() lists them: true for the agent of this version, false for the bundle, for an
      *         agent started with pseudoconstructor=off, for an engine whose compiler the rewrite did not recognise, and for an older agent, which
      *         never logs them; a pseudo-constructor line counts instantiations, an extends child credits its parent, so it is not comparable with
-     *         the count of a function's line; static blocks and default argument values are never logged),
+     *         the count of a function's line; for static blocks and argument defaults see the quirks static-blocks-unlogged and default-arguments-unlogged),
      *         version (the build version of lucee-coverage, "unknown" with a recorder that predates it) and expressionsReason ("" when
      *         expressions is true; else "agent-not-started-with-expressions", "bundle-mode", "no-agent", "engine-without-ast" or "recorder-blocked": why it is false),
      *         recorder ("ok"; "absent": no recorder classes, neither the bundle nor the agent; "blocked": the pages of the engine cannot load them) and

@@ -650,11 +650,11 @@ it at its first character, right after the `>` of the tag before it. So:
   Lucee writes beside the class. A page whose file cannot be read is not measured (`skipped`).
 
 **Script.** A statement is on the line where it starts: a statement over several lines, or a string over several lines, is one line. Not reported: the lines of `else if`,
-`else`, `case`, `default`, `catch` and `finally`, a closing brace, a continuation line, and `do {` on Lucee 7 (6.1 and 6.2 report it). A script `<cfscript>` block, a `lock`,
+`else`, `case`, `default`, `catch` and `finally`, a closing brace, a continuation line, and `do {` from Lucee 7.1.2.81 (earlier builds report it: the quirk `do-statement-logged`). A script `<cfscript>` block, a `lock`,
 `savecontent`, `transaction`, `thread`, `silent` or `loop` statement and a closure or a lambda are reported like any other statement.
 
-**A component's own statements are not measured.** What sits in a component outside its functions (`pc = 1;` in a script component, a `<cfset>` or a `<cfproperty>` straight inside
-`<cfcomponent>`) is not reported, neither as executable nor as covered, on every engine tested. Code after a `<cfcontinue>` in a loop is not reported either (the compiler drops it).
+**A component's own statements** (outside its functions: `pc = 1;` in a script component, a `<cfset>` or a `<cfproperty>` straight inside
+`<cfcomponent>`) are reported by the agent, not by the bundle or with `pseudoconstructor=off` (`capabilities().pseudoConstructorLogged` says which, see [agent.md](agent.md#the-statements-outside-the-functions-of-a-component)). Code after a `<cfcontinue>` in a loop is not reported (the compiler drops it).
 
 **Tag islands** (a fenced tag island in a script component) and script inside tags, at any depth, follow the same rules. A fence on a line of its own is not a reported line,
 opening or closing; on Lucee 7.1 the line of HTML that follows an opening fence shows 2 hits for one run. On Lucee 6.x and 7.0, two islands with no statement between them (comments are not one) are one
