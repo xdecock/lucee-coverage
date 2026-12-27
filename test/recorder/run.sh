@@ -18,7 +18,11 @@ if [ -n "${SHARED_URL:-}" ]; then base="${SHARED_URL}"  # a server already runni
 else
 bundle_args "${image}" "${jar}" "${config}"
 port=$(shuf -i 20000-29999 -n 1)
-docker run -d --name "${name}" -p "127.0.0.1:${port}:8888" \
+mvn_dir="${MVN_PREFETCH_DIR:-${XDG_CACHE_HOME:-${HOME}/.cache}/lucee-coverage/mvn}"; mvn_mounts=()   # see test/lib/mvn-prefetch.sh
+if folders=$("${here}/../lib/mvn-prefetch.sh" "$(lucee_tag "${image}")" "${mvn_dir}"); then
+  for d in ${folders}; do mvn_mounts+=(-v "${mvn_dir}/${d}:/opt/lucee/server/lucee-server/mvn/${d}:ro"); done
+else echo "WARNING: Lucee will download the missing Maven files itself" >&2; fi
+docker run -d --name "${name}" -p "127.0.0.1:${port}:8888" "${mvn_mounts[@]}" \
   -v "${repo}/cfml:/cfml:ro" -v "${here}:/var/www:ro" \
   "${BUNDLE_ARGS[@]}" "${image}" > /dev/null
 for _ in $(seq 60); do curl -s -o /dev/null "http://127.0.0.1:${port}/" && break; sleep 2; done

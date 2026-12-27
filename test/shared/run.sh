@@ -86,9 +86,14 @@ fx=(-v "${repo}/test/branches:/checks:ro" -v "${repo}/test/branches:/fx/branches
   -v "${EXPORTS_DIR}/engines:/exports:ro" -v "${EXPORTS_DIR}/expressions:/exports-expressions:ro" -v "${EXPORTS_DIR}/offsets:/exports-offsets:ro"
   -v "${repo}/test/branches:/corpus/0:ro" -v "${repo}/test/branches/statements:/corpus/1:ro" -v "${repo}/test/branches/expressions:/corpus/2:ro" -v "${repo}/test/branches/equivalence/edge:/corpus/3:ro")
 suite_mounts=(); for s in "${!folder[@]}"; do suite_mounts+=(-v "${repo}/test/${folder[$s]}:/var/www/${s}:ro"); done   # an array, not an unquoted $(...): a path with spaces stays one argument
+# the Maven files the image lacks (8.0: what cfdocument needs), so that Lucee does not ask Maven Central for them: test/lib/mvn-prefetch.sh
+mvn_dir="${MVN_PREFETCH_DIR:-${XDG_CACHE_HOME:-${HOME}/.cache}/lucee-coverage/mvn}"; mvn_mounts=()
+if folders=$("${repo}/test/lib/mvn-prefetch.sh" "${tag}" "${mvn_dir}"); then
+  for d in ${folders}; do mvn_mounts+=(-v "${mvn_dir}/${d}:/opt/lucee/server/lucee-server/mvn/${d}:ro"); done
+else echo "WARNING: Lucee will download the missing Maven files itself" >&2; fi
 docker run -d --cpus "${SHARED_CPUS:-2}" --name "${name}" -p "127.0.0.1:${port}:8888" "${mounts[0]}" "${mounts[1]}" -v "${work}/config:${target}" \
   -v "${repo}/cfml:/var/cfml:ro" -v "${repo}/cfml:/cfml:ro" -v "${libs}:/agent:ro" -v "${work}/opts:/opts:ro" -v "${work}/ctx:/usr/local/tomcat/conf/Catalina/127.0.0.1:ro" -v "${work}/web.xml:/usr/local/tomcat/conf/web.xml:ro" "${fx[@]}" \
-  "${suite_mounts[@]}" \
+  "${suite_mounts[@]}" "${mvn_mounts[@]}" \
   --tmpfs /var/www/filehits/gen:exec,mode=1777 --tmpfs /var/www/multimapping/gen:exec,mode=1777 \
   --entrypoint sh "${pinned}" -c '. /opts/loop.sh' > /dev/null || exit 1
 # Up: Tomcat answers. What is asked for is a static file that is not there, never "/": the ROOT context is the image's /var/www, whose index.cfm the recorder of the bundle would count, at any time

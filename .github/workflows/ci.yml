@@ -54,7 +54,14 @@ jobs:
           gradle-version: '8.14.9'
           # a release (inputs.version is set) is built from nothing a cache could have carried into it
           cache-disabled: ${{ inputs.version != '' }}
-      - run: gradle --no-daemon test dist commandboxModule luceeApiCheck -Pversion="${VERSION}" -PgitSha="${GITHUB_SHA::7}"
+      # again, twice at most, when a repository refused us (429); any other failure is reported at once
+      - run: |
+          for attempt in 1 2 3; do
+            gradle --no-daemon test dist commandboxModule luceeApiCheck -Pversion="${VERSION}" -PgitSha="${GITHUB_SHA::7}" 2>&1 | tee gradle.log && exit 0
+            [ "${attempt}" -lt 3 ] && grep -qE 'status code 429|Too Many Requests' gradle.log || exit 1
+            sleep $((attempt * 60))
+          done
+        shell: bash
         env:
           VERSION: ${{ steps.version.outputs.version }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -141,10 +148,17 @@ jobs:
         with:
           name: lucee-coverage-${{ needs.build.outputs.version }}
           path: build
+      # 8.0 only: the files its image lacks, kept between runs (test/lib/mvn-prefetch.sh checks their checksums, cached or not)
+      - if: matrix.tag == '8.0'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/mvn
+          key: mvn-prefetch-${{ hashFiles('test/lib/mvn-prefetch.sh') }}
       - run: bash test/shared/run.sh --no-compare "lucee/lucee:${TAG}"
         env:
           TAG: ${{ matrix.tag }}
           EXPORTS_DIR: ${{ runner.temp }}/exports
+          MVN_PREFETCH_DIR: ${{ runner.temp }}/mvn
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
