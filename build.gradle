@@ -71,7 +71,7 @@ def luceeMatrix = [
 ]
 def servletApis = [
     javax  : ['javax.servlet:javax.servlet-api:4.0.1', 'javax.servlet.jsp:javax.servlet.jsp-api:2.3.3'],
-    jakarta: ['jakarta.servlet:jakarta.servlet-api:5.0.0', 'jakarta.servlet.jsp:jakarta.servlet.jsp-api:3.0.0'],
+    jakarta: ['jakarta.servlet:jakarta.servlet-api:5.0.0', 'jakarta.servlet.jsp:jakarta.servlet.jsp-api:4.0.0'],
 ]
 
 tasks.register('luceeApiCheck') {
